@@ -3,7 +3,7 @@
     package import JSON
     import Product_Macro
     package import Fleet
-    package import Source_Profile
+    package import Lint_Check
     package import Version
 
     extension Fleet.Source {
@@ -15,7 +15,7 @@
             package let lint: Installation
             package let linter: Installation
             package let directory: File.Directory
-            package let profiles: [Swift.String: Fleet::Fleet.Source.Profile.Digest]
+            package let profiles: [Swift.String: Lint.Check.Profile.Digest]
             package let verifiedProfiles: [Swift.String]
         }
     }

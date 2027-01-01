@@ -2,11 +2,6 @@
 
 import PackageDescription
 
-let vendoredSourceSettings: [SwiftSetting] = [
-    .enableExperimentalFeature("Lifetimes"),
-    .enableUpcomingFeature("InferIsolatedConformances"),
-]
-
 let package = Package(
     name: "fleet",
     platforms: [
@@ -102,7 +97,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/async", branch: "main"),
         .package(url: "https://github.com/rule-codes/either", branch: "main"),
         .package(url: "https://github.com/rule-codes/diagnostic", branch: "main"),
-        .package(url: "https://github.com/rule-codes/lint", branch: "main", traits: ["Rule", "Runner"]),
+        .package(url: "https://github.com/rule-codes/lint", branch: "main", traits: ["Check", "Rule", "Runner"]),
         .package(
             url: "https://github.com/rule-codes/source",
             branch: "main",
@@ -148,116 +143,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/whatwg-html", branch: "main", traits: [.trait(name: "Tree", condition: .when(traits: ["Command"]))]),
     ],
     targets: [
-        .target(
-            name: "Source Measurement",
-            dependencies: [
-                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
-                .product(name: "JSON Version", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Git JSON", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "JSON Macros", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-            ],
-            swiftSettings: vendoredSourceSettings
-        ),
-        .target(
-            name: "Source Profile",
-            dependencies: [
-                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
-                .product(name: "JSON Version", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "JSON Macros", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-            ],
-            swiftSettings: vendoredSourceSettings
-        ),
-        .target(
-            name: "Source Swift Format",
-            dependencies: [
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            ],
-            swiftSettings: vendoredSourceSettings
-        ),
-        .target(
-            name: "Source SwiftLint",
-            dependencies: [
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-            ],
-            swiftSettings: vendoredSourceSettings
-        ),
-        .target(
-            name: "Source Linter",
-            dependencies: [
-                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Engine", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-            ],
-            swiftSettings: vendoredSourceSettings
-        ),
-        .target(
-            name: "Source Execution",
-            dependencies: [
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .target(name: "Source Swift Format"),
-                .target(name: "Source SwiftLint"),
-                .target(name: "Source Linter"),
-            ],
-            swiftSettings: vendoredSourceSettings
-        ),
-        .target(
-            name: "Source Report",
-            dependencies: [
-                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Git JSON", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "JSON Macros", package: "json", condition: .when(traits: ["Command"])),
-            ],
-            swiftSettings: vendoredSourceSettings
-        ),
-        .target(
-            name: "Source Repair",
-            dependencies: [
-                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .target(name: "Source Report"),
-                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-            ],
-            swiftSettings: vendoredSourceSettings
-        ),
         .target(
             name: "Fleet",
             dependencies: [
@@ -383,7 +268,7 @@ let package = Package(
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
             ]
@@ -391,6 +276,7 @@ let package = Package(
         .target(
             name: "Fleet Source Policy",
             dependencies: [
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Policy"),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
@@ -398,7 +284,7 @@ let package = Package(
                 .target(name: "Fleet"),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
-                .target(name: "Source Profile"),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
             ]
         ),
@@ -465,8 +351,7 @@ let package = Package(
                 .target(name: "Fleet"),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Source Policy"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
             ]
         ),
         .target(
@@ -492,14 +377,13 @@ let package = Package(
                 .product(name: "Lint Rule Scope", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-                .target(name: "Source Execution"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .target(name: "Source Repair"),
-                .target(name: "Source Linter"),
-                .target(name: "Source Report"),
-                .target(name: "Source Swift Format"),
-                .target(name: "Source SwiftLint"),
+                .product(name: "Lint Check Execution", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Repair", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Runner", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Report", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Swift Format", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check SwiftLint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
                 .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
@@ -510,7 +394,7 @@ let package = Package(
             dependencies: [
                 .target(name: "Fleet"),
                 .target(name: "Fleet Source Workspace"),
-                .target(name: "Source Measurement"),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
@@ -524,8 +408,7 @@ let package = Package(
                 .target(name: "Fleet Policy Test Support"),
                 .target(name: "Fleet Source Policy"),
                 .target(name: "Fleet Source Profile"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
@@ -535,18 +418,12 @@ let package = Package(
             name: "Fleet Tests",
             dependencies: [
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
                 .target(name: "Fleet Source"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Report"),
-                .target(name: "Source Swift Format"),
-                .target(name: "Source SwiftLint"),
             ],
             path: "Tests/Fleet Tests"
         ),
@@ -567,93 +444,11 @@ let package = Package(
                 .target(name: "Fleet Source Policy"),
                 .target(name: "Fleet Source Profile"),
                 .target(name: "Fleet Source Workspace"),
-                .target(name: "Source Execution"),
-                .target(name: "Source Linter"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .target(name: "Source Repair"),
-                .target(name: "Source Report"),
-            ]
-        ),
-        .testTarget(
-            name: "Source Measurement Tests",
-            dependencies: [
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Source Measurement"),
-            ]
-        ),
-        .testTarget(
-            name: "Source Profile Tests",
-            dependencies: [
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-            ]
-        ),
-        .testTarget(
-            name: "Source SwiftLint Tests",
-            dependencies: [
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .target(name: "Source SwiftLint"),
-            ]
-        ),
-        .testTarget(
-            name: "Source Report Tests",
-            dependencies: [
-                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .target(name: "Source Report"),
-            ]
-        ),
-        .testTarget(
-            name: "Source Repair Tests",
-            dependencies: [
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .target(name: "Source Repair"),
-            ]
-        ),
-        .testTarget(
-            name: "Source Linter Tests",
-            dependencies: [
-                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
-                .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
-                .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Source Linter"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
-            ]
-        ),
-        .testTarget(
-            name: "Source Execution Tests",
-            dependencies: [
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Execution"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Execution", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Runner", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Repair", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Report", package: "lint", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
@@ -676,18 +471,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "Source Swift Format Tests",
-            dependencies: [
-                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Profile"),
-                .target(name: "Source Swift Format"),
-                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
-            ]
-        ),
-        .testTarget(
             name: "Fleet Source Policy Tests",
             dependencies: [
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
@@ -695,7 +481,7 @@ let package = Package(
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Source Policy"),
                 .target(name: "Fleet"),
-                .target(name: "Source Profile"),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
             ]
         ),
@@ -1163,8 +949,8 @@ let package = Package(
                 .target(name: "Fleet Source Workspace"),
                 .target(name: "Fleet Standard"),
                 .target(name: "Fleet Sweep"),
-                .target(name: "Source Measurement"),
-                .target(name: "Source Report"),
+                .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Report", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Async", package: "async", condition: .when(traits: ["Command"])),
                 .product(name: "Async Fanout", package: "async", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
@@ -1354,7 +1140,6 @@ let package = Package(
                 .target(name: "Fleet Command Test Support"),
                 .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
                 .product(name: "Standard Library Extensions", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
-                .target(name: "Source Measurement"),
             ]
         ),
         .testTarget(
@@ -1389,8 +1174,8 @@ let package = Package(
                 .target(name: "Fleet"),
                 .target(name: "Fleet Source Policy"),
                 .target(name: "Fleet Source Profile"),
-                .target(name: "Source Repair"),
-                .target(name: "Source Report"),
+                .product(name: "Lint Check Repair", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Lint Check Report", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),

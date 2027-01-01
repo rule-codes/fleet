@@ -1,4 +1,5 @@
 #if Command
+    import Byte
     internal import File_System
     package import Git
     package import Fleet
@@ -191,10 +192,10 @@
             let parsed: File_System::File.Path
             do { parsed = try File_System::File.Path(root + path.description) } catch { return nil }
             do throws(Either<File_System::File.System.Read.Full.Error, Never>) {
-                let bytes: [Swift.UInt8] = try File_System::File.System.Read.Full.read(from: parsed) { span in
-                    var result: [Swift.UInt8] = []
+                let bytes: [Byte] = try File_System::File.System.Read.Full.read(from: parsed) { span in
+                    var result: [Byte] = []
                     result.reserveCapacity(span.count)
-                    for index in span.indices { result.append(Swift.UInt8(bitPattern: span[index])) }
+                    for index in span.indices { result.append(span[index]) }
                     return result
                 }
                 return .init(path: path, text: Swift.String(decoding: bytes, as: Swift.UTF8.self))

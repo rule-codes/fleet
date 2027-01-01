@@ -1,7 +1,8 @@
 #if Command
+    import Byte
     package import File_System
     package import Fleet
-    package import Source_Profile
+    package import Lint_Check
     import Synchronization
 
     extension Fleet.Source {
@@ -19,7 +20,7 @@
 
         private struct Entry: Sendable {
             let fingerprint: Swift.String
-            let digest: Fleet::Fleet.Source.Profile.Digest
+            let digest: Lint.Check.Profile.Digest
         }
 
         private struct State: Sendable {
@@ -43,8 +44,8 @@
 
         package func digest<Failure: Swift.Error>(
             of file: File.Path,
-            compute: () throws(Failure) -> Fleet::Fleet.Source.Profile.Digest
-        ) throws(Failure) -> Fleet::Fleet.Source.Profile.Digest {
+            compute: () throws(Failure) -> Lint.Check.Profile.Digest
+        ) throws(Failure) -> Lint.Check.Profile.Digest {
             let path = "\(file)"
             guard let before = Self.fingerprint(file) else { return try compute() }
             if let kept = state.withLock({ $0.entries[path] }), kept.fingerprint == before {
@@ -82,9 +83,9 @@
             let text: Swift.String
             do throws(Either<File.System.Read.Full.Error, Never>) {
                 text = try File.System.Read.Full.read(from: store) { span in
-                    var bytes: [Swift.UInt8] = []
+                    var bytes: [Byte] = []
                     bytes.reserveCapacity(span.count)
-                    for index in span.indices { bytes.append(Swift.UInt8(bitPattern: span[index])) }
+                    for index in span.indices { bytes.append(span[index]) }
                     return Swift.String(decoding: bytes, as: Swift.UTF8.self)
                 }
             } catch {

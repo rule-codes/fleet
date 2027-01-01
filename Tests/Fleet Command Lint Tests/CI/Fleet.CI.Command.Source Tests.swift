@@ -4,7 +4,7 @@
     import Git
     import Fleet
     import Fleet_Source_Policy
-    import Source_Report
+    import Lint_Check_Report
     import Testing
 
     import struct Swift.String
@@ -131,31 +131,31 @@
 
     enum `Policy Report` {
         static let digest = String(repeating: "0", count: 64)
-        static let engine = Fleet.Source.Engine.ID("swift-format")
-        static let rule = Fleet.Source.Check.ID(engine: engine, token: "AlwaysUseLowerCamelCase")
-        static let predicate = Fleet.Source.Check.ID(engine: engine, token: "PolicyIdentity")
+        static let engine = Lint.Check.Engine.ID("swift-format")
+        static let rule = Lint.Check.Rule.ID(engine: engine, token: "AlwaysUseLowerCamelCase")
+        static let predicate = Lint.Check.Rule.ID(engine: engine, token: "PolicyIdentity")
         static let root = "/work/iso-639"
         static let path: Git.Path = "Sources/ISO639.swift"
         static let file = root + "/" + path.description
         static let control = "fixture-control"
-        static let reason = Fleet.Source.Reason(code: "fixture", detail: "fixture finding")
-        static let artifact = Fleet.Source.Artifact(
+        static let reason = Lint.Check.Reason(code: "fixture", detail: "fixture finding")
+        static let artifact = Lint.Check.Artifact(
             path: path,
             kind: .swift,
             purpose: .governedSource,
             provenance: .authored,
             digest: .init(digest)
         )
-        static let subject = Fleet.Source.Subject(
+        static let subject = Lint.Check.Subject(
             identity: "rule-codes/iso-639",
             root: root,
             artifacts: [artifact]
         )
-        static let identity = Fleet.Source.Artifact.Identity(
+        static let identity = Lint.Check.Artifact.Identity(
             digest: .init(digest),
             schema: .init("swift-format")
         )
-        static let commitment = Fleet.Source.Report.Commitment(
+        static let commitment = Lint.Check.Report.Commitment(
             subjects: [subject],
             engines: [.init(id: engine, artifactKinds: [.swift])],
             rules: [.init(id: rule, controls: [control]), .init(id: predicate, controls: [])],
@@ -164,7 +164,7 @@
             predicateRequirements: [.init(subject: subject.identity, artifacts: [path], predicates: [predicate])]
         )
 
-        static func finding(_ severity: Diagnostic.Severity, line: Int = 1) -> Fleet.Source.Finding {
+        static func finding(_ severity: Diagnostic.Severity, line: Int = 1) -> Lint.Check.Finding {
             .init(
                 rule: rule,
                 diagnostic: .init(
@@ -178,15 +178,15 @@
         }
 
         static func report(
-            findings: [Fleet.Source.Finding] = [],
+            findings: [Lint.Check.Finding] = [],
             artifactFinding: Bool = false,
             controlFinding: Bool = false,
             transportsControl: Bool = true,
-            unmeasured: [Fleet.Source.Reason]? = nil,
-            unmeasuredObservation: Fleet.Source.Reason? = nil,
-            unmeasuredEvidence: Fleet.Source.Reason? = nil
-        ) -> Fleet.Source.Report {
-            let controlEvidence = Fleet.Source.Check.Control.Evidence(
+            unmeasured: [Lint.Check.Reason]? = nil,
+            unmeasuredObservation: Lint.Check.Reason? = nil,
+            unmeasuredEvidence: Lint.Check.Reason? = nil
+        ) -> Lint.Check.Report {
+            let controlEvidence = Lint.Check.Rule.Control.Evidence(
                 identity: control,
                 rule: rule,
                 expectation: .clean,
@@ -240,7 +240,7 @@
     @Test
     func `CI source exit policy classifies complete real reports per evidence channel`() throws {
         typealias Policy = Fleet.CI.Command.Source.Policy
-        let cases: [(report: Fleet.Source.Report, status: Fleet.Source.Report.Status, strict: Int32)] = [
+        let cases: [(report: Lint.Check.Report, status: Lint.Check.Report.Status, strict: Int32)] = [
             (`Policy Report`.report(), .clean, 0),
             (`Policy Report`.report(findings: [`Policy Report`.finding(.warning)]), .findings, 0),
             (`Policy Report`.report(findings: [`Policy Report`.finding(.error)]), .findings, 1),
@@ -249,8 +249,8 @@
         ]
 
         for (report, expected, strict) in cases {
-            _ = try Fleet.Source.Report.Complete(report, expected: report.commitment)
-            let status = Fleet.Source.Report.Status(report, expected: report.commitment)
+            _ = try Lint.Check.Report.Complete(report, expected: report.commitment)
+            let status = Lint.Check.Report.Status(report, expected: report.commitment)
             let errors = report.errors
 
             #expect(status == expected)
@@ -264,10 +264,10 @@
     func `CI source exit policy keeps an incomplete real report at two under both policies`() {
         typealias Policy = Fleet.CI.Command.Source.Policy
         let report = `Policy Report`.report(findings: [`Policy Report`.finding(.error)], transportsControl: false)
-        let status = Fleet.Source.Report.Status(report, expected: report.commitment)
+        let status = Lint.Check.Report.Status(report, expected: report.commitment)
 
-        #expect(throws: Fleet.Source.Report.Complete.Error.self) {
-            _ = try Fleet.Source.Report.Complete(report, expected: report.commitment)
+        #expect(throws: Lint.Check.Report.Complete.Error.self) {
+            _ = try Lint.Check.Report.Complete(report, expected: report.commitment)
         }
         #expect(status == .unmeasured)
         #expect(report.errors)
@@ -305,7 +305,7 @@
     @Test
     func `CI source summary names an unmeasured engine and its reason`() {
         let report = `Policy Report`.report(
-            unmeasured: [Fleet.Source.Reason(code: "malformed-output", detail: "Package.swift:83:23: expected value")]
+            unmeasured: [Lint.Check.Reason(code: "malformed-output", detail: "Package.swift:83:23: expected value")]
         )
         let lines = Fleet.CI.Command.Source.summary(report, exitCode: 2)
 
@@ -316,7 +316,7 @@
 
     @Test
     func `CI source summary names the file and rule of an unmeasured observation`() {
-        let reason = Fleet.Source.Reason(code: "unsupported-source-shape", detail: "unhandled target dependency '.money'")
+        let reason = Lint.Check.Reason(code: "unsupported-source-shape", detail: "unhandled target dependency '.money'")
         let report = `Policy Report`.report(unmeasured: [reason], unmeasuredObservation: reason)
         let lines = Fleet.CI.Command.Source.summary(report, exitCode: 2)
 
@@ -338,7 +338,7 @@
                 "control fixture-control: fixture: fixture finding",
             ]
         )
-        let reason = Fleet.Source.Reason(code: "gone", detail: "no file")
+        let reason = Lint.Check.Reason(code: "gone", detail: "no file")
         let unmeasured = Fleet.CI.Command.Source.summary(`Policy Report`.report(unmeasuredEvidence: reason), exitCode: 2)
         #expect(unmeasured.contains("unmeasured: \(path): gone: no file"))
         #expect(unmeasured.contains("unmeasured: control fixture-control: gone: no file"))
@@ -346,7 +346,7 @@
 
     @Test
     func `CI source summary names a finding without a path by its file`() {
-        let finding = Fleet.Source.Finding(
+        let finding = Lint.Check.Finding(
             rule: `Policy Report`.rule,
             diagnostic: .init(location: .init(fileID: "M/A.swift", filePath: nil, line: 1, column: 1), severity: .error, identifier: "r", message: "m"),
             repair: .automatic
@@ -461,7 +461,7 @@
     @Test
     func `an incomplete report says so, never that CI would pass`() {
         let report = `Policy Report`.report(
-            unmeasured: [Fleet.Source.Reason(code: "malformed-output", detail: "Package.swift:83:23: expected value")]
+            unmeasured: [Lint.Check.Reason(code: "malformed-output", detail: "Package.swift:83:23: expected value")]
         )
         let lines = Fleet.Application.Lint.lines(
             report,
@@ -537,7 +537,7 @@
     @Test
     func `CI source summary says in words what an incomplete report lacks`() {
         let report = `Policy Report`.report(
-            unmeasured: [Fleet.Source.Reason(code: "malformed-output", detail: "fixture detail")]
+            unmeasured: [Lint.Check.Reason(code: "malformed-output", detail: "fixture detail")]
         )
         let lines = Fleet.CI.Command.Source.summary(report, exitCode: 2)
 

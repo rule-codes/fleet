@@ -10,27 +10,26 @@
     package import Fleet_Source_Policy
     import Fleet_Source_Profile
     import Fleet_Source_Workspace
-    import Source_Execution
-    import Source_Linter
-    package import Source_Measurement
-    package import Source_Profile
-    import Source_Repair
-    package import Source_Report
-    import Source_Swift_Format
+    import Lint_Check_Execution
+    import Lint_Check_Runner
+    package import Lint_Check
+    import Lint_Check_Repair
+    package import Lint_Check_Report
+    import Lint_Check_Swift_Format
 
     extension Fleet.Source {
         package struct Application: Sendable {
-            package let process: Fleet::Fleet.Source.Engine.Process
+            package let process: Lint.Check.Engine.Process
             package let standing: Fleet::Fleet.Repository.Standing?
 
-            package let linter: Fleet::Fleet.Source.Engine.Driver
+            package let linter: Lint.Check.Engine.Driver
 
             let narrows: Swift.Bool
 
             init(
-                process: Fleet::Fleet.Source.Engine.Process,
+                process: Lint.Check.Engine.Process,
                 standing: Fleet::Fleet.Repository.Standing? = nil,
-                linter: Fleet::Fleet.Source.Engine.Driver? = nil
+                linter: Lint.Check.Engine.Driver? = nil
             ) {
                 self.process = process
                 self.standing = standing
@@ -43,7 +42,7 @@
                 self.linter = Self.baked
                 self.narrows = true
                 self.process = .init { executable, arguments, directory, environment in
-                    func refused(_ error: any Swift.Error) -> Fleet::Fleet.Source.Engine.Process.Result {
+                    func refused(_ error: any Swift.Error) -> Lint.Check.Engine.Process.Result {
                         .init(status: 127, output: "", diagnostics: "cannot execute \(executable): \(error)")
                     }
                     let folder: File.Path
@@ -98,15 +97,15 @@
             text.hasPrefix(prefix) ? Git.Path(rawValue: relative(text, to: prefix)) : nil
         }
 
-        static func file(of finding: Fleet::Fleet.Source.Finding) -> Swift.String {
+        static func file(of finding: Lint.Check.Finding) -> Swift.String {
             finding.diagnostic.location.file.path?.string ?? finding.diagnostic.location.file.id
         }
 
-        static func path(of finding: Fleet::Fleet.Source.Finding, under prefix: Swift.String) -> Git.Path? {
+        static func path(of finding: Lint.Check.Finding, under prefix: Swift.String) -> Git.Path? {
             finding.diagnostic.location.file.path.flatMap { path(of: $0.string, under: prefix) }
         }
 
-        static func accept(_ preparation: Fleet.Source.Preparation, for subject: Fleet::Fleet.Source.Subject) throws(Fleet.Error) {
+        static func accept(_ preparation: Fleet.Source.Preparation, for subject: Lint.Check.Subject) throws(Fleet.Error) {
             guard preparation.binding == .package(try binding(of: subject)) else {
                 throw .configuration("source preparation is for another subject than \(subject.identity)")
             }
@@ -117,10 +116,10 @@
 
         func profile(
             of bundle: Fleet.Source.Bundle,
-            for subject: Fleet::Fleet.Source.Subject,
+            for subject: Lint.Check.Subject,
             with preparation: Fleet.Source.Preparation,
             repair: Swift.Bool = false
-        ) -> Fleet::Fleet.Source.Profile {
+        ) -> Lint.Check.Profile {
             let policy = Fleet.Source.Policy.current
             let format = repair ? policy.format.repair : policy.format.document
             return policy.profile(
@@ -145,9 +144,9 @@
         }
 
         static func engine(
-            _ id: Fleet::Fleet.Source.Engine.ID,
-            of profile: Fleet::Fleet.Source.Profile
-        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Profile.Engine {
+            _ id: Lint.Check.Engine.ID,
+            of profile: Lint.Check.Profile
+        ) throws(Fleet.Error) -> Lint.Check.Profile.Engine {
             guard let engine = profile.engines.first(where: { $0.id == id }) else {
                 throw .configuration("the source profile has no \(id.token) engine")
             }
@@ -155,28 +154,28 @@
         }
 
         static func execution(
-            _ register: () throws(Fleet::Fleet.Source.Execution.Error) -> Fleet::Fleet.Source.Execution
-        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Execution {
+            _ register: () throws(Lint.Check.Execution.Error) -> Lint.Check.Execution
+        ) throws(Fleet.Error) -> Lint.Check.Execution {
             try Fleet.Error.naming("cannot register source engines", as: Fleet.Error.configuration, trying: register)
         }
     }
 
     extension Fleet.Source.Application {
         package func repair(
-            subject: Fleet::Fleet.Source.Subject,
+            subject: Lint.Check.Subject,
             bundle: Fleet.Source.Bundle,
             only: Swift.Set<Git.Path>? = nil,
             preparation: Fleet.Source.Preparation
         ) async throws(Fleet.Error) -> Fleet.Source.Repaired {
             try Self.accept(preparation, for: subject)
-            let format = Fleet::Fleet.Source.Engine.ID("swift-format")
+            let format = Lint.Check.Engine.ID("swift-format")
             let profile = profile(of: bundle, for: subject, with: preparation, repair: true)
             let engine = try Self.engine(format, of: profile)
-            let driver = Fleet::Fleet.Source.Engine.Driver.format(process: process)
-            let execution = try Self.execution { () throws(Fleet::Fleet.Source.Execution.Error) in try .init(drivers: [driver]) }
+            let driver = Lint.Check.Engine.Driver.format(process: process)
+            let execution = try Self.execution { () throws(Lint.Check.Execution.Error) in try .init(drivers: [driver]) }
 
             let measured = try Self.only(await execution.measure(subject, profile: profile, engines: [format]), of: format)
-            let findings: [Fleet::Fleet.Source.Finding]
+            let findings: [Lint.Check.Finding]
             switch measured.verdict {
             case .clean, .notRequested: return .init(rewritten: [], declined: [])
             case .unmeasured(let reasons): throw .process("swift-format did not measure: \(Self.text(reasons))")
@@ -185,14 +184,14 @@
 
             let prefix = Self.prefix(of: subject.root)
             let files = Self.files(root: subject.root)
-            var originals: [Git.Path: [Swift.UInt8]] = [:]
+            var originals: [Git.Path: [Byte]] = [:]
             for path in subject.paths(of: .swift) {
-                originals[path] = try Fleet.Error.naming("cannot read \(path)") { () throws(Fleet::Fleet.Source.Reason) in
+                originals[path] = try Fleet.Error.naming("cannot read \(path)") { () throws(Lint.Check.Reason) in
                     try files.read(path.description).get()
                 }
             }
             let proposal = await driver.repair(subject.governed, engine)
-            var proposed: [Git.Path: [Swift.UInt8]] = [:]
+            var proposed: [Git.Path: [Byte]] = [:]
             var declined: [Git.Path: Swift.String] = [:]
             for refusal in proposal.refusals {
                 guard let path = Self.path(of: refusal.detail, under: prefix), only?.contains(path) ?? true else { continue }
@@ -216,7 +215,7 @@
 
             let scratch = preparation.directory[directory: File.Path.Component(unchecked: "repair")]
             defer { Fleet.Source.Acquisition.discard(scratch.path) }
-            var remeasured: Fleet::Fleet.Source.Measurement?
+            var remeasured: Lint.Check.Measurement?
             while !proposed.isEmpty {
                 let staged = try await Self.measure(
                     originals.merging(proposed) { _, replacement in replacement },
@@ -236,8 +235,8 @@
             let refusals = declined.map { Fleet.Source.Repaired.Declined(file: $0.key.description, reason: $0.value) }
             guard let remeasured, !proposed.isEmpty else { return .init(rewritten: [], declined: refusals) }
 
-            let rule = Fleet::Fleet.Source.Check.ID(engine: format, token: "format")
-            let planned = Fleet::Fleet.Source.Measurement(
+            let rule = Lint.Check.Rule.ID(engine: format, token: "format")
+            let planned = Lint.Check.Measurement(
                 engine: measured.engine,
                 subject: measured.subject,
                 rules: .init(active: measured.rules.active, applicable: measured.rules.applicable),
@@ -264,12 +263,12 @@
                     }
                 )
             )
-            let sources = Fleet::Fleet.Source.Files.digest(
+            let sources = Lint.Check.Files.digest(
                 originals.map { path, contents in .init(path: path, contents: contents) }
             )
             let digest = try Self.digest(of: profile)
-            let plan = try Fleet.Error.naming("source repair could not be staged", as: Fleet.Error.process) { () throws(Fleet::Fleet.Source.Reason) in
-                try Fleet::Fleet.Source.Repair.Staging(
+            let plan = try Fleet.Error.naming("source repair could not be staged", as: Fleet.Error.process) { () throws(Lint.Check.Reason) in
+                try Lint.Check.Repair.Staging(
                     subject: subject,
                     profile: digest,
                     sources: sources,
@@ -292,46 +291,46 @@
         }
 
         static func apply(
-            _ plan: Fleet::Fleet.Source.Repair.Plan,
-            to subject: Fleet::Fleet.Source.Subject,
-            profile: Fleet::Fleet.Source.Profile.Digest,
-            sources: Fleet::Fleet.Source.Files.Digest,
-            files: Fleet::Fleet.Source.Repair.Disk
+            _ plan: Lint.Check.Repair.Plan,
+            to subject: Lint.Check.Subject,
+            profile: Lint.Check.Profile.Digest,
+            sources: Lint.Check.Files.Digest,
+            files: Lint.Check.Repair.Disk
         ) throws(Fleet.Error) {
-            let applied = Fleet::Fleet.Source.Repair.Transaction().apply([
+            let applied = Lint.Check.Repair.Transaction().apply([
                 .init(plan: plan, subject: try binding(of: subject), profile: profile, sources: sources, files: files)
             ])
-            try Fleet.Error.naming("source repair was not applied") { () throws(Fleet::Fleet.Source.Reason) in try applied.get() }
+            try Fleet.Error.naming("source repair was not applied") { () throws(Lint.Check.Reason) in try applied.get() }
         }
     }
 
     extension Fleet.Source.Application {
         static func binding(
-            of subject: Fleet::Fleet.Source.Subject
-        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Subject.Binding {
+            of subject: Lint.Check.Subject
+        ) throws(Fleet.Error) -> Lint.Check.Subject.Binding {
             do throws(JSON.Error) { return try subject.binding } catch {
                 throw .configuration("source subject \(subject.identity) is not written as JSON: \(error)")
             }
         }
 
         static func digest(
-            of profile: Fleet::Fleet.Source.Profile
-        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Profile.Digest {
+            of profile: Lint.Check.Profile
+        ) throws(Fleet.Error) -> Lint.Check.Profile.Digest {
             do throws(JSON.Error) { return try profile.digest } catch {
                 throw .configuration("the source profile is not written as JSON: \(error)")
             }
         }
 
         private static func measure(
-            _ contents: [Git.Path: [Swift.UInt8]],
+            _ contents: [Git.Path: [Byte]],
             in scratch: File.Directory,
-            as subject: Fleet::Fleet.Source.Subject,
-            profile: Fleet::Fleet.Source.Profile,
-            execution: Fleet::Fleet.Source.Execution
-        ) async throws(Fleet.Error) -> Fleet::Fleet.Source.Measurement {
+            as subject: Lint.Check.Subject,
+            profile: Lint.Check.Profile,
+            execution: Lint.Check.Execution
+        ) async throws(Fleet.Error) -> Lint.Check.Measurement {
             let files = files(root: scratch.description)
             for (path, bytes) in contents { try stage(bytes, at: path, in: files) }
-            let copy = Fleet::Fleet.Source.Subject(
+            let copy = Lint.Check.Subject(
                 identity: subject.identity,
                 root: scratch.description,
                 artifacts: subject.artifacts.compactMap { artifact in
@@ -346,7 +345,7 @@
                     }
                 }
             )
-            let format = Fleet::Fleet.Source.Engine.ID("swift-format")
+            let format = Lint.Check.Engine.ID("swift-format")
             let measured = try only(await execution.measure(copy, profile: profile, engines: [format]), of: format)
             if case .unmeasured(let reasons) = measured.verdict {
                 throw .process("swift-format did not measure the staged repair: \(text(reasons))")
@@ -355,19 +354,19 @@
         }
 
         static func relocated(
-            _ measurement: Fleet::Fleet.Source.Measurement,
+            _ measurement: Lint.Check.Measurement,
             from scratch: Swift.String,
-            to subject: Fleet::Fleet.Source.Subject
-        ) -> Fleet::Fleet.Source.Measurement {
+            to subject: Lint.Check.Subject
+        ) -> Lint.Check.Measurement {
             let from = prefix(of: scratch)
             let to = prefix(of: subject.root)
             func moved(_ text: Swift.String) -> Swift.String {
                 text.hasPrefix(from) ? to + relative(text, to: from) : text
             }
             func moved(_ path: File.Path) -> File.Path? { File.Path(checking: moved(path.string)) }
-            func moved(_ finding: Fleet::Fleet.Source.Finding) -> Fleet::Fleet.Source.Finding {
+            func moved(_ finding: Lint.Check.Finding) -> Lint.Check.Finding {
                 let location = finding.diagnostic.location
-                let repair: Fleet::Fleet.Source.Repair.Capability =
+                let repair: Lint.Check.Repair.Capability =
                     if case .unavailable(let reason) = finding.repair {
                         .unavailable(.init(code: reason.code, detail: moved(reason.detail)))
                     } else {
@@ -389,7 +388,7 @@
                     repair: repair
                 )
             }
-            let verdict: Fleet::Fleet.Source.Measurement.Verdict =
+            let verdict: Lint.Check.Measurement.Verdict =
                 if case .findings(let findings) = measurement.verdict {
                     .findings(findings.map(moved))
                 } else {
@@ -405,7 +404,7 @@
                 },
                 suppressions: measurement.suppressions.map(moved),
                 repairs: measurement.repairs.map { evidence in
-                    let disposition: Fleet::Fleet.Source.Repair.Evidence.Disposition =
+                    let disposition: Lint.Check.Repair.Evidence.Disposition =
                         if case .refused(let reason) = evidence.disposition {
                             .refused(.init(code: reason.code, detail: moved(reason.detail)))
                         } else {
@@ -419,7 +418,7 @@
         }
 
         private static func unrepaired(
-            in measurement: Fleet::Fleet.Source.Measurement,
+            in measurement: Lint.Check.Measurement,
             prefix: Swift.String
         ) -> Swift.Set<Git.Path> {
             guard case .findings(let findings) = measurement.verdict else { return [] }
@@ -427,21 +426,21 @@
         }
 
         static func only(
-            _ measurements: [Fleet::Fleet.Source.Measurement],
-            of engine: Fleet::Fleet.Source.Engine.ID
-        ) throws(Fleet.Error) -> Fleet::Fleet.Source.Measurement {
+            _ measurements: [Lint.Check.Measurement],
+            of engine: Lint.Check.Engine.ID
+        ) throws(Fleet.Error) -> Lint.Check.Measurement {
             guard measurements.count == 1, let measurement = measurements.first else {
                 throw .process("\(engine.token) returned \(measurements.count) measurements, expected one")
             }
             return measurement
         }
 
-        static func text(_ reasons: [Fleet::Fleet.Source.Reason]) -> Swift.String {
+        static func text(_ reasons: [Lint.Check.Reason]) -> Swift.String {
             reasons.map(\.description).joined(separator: "; ")
         }
 
-        static func files(root: Swift.String) -> Fleet::Fleet.Source.Repair.Disk {
-            @Sendable func file(_ text: Swift.String) -> Result<File, Fleet::Fleet.Source.Reason> {
+        static func files(root: Swift.String) -> Lint.Check.Repair.Disk {
+            @Sendable func file(_ text: Swift.String) -> Result<File, Lint.Check.Reason> {
                 guard !text.isEmpty, !text.hasPrefix("/"), !text.split(separator: "/").contains("..") else {
                     return .failure(.init(code: "path-escape", detail: text))
                 }
@@ -454,12 +453,12 @@
                 _ code: Swift.String,
                 _ text: Swift.String,
                 _ body: () throws(Failure) -> Value
-            ) -> Result<Value, Fleet::Fleet.Source.Reason> {
+            ) -> Result<Value, Lint.Check.Reason> {
                 do throws(Failure) { return .success(try body()) } catch {
                     return .failure(.init(code: code, detail: "\(text): \(error)"))
                 }
             }
-            @Sendable func made(_ code: Swift.String, _ text: Swift.String, for file: File) -> Result<Void, Fleet::Fleet.Source.Reason> {
+            @Sendable func made(_ code: Swift.String, _ text: Swift.String, for file: File) -> Result<Void, Lint.Check.Reason> {
                 attempt(code, text) { () throws(File.System.Create.Directory.Error) in
                     if let parent = file.path.parent { try File.Directory(parent).create.recursive() }
                 }
@@ -473,9 +472,9 @@
                     file(path).flatMap { file in
                         attempt("read", path) { () throws(Either<File.System.Read.Full.Error, Never>) in
                             try File.System.Read.Full.read(from: file.path) { span in
-                                var result: [Swift.UInt8] = []
+                                var result: [Byte] = []
                                 result.reserveCapacity(span.count)
-                                for index in span.indices { result.append(span[index].bitPattern) }
+                                for index in span.indices { result.append(span[index]) }
                                 return result
                             }
                         }
@@ -485,7 +484,7 @@
                     file(path).flatMap { file in
                         made("write", path, for: file).flatMap {
                             attempt("write", path) { () throws(File.System.Write.Atomic.Error) in
-                                try file.write.atomic(contentsOf: contents.map(Byte.init(_:)))
+                                try file.write.atomic(contentsOf: contents)
                             }
                         }
                     }
@@ -526,7 +525,7 @@
 
     extension Fleet.Source.Application {
         package func rules(
-            subject: Fleet::Fleet.Source.Subject,
+            subject: Lint.Check.Subject,
             bundle: Fleet.Source.Bundle,
             kinds: [Fleet.Source.Kind] = [],
             brief: Swift.Bool = false,
@@ -563,8 +562,8 @@
             policy: Fleet.Source.Policy,
             preparation: Fleet.Source.Preparation
         ) throws(Fleet.Error) -> (
-            subject: Fleet.Source.Subject,
-            evidence: [Fleet.Source.Artifact.Evidence]
+            subject: Lint.Check.Subject,
+            evidence: [Lint.Check.Artifact.Evidence]
         ) {
             let directory = preparation.directory
             let declared: [(artifact: Fleet.Source.Policy.Document, path: Git.Path)] =
@@ -582,14 +581,14 @@
                         "\(bundle.token)-\(artifact.path)"
                     )
                 }
-            var artifacts: [Fleet.Source.Artifact] = []
-            var evidence: [Fleet.Source.Artifact.Evidence] = []
+            var artifacts: [Lint.Check.Artifact] = []
+            var evidence: [Lint.Check.Artifact.Evidence] = []
             for entry in declared {
                 let declaration = entry.artifact
                 let path = entry.path
                 let file = directory[file: try Fleet.Source.Acquisition.component(path.description)]
-                let actual: Fleet.Source.Profile.Digest
-                let readReason: Fleet.Source.Reason?
+                let actual: Lint.Check.Profile.Digest
+                let readReason: Lint.Check.Reason?
                 do throws(Fleet.Error) {
                     actual = try Self.digest(file: file.path)
                     readReason = nil
@@ -597,7 +596,7 @@
                     actual = .init("unreadable")
                     readReason = .init(code: "configuration-read", detail: "\(error)")
                 }
-                let artifact = Fleet.Source.Artifact(
+                let artifact = Lint.Check.Artifact(
                     path: path,
                     kind: .configuration,
                     purpose: .generatedPolicy,
@@ -612,15 +611,15 @@
                     digest: .init(actual.hex)
                 )
                 let schema = Self.schema(file: file, expected: declaration.schema)
-                let expected = Fleet.Source.Artifact.Identity(
+                let expected = Lint.Check.Artifact.Identity(
                     digest: .init(declaration.digest.hex),
                     schema: .init(declaration.schema)
                 )
-                let measured = Fleet.Source.Artifact.Identity(
+                let measured = Lint.Check.Artifact.Identity(
                     digest: .init(actual.hex),
                     schema: .init(schema.token)
                 )
-                let verdict: Fleet.Source.Artifact.Verdict =
+                let verdict: Lint.Check.Artifact.Verdict =
                     if let reason = readReason ?? schema.reason {
                         .unmeasured([reason])
                     } else if measured == expected {
@@ -655,7 +654,7 @@
         private static func schema(
             file: File,
             expected: Swift.String
-        ) -> (token: Swift.String, reason: Fleet.Source.Reason?) {
+        ) -> (token: Swift.String, reason: Lint.Check.Reason?) {
             let contents: Swift.String
             do throws(Either<File.System.Read.Full.Error, Never>) {
                 contents = try file.read.full { bytes in
@@ -681,11 +680,11 @@
     }
 
     extension Fleet.Source.Application {
-        static var baked: Fleet::Fleet.Source.Engine.Driver {
+        static var baked: Lint.Check.Engine.Driver {
             .linter(bundles: Fleet.Source.Bundle.bundles, generated: { Self.generated(in: $0) })
         }
 
-        func linter(only: Swift.Set<Git.Path>?) -> Fleet::Fleet.Source.Engine.Driver {
+        func linter(only: Swift.Set<Git.Path>?) -> Lint.Check.Engine.Driver {
             guard narrows, let only else { return linter }
             return .linter(
                 bundles: Fleet.Source.Bundle.bundles,
@@ -693,7 +692,7 @@
             )
         }
 
-        package static func unlinted(in subject: Fleet::Fleet.Source.Subject, only: Swift.Set<Git.Path>) -> Swift.Set<Git.Path> {
+        package static func unlinted(in subject: Lint.Check.Subject, only: Swift.Set<Git.Path>) -> Swift.Set<Git.Path> {
             Swift.Set(
                 subject.governed.paths(of: .swift).filter { path in
                     !only.contains(path) && !path.components.suffix(1).contains { $0.hasPrefix("Package") && $0.hasSuffix(".swift") }
@@ -703,12 +702,12 @@
     }
 
     extension Fleet.Source.Application {
-        package static func generated(in subject: Fleet::Fleet.Source.Subject) -> Swift.Set<Git.Path> {
+        package static func generated(in subject: Lint.Check.Subject) -> Swift.Set<Git.Path> {
             let files = files(root: subject.root)
             return Swift.Set(
                 subject.paths(of: .swift).filter { path in
                     guard case .success(let bytes) = files.read(path.description) else { return false }
-                    return Fleet::Fleet.Source.Subject.isGenerated(bytes)
+                    return Lint.Check.Subject.isGenerated(bytes)
                 }
             )
         }
@@ -727,14 +726,14 @@
         }
 
         package func measure(
-            subject: Fleet::Fleet.Source.Subject,
+            subject: Lint.Check.Subject,
             bundle: Fleet.Source.Bundle,
-            engines: Set<Fleet::Fleet.Source.Engine.ID>? = nil,
+            engines: Set<Lint.Check.Engine.ID>? = nil,
             jobs: Swift.Int? = nil,
             only: Swift.Set<Git.Path>? = nil,
             preparation: Fleet.Source.Preparation
-        ) async throws(Fleet.Error) -> Fleet::Fleet.Source.Report {
-            let scope: Fleet::Fleet.Source.Report.Scope = engines == nil ? .workspace : .partial
+        ) async throws(Fleet.Error) -> Lint.Check.Report {
+            let scope: Lint.Check.Report.Scope = engines == nil ? .workspace : .partial
             guard preparation.binding == .package(try Self.binding(of: subject)) else {
                 return Self.unmeasuredReport(
                     scope: scope,
@@ -745,7 +744,7 @@
                 return Self.unmeasuredReport(scope: scope, reason: reason)
             }
             let policy = Fleet.Source.Policy.current
-            let execution = try Self.execution { () throws(Fleet::Fleet.Source.Execution.Error) in
+            let execution = try Self.execution { () throws(Lint.Check.Execution.Error) in
                 try .init(process: process, linter: linter(only: only))
             }
             let configuration = try Self.configuration(policy: policy, preparation: preparation)
@@ -803,16 +802,16 @@
         }
 
         private static func requirements(
-            of subject: Fleet::Fleet.Source.Subject,
+            of subject: Lint.Check.Subject,
             bundle: Fleet.Source.Bundle,
-            engines: Set<Fleet::Fleet.Source.Engine.ID>?,
+            engines: Set<Lint.Check.Engine.ID>?,
             only: Swift.Set<Git.Path>?
-        ) -> [Fleet::Fleet.Source.Report.Commitment.Requirement] {
-            let format = Fleet::Fleet.Source.Engine.ID("swift-format")
+        ) -> [Lint.Check.Report.Commitment.Requirement] {
+            let format = Lint.Check.Engine.ID("swift-format")
             let artifacts = subject.governed.paths(of: .swift)
             let skipped = only.map { unlinted(in: subject, only: $0) } ?? []
             let linted = subject.governed.linted(generated: generated(in: subject).union(skipped))
-            let required: [(engine: Fleet::Fleet.Source.Engine.ID, artifacts: [Git.Path], rules: [Fleet::Fleet.Source.Check.ID])] = [
+            let required: [(engine: Lint.Check.Engine.ID, artifacts: [Git.Path], rules: [Lint.Check.Rule.ID])] = [
                 (format, artifacts, [.init(engine: format, token: "format")]),
                 (.init("swiftlint"), artifacts, Fleet.Source.Policy.current.lint.rules),
                 (.init("swift-linter"), linted, bundle.rules),
@@ -823,15 +822,15 @@
         }
 
         private func measured(
-            _ subject: Fleet::Fleet.Source.Subject,
+            _ subject: Lint.Check.Subject,
             bundle: Fleet.Source.Bundle,
-            engines: Set<Fleet::Fleet.Source.Engine.ID>?,
-            by execution: Fleet::Fleet.Source.Execution,
+            engines: Set<Lint.Check.Engine.ID>?,
+            by execution: Lint.Check.Execution,
             with preparation: Fleet.Source.Preparation
-        ) async -> [Fleet::Fleet.Source.Measurement] {
+        ) async -> [Lint.Check.Measurement] {
             let policy = Fleet.Source.Policy.current
             let profile = profile(of: bundle, for: subject, with: preparation)
-            func unmeasured(_ code: Swift.String, _ detail: Swift.String) -> [Fleet::Fleet.Source.Measurement] {
+            func unmeasured(_ code: Swift.String, _ detail: Swift.String) -> [Lint.Check.Measurement] {
                 profile.engines.map {
                     .init(
                         engine: $0.id,
@@ -849,7 +848,7 @@
             guard Self.matches(file: configuration, digest: policy.linter(bundle: bundle, rules: bundle.rules).digest) else {
                 return unmeasured("stale-configuration", configuration.description)
             }
-            let digest: Fleet::Fleet.Source.Profile.Digest
+            let digest: Lint.Check.Profile.Digest
             do throws(JSON.Error) {
                 digest = try profile.digest
             } catch {
@@ -886,7 +885,7 @@
 
         package static func staleness(
             of preparation: Fleet.Source.Preparation
-        ) -> Fleet::Fleet.Source.Reason? {
+        ) -> Lint.Check.Reason? {
             let policy = Fleet.Source.Policy.current
             guard preparation.policyRevision == policy.revision else {
                 return .init(code: "stale-profile", detail: preparation.policyRevision.description)
@@ -919,9 +918,9 @@
         }
 
         private static func unmeasuredReport(
-            scope: Fleet::Fleet.Source.Report.Scope,
-            reason: Fleet::Fleet.Source.Reason
-        ) -> Fleet::Fleet.Source.Report {
+            scope: Lint.Check.Report.Scope,
+            reason: Lint.Check.Reason
+        ) -> Lint.Check.Report {
             .init(
                 scope: scope,
                 profile: .init("stale"),
@@ -963,10 +962,10 @@
 
     extension Fleet.Source.Application {
         package static func following(
-            _ measured: [Fleet::Fleet.Source.Measurement],
+            _ measured: [Lint.Check.Measurement],
             root: Swift.String
-        ) -> [Fleet::Fleet.Source.Measurement] {
-            func place(_ finding: Fleet::Fleet.Source.Finding, rule: Swift.String) -> Swift.String {
+        ) -> [Lint.Check.Measurement] {
+            func place(_ finding: Lint.Check.Finding, rule: Swift.String) -> Swift.String {
                 let location = finding.diagnostic.location
                 return relative(file(of: finding), to: root) + "\u{0}" + "\(location.line.underlying)" + "\u{0}" + rule
             }
@@ -992,7 +991,7 @@
             return standing.upstream
         }
 
-        func changes(_ before: [Swift.UInt8], to after: [Swift.UInt8]) -> Swift.Bool {
+        func changes(_ before: [Byte], to after: [Byte]) -> Swift.Bool {
             guard let upstream else { return false }
             return !Fleet.Source.Surface.lost(
                 from: [Swift.String(decoding: before, as: Swift.UTF8.self)],
@@ -1006,9 +1005,9 @@
         }
 
         package func passing(
-            _ measurements: [Fleet.Source.Measurement],
+            _ measurements: [Lint.Check.Measurement],
             root: Swift.String
-        ) -> [Fleet.Source.Measurement] {
+        ) -> [Lint.Check.Measurement] {
             var pages: [Swift.String: Fleet.Source.Surface.Page] = [:]
             return measurements.map { measurement in
                 let own = measurement.engine.token == "swift-linter"

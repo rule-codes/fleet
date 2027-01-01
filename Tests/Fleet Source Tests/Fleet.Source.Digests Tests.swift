@@ -1,12 +1,13 @@
 #if Command
+    import Byte
     import File_System
     import Git
     import Fleet
     import Fleet_Source
-    import Source_Profile
+    import Lint_Check
     import Testing
 
-    private func digest(_ hex: Character) -> Fleet.Source.Profile.Digest { .init(Swift.String(repeating: hex, count: 64)) }
+    private func digest(_ hex: Character) -> Lint.Check.Profile.Digest { .init(Swift.String(repeating: hex, count: 64)) }
 
     @Test
     func `a file that has not changed is not hashed again`() throws {
@@ -15,15 +16,15 @@
         defer { try? Fixture.remove(root) }
         let path = Fixture.join(root, "tool")
         let file = try File.Path(path)
-        try Fixture.write(bytes: Swift.Array("one".utf8), to: path)
+        try Fixture.write(bytes: [Byte](utf8: "one"), to: path)
 
         let digests = Fleet.Source.Digests()
         var hashed = 0
-        let first = digests.digest(of: file) { () -> Fleet.Source.Profile.Digest in
+        let first = digests.digest(of: file) { () -> Lint.Check.Profile.Digest in
             hashed += 1
             return digest("a")
         }
-        let second = digests.digest(of: file) { () -> Fleet.Source.Profile.Digest in
+        let second = digests.digest(of: file) { () -> Lint.Check.Profile.Digest in
             hashed += 1
             return digest("b")
         }
@@ -39,12 +40,12 @@
         defer { try? Fixture.remove(root) }
         let path = Fixture.join(root, "tool")
         let file = try File.Path(path)
-        try Fixture.write(bytes: Swift.Array("one".utf8), to: path)
+        try Fixture.write(bytes: [Byte](utf8: "one"), to: path)
 
         let digests = Fleet.Source.Digests()
-        _ = digests.digest(of: file) { () -> Fleet.Source.Profile.Digest in digest("a") }
-        try Fixture.write(bytes: Swift.Array("two".utf8), to: path)
-        let again = digests.digest(of: file) { () -> Fleet.Source.Profile.Digest in digest("b") }
+        _ = digests.digest(of: file) { () -> Lint.Check.Profile.Digest in digest("a") }
+        try Fixture.write(bytes: [Byte](utf8: "two"), to: path)
+        let again = digests.digest(of: file) { () -> Lint.Check.Profile.Digest in digest("b") }
         #expect(again == digest("b"))
     }
 
@@ -55,17 +56,17 @@
         defer { try? Fixture.remove(root) }
         let path = Fixture.join(root, "tool")
         let file = try File.Path(path)
-        try Fixture.write(bytes: Swift.Array("one".utf8), to: path)
+        try Fixture.write(bytes: [Byte](utf8: "one"), to: path)
         let tools = File.Directory(try File.Path(root))
 
         let earlier = Fleet.Source.Digests()
         earlier.keep(in: tools)
-        _ = earlier.digest(of: file) { () -> Fleet.Source.Profile.Digest in digest("a") }
+        _ = earlier.digest(of: file) { () -> Lint.Check.Profile.Digest in digest("a") }
 
         let later = Fleet.Source.Digests()
         later.keep(in: tools)
         var hashed = false
-        let kept = later.digest(of: file) { () -> Fleet.Source.Profile.Digest in
+        let kept = later.digest(of: file) { () -> Lint.Check.Profile.Digest in
             hashed = true
             return digest("b")
         }
@@ -78,7 +79,7 @@
         let digests = Fleet.Source.Digests()
         var hashed = 0
         for _ in 0..<2 {
-            _ = digests.digest(of: "/nonexistent/rule-digests-test") { () -> Fleet.Source.Profile.Digest in
+            _ = digests.digest(of: "/nonexistent/rule-digests-test") { () -> Lint.Check.Profile.Digest in
                 hashed += 1
                 return digest("a")
             }
@@ -93,15 +94,15 @@
         defer { try? Fixture.remove(root) }
         let path = Fixture.join(root, "tool")
         let file = try File.Path(path)
-        try Fixture.write(bytes: Swift.Array("one".utf8), to: path)
+        try Fixture.write(bytes: [Byte](utf8: "one"), to: path)
 
         let digests = Fleet.Source.Digests()
-        let first = try digests.digest(of: file) { () throws -> Fleet.Source.Profile.Digest in
-            try Fixture.write(bytes: Swift.Array("longer".utf8), to: path)
+        let first = try digests.digest(of: file) { () throws -> Lint.Check.Profile.Digest in
+            try Fixture.write(bytes: [Byte](utf8: "longer"), to: path)
             return digest("a")
         }
         #expect(first == digest("a"))
-        #expect(digests.digest(of: file) { () -> Fleet.Source.Profile.Digest in digest("b") } == digest("b"))
+        #expect(digests.digest(of: file) { () -> Lint.Check.Profile.Digest in digest("b") } == digest("b"))
     }
 
     @Test
@@ -110,7 +111,7 @@
         try Fixture.createDirectory(root)
         defer { try? Fixture.remove(root) }
         let paths = ["one", "two", "three"].map { Fixture.join(root, $0) }
-        for path in paths { try Fixture.write(bytes: Swift.Array("one".utf8), to: path) }
+        for path in paths { try Fixture.write(bytes: [Byte](utf8: "one"), to: path) }
         let tools = File.Directory(try File.Path(root))
         let record = Fixture.join(root, Fleet.Source.Digests.record)
         func lines() throws -> [Swift.Substring] {
@@ -120,15 +121,15 @@
         let digests = Fleet.Source.Digests()
         digests.keep(in: tools)
         digests.keep(in: tools)
-        for path in paths { _ = digests.digest(of: try File.Path(path)) { () -> Fleet.Source.Profile.Digest in digest("a") } }
+        for path in paths { _ = digests.digest(of: try File.Path(path)) { () -> Lint.Check.Profile.Digest in digest("a") } }
         let kept = try lines()
         #expect(kept.count == 3)
         #expect(kept.allSatisfy { $0.split(separator: "\t").count == 3 && $0.hasSuffix(digest("a").hex) })
 
-        try Fixture.write(bytes: Swift.Array("changed".utf8), to: paths[0])
-        _ = digests.digest(of: try File.Path(paths[2])) { () -> Fleet.Source.Profile.Digest in digest("b") }
-        try Fixture.write(bytes: Swift.Array("changed".utf8), to: paths[2])
-        _ = digests.digest(of: try File.Path(paths[2])) { () -> Fleet.Source.Profile.Digest in digest("b") }
+        try Fixture.write(bytes: [Byte](utf8: "changed"), to: paths[0])
+        _ = digests.digest(of: try File.Path(paths[2])) { () -> Lint.Check.Profile.Digest in digest("b") }
+        try Fixture.write(bytes: [Byte](utf8: "changed"), to: paths[2])
+        _ = digests.digest(of: try File.Path(paths[2])) { () -> Lint.Check.Profile.Digest in digest("b") }
         let after = try lines()
         #expect(after.count == 2)
         let good = try #require(after.first { $0.hasPrefix(paths[1] + "\t") })
@@ -138,10 +139,10 @@
         let bad = [
             "\t\(fields[1])\t\(fields[2])", "\(fields[0])\t\(fields[1])", "\(fields[0])\t\(fields[1])\tshort", "\(good)\tmore", "", "words",
         ]
-        try Fixture.write(bytes: Swift.Array(bad.joined(separator: "\n").utf8), to: record)
+        try Fixture.write(bytes: [Byte](utf8: bad.joined(separator: "\n")), to: record)
         let reader = Fleet.Source.Digests()
         reader.keep(in: tools)
-        #expect(reader.digest(of: try File.Path(paths[1])) { () -> Fleet.Source.Profile.Digest in digest("c") } == digest("c"))
+        #expect(reader.digest(of: try File.Path(paths[1])) { () -> Lint.Check.Profile.Digest in digest("c") } == digest("c"))
     }
 
     @Test
@@ -151,19 +152,19 @@
         defer { try? Fixture.remove(root) }
         let path = Fixture.join(root, "tool")
         let file = try File.Path(path)
-        try Fixture.write(bytes: Swift.Array("one".utf8), to: path)
+        try Fixture.write(bytes: [Byte](utf8: "one"), to: path)
         let tools = File.Directory(try File.Path(root))
         let earlier = Fleet.Source.Digests()
         earlier.keep(in: tools)
-        _ = earlier.digest(of: file) { () -> Fleet.Source.Profile.Digest in digest("a") }
+        _ = earlier.digest(of: file) { () -> Lint.Check.Profile.Digest in digest("a") }
 
         let later = Fleet.Source.Digests()
-        _ = later.digest(of: file) { () -> Fleet.Source.Profile.Digest in digest("b") }
+        _ = later.digest(of: file) { () -> Lint.Check.Profile.Digest in digest("b") }
         later.keep(in: tools)
-        #expect(later.digest(of: file) { () -> Fleet.Source.Profile.Digest in digest("c") } == digest("b"))
+        #expect(later.digest(of: file) { () -> Lint.Check.Profile.Digest in digest("c") } == digest("b"))
 
         let lost = Fleet.Source.Digests()
         lost.keep(in: File.Directory(try File.Path(Fixture.join(root, "missing"))))
-        #expect(lost.digest(of: file) { () -> Fleet.Source.Profile.Digest in digest("d") } == digest("d"))
+        #expect(lost.digest(of: file) { () -> Lint.Check.Profile.Digest in digest("d") } == digest("d"))
     }
 #endif

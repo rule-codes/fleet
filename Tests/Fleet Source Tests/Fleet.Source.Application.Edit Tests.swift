@@ -1,11 +1,11 @@
 #if Command
+    import Byte
     import File_System
     import Fleet
     import Fleet_Source_Policy
     import Git
-    import Source_Measurement
-    import Source_Profile
-    import Source_Repair
+    import Lint_Check
+    import Lint_Check_Repair
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -14,17 +14,17 @@
 
     @Suite(.tested, .hang)
     struct `Fleet.Source.Application.Edit Tests` {
-        typealias Edit = Fleet.Source.Repair.Evidence.Edit
+        typealias Edit = Lint.Check.Repair.Evidence.Edit
         typealias Standing = Fleet.Repository.Standing
 
         struct Judgement: Swift.Sendable {
             var findings: [(file: Swift.String, rule: Swift.String)] = []
             var repairs: [(file: Swift.String, rule: Swift.String, edits: [Edit])] = []
             var excused: [(file: Swift.String, rule: Swift.String)] = []
-            var unmeasured: Fleet.Source.Reason?
+            var unmeasured: Lint.Check.Reason?
         }
 
-        static func finding(_ rule: Fleet.Source.Check.ID, at file: Swift.String) -> Fleet.Source.Finding {
+        static func finding(_ rule: Lint.Check.Rule.ID, at file: Swift.String) -> Lint.Check.Finding {
             .init(
                 rule: rule,
                 diagnostic: .init(
@@ -37,8 +37,8 @@
             )
         }
 
-        static func linter(_ judge: @escaping @Sendable (_ text: (Swift.String) -> Swift.String?) -> Judgement) -> Fleet.Source.Engine.Driver {
-            let id = Fleet.Source.Engine.ID("swift-linter")
+        static func linter(_ judge: @escaping @Sendable (_ text: (Swift.String) -> Swift.String?) -> Judgement) -> Lint.Check.Engine.Driver {
+            let id = Lint.Check.Engine.ID("swift-linter")
             return .init(
                 id: id,
                 measure: { subject, engine in
@@ -65,7 +65,7 @@
             _ prepared: Prepared,
             paths more: [Git.Path] = [],
             standing: Standing? = nil,
-            linter: Fleet.Source.Engine.Driver = linter { _ in .init() }
+            linter: Lint.Check.Engine.Driver = linter { _ in .init() }
         ) async throws -> Fleet.Source.Repaired {
             let preparation = try await prepared.prepare()
             let subject = try prepared.subject()
@@ -145,7 +145,7 @@
             #expect(prepared.text("Sources/A/A.swift") == nil && prepared.text("Sources/A/B.swift") == "enum GOOD {}\n")
         }
 
-        static func proposing(_ edits: [Edit]) -> Fleet.Source.Engine.Driver {
+        static func proposing(_ edits: [Edit]) -> Lint.Check.Engine.Driver {
             linter { _ in .init(findings: [("Sources/A/A.swift", "a")], repairs: [("Sources/A/A.swift", "a", edits)]) }
         }
 
@@ -203,7 +203,7 @@
             let prepared = try Prepared()
             prepared.tools.answers.withLock { answers in
                 answers.fix = { arguments in
-                    for file in arguments where file.hasSuffix("A.swift") { Fixture.createFile(file, contents: Swift.Array("enum B {}\n".utf8)) }
+                    for file in arguments where file.hasSuffix("A.swift") { Fixture.createFile(file, contents: [Byte](utf8: "enum B {}\n")) }
                     return 2
                 }
             }
@@ -217,7 +217,7 @@
             prepared.tools.answers.withLock { answers in
                 answers.lint = { files in Fixture.replacingAll("FILE", with: files.first { $0.hasSuffix("A.swift") } ?? "", in: output) }
                 answers.fix = { arguments in
-                    for file in arguments where file.hasSuffix("A.swift") { Fixture.createFile(file, contents: Swift.Array("enum A {\n".utf8)) }
+                    for file in arguments where file.hasSuffix("A.swift") { Fixture.createFile(file, contents: [Byte](utf8: "enum A {\n")) }
                     return 0
                 }
             }
@@ -231,7 +231,7 @@
             let prepared = try Prepared()
             prepared.tools.answers.withLock { answers in
                 answers.fix = { arguments in
-                    for file in arguments where file.hasSuffix("A.swift") { Fixture.createFile(file, contents: Swift.Array("enum A { }\n".utf8)) }
+                    for file in arguments where file.hasSuffix("A.swift") { Fixture.createFile(file, contents: [Byte](utf8: "enum A { }\n")) }
                     return 0
                 }
             }
@@ -275,7 +275,7 @@
             let prepared = try Prepared()
             let preparation = try await prepared.prepare()
             let subject = try prepared.subject()
-            let other = Fleet.Source.Subject(identity: "rule-codes/other", root: subject.root, artifacts: subject.artifacts)
+            let other = Lint.Check.Subject(identity: "rule-codes/other", root: subject.root, artifacts: subject.artifacts)
             let message = await Folder.message { () async throws(Fleet.Error) in
                 _ = try await Fleet.Source.Application(process: prepared.tools.process, linter: Self.linter { _ in .init() })
                     .mend(subject: other, bundle: .rule, paths: other.paths(of: .swift), preparation: preparation)
@@ -346,7 +346,7 @@
                     return "[]"
                 }
                 answers.fix = { arguments in
-                    for file in arguments where file.hasSuffix("A.swift") { Fixture.createFile(file, contents: Swift.Array("enum A {\n".utf8)) }
+                    for file in arguments where file.hasSuffix("A.swift") { Fixture.createFile(file, contents: [Byte](utf8: "enum A {\n")) }
                     return 0
                 }
             }

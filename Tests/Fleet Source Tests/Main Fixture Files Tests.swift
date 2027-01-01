@@ -1,4 +1,5 @@
 #if Command
+    import Byte
     import Git
     import Testing
 
@@ -55,7 +56,7 @@
         let before = try Fixture.fileNumber(path)
 
         try Fixture.write("second\n", toFile: path)
-        try Fixture.write(bytes: Swift.Array("third\n".utf8), to: path)
+        try Fixture.write(bytes: [Byte](utf8: "third\n"), to: path)
 
         #expect(try Fixture.fileNumber(path) == before)
         #expect(try Fixture.readStrictUTF8(path) == "third\n")

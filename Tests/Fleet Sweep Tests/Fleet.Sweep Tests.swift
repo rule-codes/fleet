@@ -266,10 +266,10 @@
         }
 
         @Test func `commits of rule that differ outside the lint code have the same lint id`() {
-            let lint = "100644 blob aaaa\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Source Linter/Rule.swift\n100644 blob cccc\tPackage.swift\n"
+            let lint = "100644 blob aaaa\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Fleet Source/Rule.swift\n100644 blob cccc\tPackage.swift\n"
             let first = lint + "100644 blob 1111\tSources/Fleet Command/Fleet.Application.swift\n"
             let second = lint + "100644 blob 2222\tSources/Fleet Sweep/Fleet.Sweep.swift\n"
-            let changed = "100644 blob dddd\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Source Linter/Rule.swift\n100644 blob cccc\tPackage.swift\n"
+            let changed = "100644 blob dddd\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Fleet Source/Rule.swift\n100644 blob cccc\tPackage.swift\n"
             #expect(
                 Fleet.Sweep.Lint.Identity.id(listing: first, revisions: [:], rules: ["Sources/Rule Linter"])
                     == Fleet.Sweep.Lint.Identity.id(listing: second, revisions: [:], rules: ["Sources/Rule Linter"])

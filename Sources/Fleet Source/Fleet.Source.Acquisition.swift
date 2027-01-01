@@ -3,16 +3,16 @@
     import File_System
     package import Fleet
     import Fleet_Source_Policy
-    package import Source_Profile
+    package import Lint_Check
     import Version
 
     extension Fleet.Source {
         package struct Acquisition: Sendable {
-            let process: Fleet::Fleet.Source.Engine.Process
+            let process: Lint.Check.Engine.Process
             let search: [Swift.String]
             let applications: File.Directory
 
-            package init(process: Fleet::Fleet.Source.Engine.Process) {
+            package init(process: Lint.Check.Engine.Process) {
                 self.init(
                     process: process,
                     search: [Environment.read("PATH")].compactMap(\.self).flatMap { $0.split(separator: ":").map(Swift.String.init) }
@@ -20,7 +20,7 @@
             }
 
             init(
-                process: Fleet::Fleet.Source.Engine.Process,
+                process: Lint.Check.Engine.Process,
                 search: [Swift.String],
                 applications: File.Directory = File.Directory("/Applications")
             ) {
@@ -38,7 +38,7 @@
             into directory: File.Directory
         ) async throws(Fleet.Error) -> (
             file: File,
-            digest: Fleet::Fleet.Source.Profile.Digest
+            digest: Lint.Check.Profile.Digest
         ) {
             let source = File(path)
             guard source.stat.isFile, !source.stat.isSymlink else {
@@ -109,7 +109,7 @@
         private func staged(
             _ name: Swift.String,
             as destination: File,
-            expecting digest: Fleet::Fleet.Source.Profile.Digest,
+            expecting digest: Lint.Check.Profile.Digest,
             executable: Swift.Bool,
             in directory: File.Directory,
             fill: (File) async throws(Fleet.Error) -> Swift.Void
@@ -137,7 +137,7 @@
         static func publish(
             _ staging: File,
             as destination: File,
-            expecting digest: Fleet::Fleet.Source.Profile.Digest,
+            expecting digest: Lint.Check.Profile.Digest,
             named name: Swift.String,
             executable: Swift.Bool
         ) throws(Fleet.Error) {
@@ -202,7 +202,7 @@
             _ member: Swift.String,
             of archive: Swift.String,
             base: Swift.String,
-            digest: Fleet::Fleet.Source.Profile.Digest,
+            digest: Lint.Check.Profile.Digest,
             to destination: File,
             under directory: File.Directory
         ) async throws(Fleet.Error) {

@@ -7,7 +7,7 @@
     internal import Package_Manager_Model
     package import Fleet
     internal import Fleet_Source_Policy
-    package import Source_Measurement
+    package import Lint_Check
 
     extension Fleet.Source {
         package enum Workspace {}
@@ -19,7 +19,7 @@
             revision: Git.Object.ID,
             root: Swift.String,
             using git: Git.Client = .init()
-        ) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Subject {
+        ) throws(Fleet::Fleet.Error) -> Lint.Check.Subject {
             let directory = try path(root)
             let head: Git.Object.ID
             let dirty: Swift.Bool
@@ -42,7 +42,7 @@
             identity: Swift.String,
             root: Swift.String,
             using git: Git.Client = .init()
-        ) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Subject {
+        ) throws(Fleet::Fleet.Error) -> Lint.Check.Subject {
             let directory = try path(root)
             let paths: [Swift.String]
             do throws(Git.Client.Error) { paths = try git.paths(at: directory) } catch {
@@ -59,7 +59,7 @@
             identity: Swift.String,
             root: File.Directory,
             paths: [Swift.String]
-        ) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Subject {
+        ) throws(Fleet::Fleet.Error) -> Lint.Check.Subject {
             let rootPath = root.path.description
             guard root[file: File.Path.Component(unchecked: "Package.swift")].stat.isFile else {
                 throw .configuration("source member manifest is missing at \(rootPath)")
@@ -95,7 +95,7 @@
                 throw .configuration("declared negative control is not a source artifact: \(path)")
             }
             var canonicalFiles: Swift.Set<Swift.String> = []
-            var artifacts: [Fleet::Fleet.Source.Artifact] = []
+            var artifacts: [Lint.Check.Artifact] = []
             for path in candidates.sorted() {
                 let file = File(root.path / (try Self.path(path.description)))
                 if upstream, file.stat.isSymlink { continue }

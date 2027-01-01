@@ -1,14 +1,14 @@
 #if Command
+    import Byte
     import File_System
     import Fleet
     import Fleet_Source_Policy
     import Fleet_Source_Profile
     import Git
-    import Source_Execution
-    import Source_Measurement
-    import Source_Profile
-    import Source_Repair
-    import Source_Report
+    import Lint_Check_Execution
+    import Lint_Check
+    import Lint_Check_Repair
+    import Lint_Check_Report
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -21,11 +21,11 @@
 
         static let engines = ["swift-format", "swift-linter", "swiftlint"]
 
-        static func isClean(_ evidence: Fleet.Source.Artifact.Evidence) -> Swift.Bool {
+        static func isClean(_ evidence: Lint.Check.Artifact.Evidence) -> Swift.Bool {
             if case .clean = evidence.verdict { true } else { false }
         }
 
-        static func reasons(_ report: Fleet::Fleet.Source.Report) -> Swift.Set<Swift.String> {
+        static func reasons(_ report: Lint.Check.Report) -> Swift.Set<Swift.String> {
             Swift.Set(
                 report.measurements.flatMap { measurement -> [Swift.String] in
                     if case .unmeasured(let reasons) = measurement.verdict { reasons.map(\.code) } else { [] }
@@ -33,8 +33,8 @@
             )
         }
 
-        static func findings(_ report: Fleet::Fleet.Source.Report, of engine: Swift.String) -> [Fleet.Source.Finding] {
-            report.measurements.filter { $0.engine.token == engine }.flatMap { measurement -> [Fleet.Source.Finding] in
+        static func findings(_ report: Lint.Check.Report, of engine: Swift.String) -> [Lint.Check.Finding] {
+            report.measurements.filter { $0.engine.token == engine }.flatMap { measurement -> [Lint.Check.Finding] in
                 if case .findings(let findings) = measurement.verdict { findings } else { [] }
             }
         }
@@ -55,7 +55,7 @@
             #expect(report.artifacts.allSatisfy(Self.isClean) && report.artifacts.count == 4)
             #expect(!report.controls.isEmpty)
             #expect(Swift.Set(report.controls.map(\.identity)).count == report.controls.count)
-            #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) != .unmeasured)
+            #expect(Lint.Check.Report.Status(report, expected: report.commitment) != .unmeasured)
             let policies = report.commitment.engines.map { ($0.id.token, $0.controlPolicy) }
             #expect(policies.filter { $0.1 == .transitionalExternal }.map(\.0).sorted() == ["swift-format", "swiftlint"])
         }
@@ -109,7 +109,7 @@
             let preparation = try await prepared.prepare()
             let application = Application(process: prepared.tools.process)
             let subject = try prepared.subject()
-            let other = Fleet.Source.Subject(identity: "rule-codes/other", root: subject.root, artifacts: subject.artifacts)
+            let other = Lint.Check.Subject(identity: "rule-codes/other", root: subject.root, artifacts: subject.artifacts)
             let foreign = try await application.measure(subject: other, bundle: .rule, preparation: preparation)
             #expect(foreign.references == [.init(code: "stale-subject", detail: "rule-codes/other")])
             #expect(foreign.scope == .workspace && foreign.measurements.isEmpty && foreign.subjects.isEmpty)
@@ -122,7 +122,7 @@
             _ preparation: Fleet.Source.Preparation,
             revision: Swift.String? = nil,
             linter: Swift.String? = nil,
-            profiles: [Swift.String: Fleet.Source.Profile.Digest]? = nil,
+            profiles: [Swift.String: Lint.Check.Profile.Digest]? = nil,
             verified: [Swift.String]? = nil
         ) -> Fleet.Source.Preparation {
             .init(
@@ -160,7 +160,7 @@
             let file = "\(prepared.root)/Sources/A/A.swift"
             prepared.tools.answers.withLock { answers in
                 answers.format = { _ in
-                    Fixture.createFile(file, contents: Swift.Array("enum C {}\n".utf8))
+                    Fixture.createFile(file, contents: [Byte](utf8: "enum C {}\n"))
                     return ""
                 }
             }
@@ -227,7 +227,7 @@
 
         @Test
         func `a file that cannot be read is not generated`() throws {
-            let subject = Fleet.Source.Subject(
+            let subject = Lint.Check.Subject(
                 identity: "rule-codes/example",
                 root: "/no/such/folder",
                 artifacts: [.init(path: "A.swift", kind: .swift, purpose: .governedSource, provenance: .authored, digest: .init("00"))]
@@ -255,7 +255,7 @@
         @Test
         func `an engine registered twice, one the profile lacks and one that answers twice are refused`() async throws {
             let application = Application(process: Tools().process)
-            let measurement = Fleet.Source.Measurement(
+            let measurement = Lint.Check.Measurement(
                 engine: .init("one"),
                 subject: .init(identity: "", root: "", artifacts: []),
                 rules: .init(active: [], applicable: []),
@@ -264,7 +264,7 @@
             )
             #expect(
                 await Folder.message { () throws(Fleet.Error) in
-                    _ = try Application.execution { () throws(Fleet.Source.Execution.Error) in try .init(drivers: [application.linter, application.linter]) }
+                    _ = try Application.execution { () throws(Lint.Check.Execution.Error) in try .init(drivers: [application.linter, application.linter]) }
                 }
                 .hasPrefix("cannot register source engines: ")
             )

@@ -1,14 +1,14 @@
 #if Command
+    import Byte
     import File_System
     import Git
     import Fleet
     import Fleet_Source_Policy
     import Fleet_Source_Profile
     import Fleet_Source_Workspace
-    import Source_Linter
-    import Source_Measurement
-    import Source_Profile
-    import Source_Repair
+    import Lint_Check_Runner
+    import Lint_Check
+    import Lint_Check_Repair
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -22,7 +22,7 @@
 
     private struct Mended {
         let root: Swift.String
-        let subject: Fleet.Source.Subject
+        let subject: Lint.Check.Subject
         let paths: [Swift.String]
         let preparation: Fleet.Source.Preparation
         let runs = MendedRuns()
@@ -34,7 +34,7 @@
             #expect(Fixture.makeDirectory(directory))
             func write(_ text: Swift.String, _ path: Swift.String) {
                 #expect(Fixture.makeDirectory(Fixture.parent(of: path)))
-                #expect(Fixture.createFile(path, contents: Swift.Array(text.utf8)))
+                #expect(Fixture.createFile(path, contents: [Byte](utf8: text)))
             }
             write("// swift-tools-version: 6.4\n", Fixture.join(root, "Package.swift"))
             write("# Example\n", Fixture.join(root, "README.md"))
@@ -53,7 +53,7 @@
             write(policy.format.document.contents, Fixture.join(directory, ".swift-format"))
             write(policy.format.repair.contents, Fixture.join(directory, ".swift-format-repair"))
             write(policy.lint.document.contents, Fixture.join(directory, ".swiftlint.yml"))
-            func tool(_ name: Swift.String) throws(Fleet.Error) -> (path: Swift.String, digest: Fleet.Source.Profile.Digest) {
+            func tool(_ name: Swift.String) throws(Fleet.Error) -> (path: Swift.String, digest: Lint.Check.Profile.Digest) {
                 let path = Fixture.join(directory, name)
                 write("stand-in for \(name)", path)
                 return (path, try Fleet.Source.Application.digest(file: "\(path)"))
@@ -110,7 +110,7 @@
             Fixture.components(of: text, separatedBy: "import Path\n").count > 2
         }
 
-        var process: Fleet.Source.Engine.Process {
+        var process: Lint.Check.Engine.Process {
             .init { [self] executable, arguments, _, _ in
                 func overriding(_ file: Swift.String) -> Swift.Bool {
                     Fixture.readBytesIfPresent(file).map { Swift.String(decoding: $0, as: Swift.UTF8.self) }?.contains(Self.override) == true
@@ -152,14 +152,14 @@
                         let rest = Fixture.replacingAll("import Path\n", with: "", in: Swift.String(fixed[first.upperBound...]))
                         fixed = Swift.String(fixed[..<first.upperBound]) + rest
                     }
-                    #expect(Fixture.createFile(file, contents: Swift.Array(fixed.utf8)))
+                    #expect(Fixture.createFile(file, contents: [Byte](utf8: fixed)))
                 }
                 return .init(status: 0, output: "", diagnostics: "")
             }
         }
 
-        var linter: Fleet.Source.Engine.Driver {
-            let id = Fleet.Source.Engine.ID("swift-linter")
+        var linter: Lint.Check.Engine.Driver {
+            let id = Lint.Check.Engine.ID("swift-linter")
             return .init(
                 id: id,
                 measure: { [runs] subject, engine in
@@ -642,13 +642,13 @@
 
     @Test(.tested)
     func `an edit is refused when it lands on a file, leaves the package, or names no Swift source`() {
-        let state: [Git.Path: [Swift.UInt8]] = [
-            "Sources/A.swift": Swift.Array("a".utf8),
-            "Sources/B.swift": Swift.Array("b".utf8),
+        let state: [Git.Path: [Byte]] = [
+            "Sources/A.swift": [Byte](utf8: "a"),
+            "Sources/B.swift": [Byte](utf8: "b"),
         ]
         func changes(
-            _ edits: [Fleet.Source.Repair.Evidence.Edit]
-        ) -> Result<[Git.Path: [Swift.UInt8]?], Fleet.Source.Repaired.Refusal> {
+            _ edits: [Lint.Check.Repair.Evidence.Edit]
+        ) -> Result<[Git.Path: [Byte]?], Fleet.Source.Repaired.Refusal> {
             Fleet.Source.Application.changes(of: edits, prefix: "/scratch/", in: state)
         }
 
@@ -673,7 +673,7 @@
         #expect(throws: Fleet.Source.Repaired.Refusal.self) {
             try changes([.delete(path: "Sources/Missing.swift")]).get()
         }
-        func refusal(_ edit: Fleet.Source.Repair.Evidence.Edit) -> Swift.String? {
+        func refusal(_ edit: Lint.Check.Repair.Evidence.Edit) -> Swift.String? {
             if case .failure(let refusal) = changes([edit]) { refusal.description } else { nil }
         }
         #expect(refusal(.rewrite(path: "Sources/Missing.swift", contents: "x")) == "Sources/Missing.swift is not there to rewrite")
@@ -685,10 +685,10 @@
 
     @Test(.tested)
     func `a move is refused onto a name another file of the same target has`() throws {
-        let state: [Git.Path: [Swift.UInt8]] = [
-            "Sources/Coder/Map/Coding+map.swift": Swift.Array("a".utf8),
-            "Sources/Coder/Optic/Coding+Optic.swift": Swift.Array("b".utf8),
-            "Sources/Other/Coding where Self is Copyable.swift": Swift.Array("c".utf8),
+        let state: [Git.Path: [Byte]] = [
+            "Sources/Coder/Map/Coding+map.swift": [Byte](utf8: "a"),
+            "Sources/Coder/Optic/Coding+Optic.swift": [Byte](utf8: "b"),
+            "Sources/Other/Coding where Self is Copyable.swift": [Byte](utf8: "c"),
         ]
         let name = "Coding where Self is ~Copyable.swift"
 
@@ -707,14 +707,14 @@
             prefix: "/scratch/",
             in: state
         ).get()
-        #expect(elsewhere["Sources/Coder/Map/Coding where Self is Copyable.swift"] == .some(Swift.Array("a".utf8)))
+        #expect(elsewhere["Sources/Coder/Map/Coding where Self is Copyable.swift"] == .some([Byte](utf8: "a")))
     }
 
     @Test(.tested)
     func `an edit's changes name each file it writes, moves or removes`() throws {
-        let state: [Git.Path: [Swift.UInt8]] = [
-            "Sources/A.swift": Swift.Array("a".utf8),
-            "Sources/B.swift": Swift.Array("b".utf8),
+        let state: [Git.Path: [Byte]] = [
+            "Sources/A.swift": [Byte](utf8: "a"),
+            "Sources/B.swift": [Byte](utf8: "b"),
         ]
 
         let changes = try Fleet.Source.Application.changes(
@@ -730,8 +730,8 @@
 
         #expect(changes.count == 3)
         #expect(changes["Sources/A.swift"] == .some(nil))
-        #expect(changes["Sources/C.swift"] == .some(Swift.Array("c".utf8)))
-        #expect(changes["Sources/B.swift"] == .some(Swift.Array("again".utf8)))
+        #expect(changes["Sources/C.swift"] == .some([Byte](utf8: "c")))
+        #expect(changes["Sources/B.swift"] == .some([Byte](utf8: "again")))
     }
 
     @Test(.tested, .hang)
@@ -834,8 +834,8 @@
     func `the lines of a repair are those of the file before it that it changed or removed`() {
         func lines(_ before: Swift.String?, _ after: Swift.String?) -> [Swift.Int] {
             Fleet.Source.Repaired.Repair.lines(
-                before: before.map { Swift.Array($0.utf8) },
-                after: after.map { Swift.Array($0.utf8) }
+                before: before.map { [Byte](utf8: $0) },
+                after: after.map { [Byte](utf8: $0) }
             )
         }
         #expect(lines("a\nb\nc\n", "a\nc\n") == [2])

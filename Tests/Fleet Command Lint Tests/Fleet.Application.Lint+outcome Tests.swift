@@ -9,8 +9,8 @@
     import Fleet
     import Fleet_Source_Policy
     import Fleet_Source_Profile
-    import Source_Repair
-    import Source_Report
+    import Lint_Check_Repair
+    import Lint_Check_Report
     import Synchronization
     import Fleet_Policy
     import Standard_Library_Extensions_Test_Support
@@ -28,9 +28,9 @@
                 let stage: Stage
                 let asked = Mutex<[Swift.String]>([])
                 let said = Mutex<[Swift.String]>([])
-                let report: Fleet.Source.Report
+                let report: Lint_Place::Lint.Check.Report
 
-                init(_ report: Fleet.Source.Report = `Policy Report`.report()) throws {
+                init(_ report: Lint_Place::Lint.Check.Report = `Policy Report`.report()) throws {
                     stage = try Stage()
                     self.report = report
                 }
@@ -38,7 +38,7 @@
                 var root: Swift.String { "\(stage.root)/lens" }
 
                 static func made(
-                    _ report: Fleet.Source.Report = `Policy Report`.report(),
+                    _ report: Lint_Place::Lint.Check.Report = `Policy Report`.report(),
                     class kind: Swift.String = "atom",
                     message: Swift.String = "start"
                 ) async throws -> Bench {
@@ -372,7 +372,7 @@
                         #expect(await refused { () async throws(Fleet.Error) in _ = try await steps.mend(setting)(prepared, [], nil, []) })
                         #expect(await refused { () async throws(Fleet.Error) in _ = try await steps.repair(setting)(prepared, nil) })
                         let report = try await steps.measure(setting)(prepared, nil)
-                        #expect(Fleet.Source.Report.Status(report, expected: report.commitment) == .unmeasured)
+                        #expect(Lint_Place::Lint.Check.Report.Status(report, expected: report.commitment) == .unmeasured)
                         let told = ["ratchet: rule-codes/lens has no earlier commit to compare with"]
                         #expect(try await steps.compare(setting)(report, prepared, false).notes == told)
                         #expect(!File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/cache")))
@@ -483,7 +483,7 @@
             @Test
             func `a finding is named by its path under the root, or by its file's name when it has no path`() {
                 func file(_ path: Swift.String?, under root: Swift.String) -> Swift.String {
-                    let finding = Fleet.Source.Finding(
+                    let finding = Lint_Place::Lint.Check.Finding(
                         rule: `Policy Report`.rule,
                         diagnostic: .init(
                             location: .init(fileID: "M/A.swift", filePath: path.flatMap { File.Path(checking: $0) }, line: 1, column: 1),

@@ -2,7 +2,7 @@
     import Git
     import Fleet
     import Fleet_Source
-    import Source_Measurement
+    import Lint_Check
     import Testing
 
     @Suite(.tested) struct `Fleet.Source.Surface.Conformances Tests` {
@@ -155,8 +155,8 @@
         func `a repository that is no fork suppresses neither rule`(rule: Swift.String) {
             let standing = Fleet.Repository.Standing(kind: "atom").with(upstream: Self.upstream)
             let revision = Swift.String(repeating: "a", count: 40)
-            let subject = Fleet.Source.Subject(identity: "rule-codes/fixture@\(revision)", root: "/fixture", artifacts: [])
-            let finding = Fleet.Source.Finding(
+            let subject = Lint.Check.Subject(identity: "rule-codes/fixture@\(revision)", root: "/fixture", artifacts: [])
+            let finding = Lint.Check.Finding(
                 rule: .init(engine: .init("swift-linter"), token: rule),
                 diagnostic: .init(
                     location: .init(fileID: "Fixture.swift", filePath: "/fixture/Fixture.swift", line: 1, column: 1),
@@ -166,7 +166,7 @@
                 ),
                 repair: .unavailable(.init(code: "unavailable", detail: "Fixture.swift"))
             )
-            let measurement = Fleet.Source.Measurement(
+            let measurement = Lint.Check.Measurement(
                 engine: .init("swift-linter"),
                 subject: subject,
                 rules: .init(active: [], applicable: []),

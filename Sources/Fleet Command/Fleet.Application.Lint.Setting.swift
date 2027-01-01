@@ -7,8 +7,8 @@
     import Fleet_Source
     import Fleet_Source_Policy
     import Fleet_Source_Workspace
-    import Source_Measurement
-    import Source_Report
+    import Lint_Check
+    import Lint_Check_Report
 
     extension Fleet.Application.Lint {
         struct Setting: Sendable {
@@ -63,21 +63,21 @@
 
         typealias Preparing =
             @Sendable (Fleet::Fleet.Source.Application) -> (
-                _ subject: Fleet::Fleet.Source.Subject,
+                _ subject: Lint_Place::Lint.Check.Subject,
                 _ xcode: Swift.String?,
                 _ tools: File.Directory?,
                 _ swiftLint: Fleet::Fleet.Source.Application.Executable,
                 _ linter: Fleet::Fleet.Source.Application.Executable
             ) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Preparation
 
-        typealias Prepared = (subject: Fleet::Fleet.Source.Subject, preparation: Fleet::Fleet.Source.Preparation)
+        typealias Prepared = (subject: Lint_Place::Lint.Check.Subject, preparation: Fleet::Fleet.Source.Preparation)
 
         func prepared() async throws(Fleet::Fleet.Error) -> Prepared {
             let subject = try subject()
             return (subject, try await preparing(application)(subject, nil, tools, .published, linter))
         }
 
-        func subject() throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Subject {
+        func subject() throws(Fleet::Fleet.Error) -> Lint_Place::Lint.Check.Subject {
             try Fleet::Fleet.Source.Workspace.subject(identity: "\(repository)@\(revision)", root: "\(root)", using: git)
         }
 
@@ -101,12 +101,12 @@
             try await application.repair(subject: prepared.subject, bundle: bundle, only: only, preparation: prepared.preparation)
         }
 
-        func measured(_ prepared: Prepared, only: Swift.Set<Git.Path>?) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Source.Report {
+        func measured(_ prepared: Prepared, only: Swift.Set<Git.Path>?) async throws(Fleet::Fleet.Error) -> Lint_Place::Lint.Check.Report {
             try await application.measure(subject: prepared.subject, bundle: bundle, only: only, preparation: prepared.preparation)
         }
 
         func overruns(
-            _ report: Fleet::Fleet.Source.Report,
+            _ report: Lint_Place::Lint.Check.Report,
             _ prepared: Prepared,
             keeping: Swift.Bool
         ) async throws(Fleet::Fleet.Error) -> (failing: [Swift.String], notes: [Swift.String]) {

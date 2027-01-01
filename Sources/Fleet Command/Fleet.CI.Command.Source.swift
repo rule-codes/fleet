@@ -13,7 +13,7 @@
     import Fleet_Source
     import Fleet_Source_Policy
     import Fleet_Source_Workspace
-    import Source_Report
+    import Lint_Check_Report
 
     extension Fleet.CI.Command {
         @Memberwise
@@ -69,15 +69,15 @@
         }
 
         static func summary(
-            _ report: Fleet::Fleet.Source.Report,
+            _ report: Lint.Check.Report,
             exitCode: Swift::Int32,
             limit: Swift::UInt = 50
         ) -> [Swift::String] {
             var lines: [Swift::String] = []
-            let complete = Swift::Result { () throws(Fleet::Fleet.Source.Report.Complete.Error) in
-                try Fleet::Fleet.Source.Report.Complete(report, expected: report.commitment)
+            let complete = Swift::Result { () throws(Lint.Check.Report.Complete.Error) in
+                try Lint.Check.Report.Complete(report, expected: report.commitment)
             }
-            switch Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) {
+            switch Lint.Check.Report.Status(report, expected: report.commitment) {
             case .clean:
                 lines.append("rule codes ci source: clean (exit \(exitCode))")
 
@@ -89,7 +89,7 @@
                 if case .failure(let error) = complete { lines.append("unmeasured: incomplete report: \(error)") }
                 for measurement in report.measurements {
                     guard case .unmeasured(let reasons) = measurement.verdict else { continue }
-                    var named: Swift::Set<Fleet::Fleet.Source.Reason> = []
+                    var named: Swift::Set<Lint.Check.Reason> = []
                     for observation in measurement.observations {
                         guard case .unmeasured(let reason) = observation.coverage else { continue }
                         named.insert(reason)
@@ -325,7 +325,7 @@
                 try Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
             }
             let report = try Fleet.Application.Lint.parsed(bytes)
-            let status = Fleet::Fleet.Source.Report.Status(report, expected: report.commitment)
+            let status = Lint.Check.Report.Status(report, expected: report.commitment)
             var ratchet: (failing: [Swift.String], notes: [Swift.String]) = ([], [])
             if status != .unmeasured {
                 let measurer = Fleet.Source.Application.measurer(of: preparation, bundle: bundle)

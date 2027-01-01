@@ -83,7 +83,7 @@
             return switch self {
             case .tests, .package, .standard: []
             case .allocations, .hops: counting
-            case .validate: ["package", "package-manager"]
+            case .validate: ["lint", "package", "package-manager"]
             case .hidden, .coverage: testing
             case .interface: reading
             case .readme: testing + reading + ["markdown"]

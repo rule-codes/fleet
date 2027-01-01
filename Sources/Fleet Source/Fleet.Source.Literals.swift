@@ -1,4 +1,5 @@
 #if Command
+    package import Byte
     import Fleet
     import SwiftParser
     import SwiftSyntax
@@ -12,7 +13,7 @@
             ("\u{AD}", "00AD"), ("\u{200B}", "200B"), ("\u{200C}", "200C"), ("\u{2060}", "2060"), ("\u{FEFF}", "FEFF"),
         ]
 
-        package static func altered(_ before: [Swift.UInt8], to after: [Swift.UInt8]) -> Swift.Bool {
+        package static func altered(_ before: [Byte], to after: [Byte]) -> Swift.Bool {
             var remaining = Swift.ArraySlice(values(in: before))
             for value in values(in: after) {
                 remaining = remaining.drop { $0 != value }
@@ -21,23 +22,23 @@
             return false
         }
 
-        package static func escaped(_ contents: [Swift.UInt8]) -> [Swift.UInt8] {
+        package static func escaped(_ contents: [Byte]) -> [Byte] {
             guard let source = Swift.String(validating: contents, as: Swift.UTF8.self) else { return contents }
             return Parser.parse(source: source).tokens(viewMode: .sourceAccurate).flatMap { token in
                 guard let segment = token.parent, segment.is(StringSegmentSyntax.self),
                     let literal = segment.parent?.parent?.as(StringLiteralExprSyntax.self)
-                else { return token.syntaxTextBytes }
+                else { return [Byte](bitPatterns: token.syntaxTextBytes) }
                 let text = escaped(token.text, pounds: literal.openingPounds?.text ?? "")
-                return token.leadingTrivia.description.utf8 + text + token.trailingTrivia.description.utf8
+                return [Byte](utf8: token.leadingTrivia.description) + text + [Byte](utf8: token.trailingTrivia.description)
             }
         }
 
-        private static func escaped(_ text: Swift.String, pounds: Swift.String) -> [Swift.UInt8] {
-            var result: [Swift.UInt8] = []
-            var rest = Swift.ArraySlice(text.utf8)
+        private static func escaped(_ text: Swift.String, pounds: Swift.String) -> [Byte] {
+            var result: [Byte] = []
+            var rest = [Byte](utf8: text)[...]
             while let byte = rest.first {
-                if let found = removable.first(where: { rest.starts(with: $0.character.utf8) }) {
-                    result += "\\\(pounds)u{\(found.code)}".utf8
+                if let found = removable.first(where: { rest.starts(with: [Byte](utf8: $0.character)) }) {
+                    result += [Byte](utf8: "\\\(pounds)u{\(found.code)}")
                     rest = rest.dropFirst(found.character.utf8.count)
                 } else {
                     result.append(byte)
@@ -47,7 +48,7 @@
             return result
         }
 
-        private static func values(in contents: [Swift.UInt8]) -> [Swift.String] {
+        private static func values(in contents: [Byte]) -> [Swift.String] {
             let visitor = Visitor()
             visitor.walk(Parser.parse(source: Swift.String(decoding: contents, as: Swift.UTF8.self)))
             return visitor.values

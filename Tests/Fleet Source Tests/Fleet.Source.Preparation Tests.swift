@@ -1,4 +1,5 @@
 #if Command
+    import Byte
     import Version
     import File_System
     import Git
@@ -7,9 +8,9 @@
     import Fleet_Source_Policy
     import Fleet_Source_Profile
     import Fleet_Source_Workspace
-    import Source_Profile
-    import Source_Repair
-    import Source_Report
+    import Lint_Check
+    import Lint_Check_Repair
+    import Lint_Check_Report
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -108,7 +109,7 @@
     @Test(.tested, .hang)
     func `Rule profile verification passes exactly on the engine's silent zero`() async throws {
         let recorded = Mutex<[[Swift.String]]>([])
-        let process = Fleet.Source.Engine.Process { _, arguments, _, environment in
+        let process = Lint.Check.Engine.Process { _, arguments, _, environment in
             recorded.withLock { $0.append(arguments) }
             #expect(environment["SWIFT_LINTER_BUNDLE"] == "rule")
             return .init(status: 0, output: "", diagnostics: "")
@@ -135,7 +136,7 @@
 
     @Test(.tested, .hang)
     func `Rule profile verification fails loudly on an engine refusal`() async {
-        let process = Fleet.Source.Engine.Process { _, _, _, _ in
+        let process = Lint.Check.Engine.Process { _, _, _, _ in
             .init(
                 status: 1,
                 output: "",
@@ -160,7 +161,7 @@
         try Fixture.createDirectory(root)
         defer { try? Fixture.remove(root) }
 
-        let process = Fleet.Source.Engine.Process { _, arguments, _, _ in
+        let process = Lint.Check.Engine.Process { _, arguments, _, _ in
             .init(
                 status: 0,
                 output: arguments.contains("CFBundleShortVersionString") ? "27.1" : "27A5228h",
@@ -202,9 +203,9 @@
         try Fixture.createDirectory(root)
         defer { try? Fixture.remove(root) }
         let cached = Fixture.join(root, "swift-format")
-        try Fixture.write(bytes: Array("cached tool".utf8), to: cached)
+        try Fixture.write(bytes: [Byte](utf8: "cached tool"), to: cached)
 
-        let process = Fleet.Source.Engine.Process { _, arguments, _, _ in
+        let process = Lint.Check.Engine.Process { _, arguments, _, _ in
             .init(
                 status: 0,
                 output: arguments.contains("CFBundleShortVersionString") ? "27.1" : "27A9275",
@@ -256,7 +257,7 @@
         let digest = try Fleet.Source.Application.digest(file: "\(source)")
         try Fixture.write(bytes: bytes, to: Fixture.join(root, "swift-format"))
 
-        let process = Fleet.Source.Engine.Process { _, arguments, _, _ in
+        let process = Lint.Check.Engine.Process { _, arguments, _, _ in
             .init(
                 status: 0,
                 output: arguments.contains("CFBundleShortVersionString") ? "27.1" : build,
@@ -299,7 +300,7 @@
         try Fixture.createDirectory(root)
         defer { try? Fixture.remove(root) }
 
-        let process = Fleet.Source.Engine.Process { _, _, _, _ in
+        let process = Lint.Check.Engine.Process { _, _, _, _ in
             .init(status: 1, output: "", diagnostics: "missing version plist")
         }
         let acquisition = Fleet.Source.Acquisition(process: process)
@@ -337,11 +338,11 @@
         let tools = Fixture.join(root, "tools")
         let input = Fixture.join(root, "developer-build")
         try Fixture.createDirectory(tools)
-        try Fixture.write(bytes: Array("local-linter".utf8), to: input)
+        try Fixture.write(bytes: [Byte](utf8: "local-linter"), to: input)
         try Fixture.setPermissions(input, posix: 0o755)
         defer { try? Fixture.remove(root) }
 
-        let process = Fleet.Source.Engine.Process { _, _, _, _ in
+        let process = Lint.Check.Engine.Process { _, _, _, _ in
             .init(status: 0, output: "", diagnostics: "")
         }
         let acquisition = Fleet.Source.Acquisition(process: process)
@@ -363,7 +364,7 @@
         let receipt = try Fleet.Source.Preparation.serialize(preparation).serialize(keys: true ? .sorted : .preserved)
 
         #expect(snapshot.file.path.components.last?.string == "swift-linter-local-\(snapshot.digest.hex)")
-        #expect(try Fixture.readBytes(snapshot.file.description) == Array("local-linter".utf8))
+        #expect(try Fixture.readBytes(snapshot.file.description) == [Byte](utf8: "local-linter"))
         #if os(Windows)
             #expect(snapshot.file.stat.isFile)
         #else
@@ -387,11 +388,11 @@
         let nonExecutable = Fixture.join(root, "non-executable")
         try Fixture.createDirectory(tools)
         try Fixture.createDirectory(directoryInput)
-        try Fixture.write(bytes: Array("bytes".utf8), to: nonExecutable)
+        try Fixture.write(bytes: [Byte](utf8: "bytes"), to: nonExecutable)
         try Fixture.setPermissions(nonExecutable, posix: 0o644)
         defer { try? Fixture.remove(root) }
 
-        let process = Fleet.Source.Engine.Process { _, _, _, _ in
+        let process = Lint.Check.Engine.Process { _, _, _, _ in
             .init(status: 0, output: "", diagnostics: "")
         }
         let acquisition = Fleet.Source.Acquisition(process: process)
@@ -436,13 +437,13 @@
         let first = Fixture.join(root, "first")
         let second = Fixture.join(root, "second")
         try Fixture.createDirectory(tools)
-        try Fixture.write(bytes: Array("first-linter".utf8), to: first)
-        try Fixture.write(bytes: Array("second-linter".utf8), to: second)
+        try Fixture.write(bytes: [Byte](utf8: "first-linter"), to: first)
+        try Fixture.write(bytes: [Byte](utf8: "second-linter"), to: second)
         try Fixture.setPermissions(first, posix: 0o755)
         try Fixture.setPermissions(second, posix: 0o755)
         defer { try? Fixture.remove(root) }
 
-        let process = Fleet.Source.Engine.Process { _, _, _, _ in
+        let process = Lint.Check.Engine.Process { _, _, _, _ in
             .init(status: 0, output: "", diagnostics: "")
         }
         let acquisition = Fleet.Source.Acquisition(process: process)
@@ -488,14 +489,14 @@
         let swiftLint = Fixture.join(root, "swiftlint")
         let linter = Fixture.join(root, "swift-linter-local")
         try Fixture.createDirectory(root)
-        try Fixture.write(bytes: Array("format".utf8), to: format)
-        try Fixture.write(bytes: Array("swiftlint".utf8), to: swiftLint)
-        try Fixture.write(bytes: Array("linter".utf8), to: linter)
+        try Fixture.write(bytes: [Byte](utf8: "format"), to: format)
+        try Fixture.write(bytes: [Byte](utf8: "swiftlint"), to: swiftLint)
+        try Fixture.write(bytes: [Byte](utf8: "linter"), to: linter)
         defer { try? Fixture.remove(root) }
         let package = Fixture.join(root, "package")
         try Fixture.createDirectory(package)
         try Fixture.write(
-            bytes: Array("// swift-tools-version: 6.4\n".utf8),
+            bytes: [Byte](utf8: "// swift-tools-version: 6.4\n"),
             to: Fixture.join(package, "Package.swift")
         )
         let subject = try Fleet.Source.Workspace.subject(
@@ -514,7 +515,7 @@
             profiles: [:],
             verifiedProfiles: []
         )
-        try Fixture.write(bytes: Array("tampered".utf8), to: linter)
+        try Fixture.write(bytes: [Byte](utf8: "tampered"), to: linter)
         let report = try await Fleet.Source.Application().measure(
             subject: subject,
             bundle: .rule,
@@ -530,7 +531,7 @@
         try Fixture.createDirectory(root)
         defer { try? Fixture.remove(root) }
 
-        let process = Fleet.Source.Engine.Process { _, arguments, _, _ in
+        let process = Lint.Check.Engine.Process { _, arguments, _, _ in
             .init(
                 status: 0,
                 output: arguments.contains("ProductBuildVersion") ? "27A9275" : "27.1",
@@ -562,12 +563,12 @@
         try Fixture.createDirectory(root)
         defer { try? Fixture.remove(root) }
 
-        let process = Fleet.Source.Engine.Process { _, _, _, _ in
+        let process = Lint.Check.Engine.Process { _, _, _, _ in
             .init(status: 0, output: "27.1", diagnostics: "")
         }
         let acquisition = Fleet.Source.Acquisition(process: process)
         let cached = Fixture.join(root, "swift-format")
-        try Fixture.write(bytes: Array("cached tool".utf8), to: cached)
+        try Fixture.write(bytes: [Byte](utf8: "cached tool"), to: cached)
         let asset = Fleet.Source.Policy.Asset(
             name: "swift-format",
             digest: try Fleet.Source.Application.digest(file: "\(cached)"),

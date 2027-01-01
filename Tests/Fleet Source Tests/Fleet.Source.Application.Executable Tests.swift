@@ -3,8 +3,8 @@
     import Fleet
     import Fleet_Source_Policy
     import JSON
-    import Source_Profile
-    import Source_Repair
+    import Lint_Check
+    import Lint_Check_Repair
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -87,7 +87,7 @@
         @Test
         func `with the tools of the policy, a tool that cannot be had ends the preparation`() async throws {
             let prepared = try Prepared()
-            let nothing = Fleet.Source.Engine.Process { _, _, _, _ in .init(status: 1, output: "", diagnostics: "") }
+            let nothing = Lint.Check.Engine.Process { _, _, _, _ in .init(status: 1, output: "", diagnostics: "") }
             _ = await Self.refusal {
                 _ = try await Application(process: nothing).prepare(subject: try prepared.subject(), linter: .local(executable: prepared.linter))
             }

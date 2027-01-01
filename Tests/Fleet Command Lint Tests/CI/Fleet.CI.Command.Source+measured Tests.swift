@@ -10,8 +10,8 @@
     import Fleet_Source_Profile
     import JSON
     import NIST_FIPS_180
-    import Source_Repair
-    import Source_Report
+    import Lint_Check_Repair
+    import Lint_Check_Report
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -54,7 +54,7 @@
             return { application in
                 { subject, _, _, _, _ throws(Fleet.Error) in
                     func place(_ name: Swift.String) throws(Fleet.Error) -> File.Path { try Fleet.Application.Compose.path("\(folder)/\(name)") }
-                    var profiles: [Swift.String: Fleet.Source.Profile.Digest] = [:]
+                    var profiles: [Swift.String: Lint.Check.Profile.Digest] = [:]
                     for bundle in policy.bundles {
                         let profile = policy.profile(
                             format: (executable: "\(folder)/swift-format", tool: format.digest, configuration: try place("\(policy.format.document.path)")),

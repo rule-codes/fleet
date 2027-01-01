@@ -1,20 +1,21 @@
 #if Command
+    package import Cardinal
     package import Git
     package import Fleet
-    package import Source_Profile
+    package import Lint_Check
 
     extension Fleet.Source.Policy {
         package struct Control: Hashable, Sendable {
             package let repository: Fleet::Fleet.Repository.Slug
             package let path: Git.Path
-            package let rule: Fleet.Source.Check.ID
-            package let findings: Swift.Int
+            package let rule: Lint_Place::Lint.Check.Rule.ID
+            package let findings: Cardinal
 
             package init(
                 repository: Fleet::Fleet.Repository.Slug,
                 path: Git.Path,
-                rule: Fleet.Source.Check.ID,
-                findings: Swift.Int = 1
+                rule: Lint_Place::Lint.Check.Rule.ID,
+                findings: Cardinal = 1
             ) {
                 self.repository = repository
                 self.path = path

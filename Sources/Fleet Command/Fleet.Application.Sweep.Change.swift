@@ -21,6 +21,7 @@
             package var fleet: Swift.String = "fleet"
             package var sweeps: Swift.String = "work/sweeps"
             package var also: [Swift.String] = []
+            package var others: [Swift.String] = []
         }
     }
 
@@ -36,6 +37,10 @@
                     One change that stands in several repositories is judged as one set: name each further repository with \
                     --also "<repository> <before> <after>". The rows are then the dependents of all of them, and each \
                     changed repository is at its commit before in one list and after in the other. \
+                    Changes of several jobs are measured together: name each further change with --other, its repositories \
+                    separated by commas. The list before then has the oldest commit before of each repository and the list after the newest \
+                    commit after, by the time of the commits, and groups/ of --sweeps gets the changes in that order with the dependents of \
+                    each, by which rule codes sweep compare finds the change that breaks a dependent. \
                     The packages from outside have one version in both. A dependent that asks a trait which a changed \
                     repository does not declare at one of the commits stays a row of both lists: only the versions \
                     from outside are then resolved without it on that side, and its sweep finds it red there. --fleet holds the checkouts that rule codes \
@@ -62,6 +67,12 @@
                     placeholder: "change",
                     help: .init(abstract: "A further changed repository as \"<repository> <before> <after>\". Repeat it.")
                 )
+                Command::Command.Option<Self, Swift.String>.Many(
+                    \.others,
+                    name: .long(.literal("other")),
+                    placeholder: "change",
+                    help: .init(abstract: "A further change measured together with this one, as \"<repository> <before> <after>\", its repositories separated by commas. Repeat it.")
+                )
                 Command::Command.Positional<Self, Swift.String>(\.repository, name: "repository", placeholder: "repository", help: .init(abstract: "The changed repository, name or owner/name."))
             }
         }
@@ -74,6 +85,13 @@
                     try Fleet.Application.Compose.make("\(sweeps)/lists")
                     for list in [lists.before, lists.after] {
                         try Fleet.Application.Compose.write(list.text, at: "\(sweeps)/\(Sweep::Sweep.List.file(list.digest))")
+                    }
+                    if !others.isEmpty {
+                        try Fleet.Application.Compose.make("\(sweeps)/groups")
+                        try Fleet.Application.Compose.write(
+                            lists.changes.text,
+                            at: "\(sweeps)/\(Fleet::Fleet.Sweep.Batch.file(lists.before.digest, lists.after.digest))"
+                        )
                     }
                     print("dependents: \(lists.before.rows.joined(separator: ", "))")
                     lines = ["before=\(lists.before.digest.hex)", "after=\(lists.after.digest.hex)", "dependents=\(lists.before.rows.count)"]
@@ -88,44 +106,32 @@
             }
         }
 
-        private func changes(
-            among heads: [Swift.String: Fleet.Application.Sweep.Head]
-        ) throws(Fleet::Fleet.Error) -> [(name: Swift.String, owner: Swift.String, before: Swift.String, after: Swift.String)] {
-            var changes: [(name: Swift.String, owner: Swift.String, before: Swift.String, after: Swift.String)] = []
-            var stated = [(repository, before, after)]
-            for change in also {
-                let words = change.split(whereSeparator: \.isWhitespace).map(Swift.String.init)
-                guard words.count == 3 else { throw .configuration("--also \"\(change)\" is not \"<repository> <before> <after>\"") }
-                stated.append((words[0], words[1], words[2]))
-            }
-            for (repository, before, after) in stated {
-                let name = Swift.String(repository.split(separator: "/").last ?? "")
-                guard let head = heads[name], !repository.contains("/") || repository == "\(head.owner)/\(name)" else {
-                    throw .configuration("the heads hold no repository \(repository)")
+        private func stated(among heads: [Swift.String: Fleet.Application.Sweep.Head]) throws(Fleet::Fleet.Error) -> [[Stated]] {
+            func stated(_ texts: [Swift.String], as option: Swift.String) throws(Fleet::Fleet.Error) -> [Stated] {
+                var change: [Stated] = []
+                for text in texts {
+                    let words = text.split(whereSeparator: \.isWhitespace).map(Swift.String.init)
+                    guard words.count == 3 else { throw .configuration("\(option) \"\(text)\" is not \"<repository> <before> <after>\"") }
+                    let name = Swift.String(words[0].split(separator: "/").last ?? "")
+                    guard let head = heads[name], !words[0].contains("/") || words[0] == "\(head.owner)/\(name)" else {
+                        throw .configuration("the heads hold no repository \(words[0])")
+                    }
+                    guard words[1] != words[2] else { throw .configuration("--before and --after of \(name) are one commit") }
+                    guard !change.contains(where: { $0.name == name }) else { throw .configuration("\(name) is changed twice") }
+                    change.append(.init(name: name, owner: head.owner, before: words[1], after: words[2]))
                 }
-                guard before != after else { throw .configuration("--before and --after of \(name) are one commit") }
-                guard !changes.contains(where: { $0.name == name }) else { throw .configuration("\(name) is changed twice") }
-                changes.append((name, head.owner, before, after))
+                return change
             }
+            var changes = [try stated(["\(repository) \(before) \(after)"] + also, as: "--also")]
+            for other in others { changes.append(try stated(other.split(separator: ",").map(Swift.String.init), as: "--other")) }
             return changes
         }
 
         func answers() throws(Fleet::Fleet.Error) -> [Sweep::Sweep.Comparison] {
-            func id(_ commit: Swift.String, of name: Swift.String) throws(Fleet::Fleet.Error) -> Git.Object.ID {
-                guard let sha = Git.Object.ID(rawValue: commit) else { throw .configuration("\"\(commit)\" is no commit of \(name)") }
-                return sha
-            }
             var answers: [Sweep::Sweep.Comparison] = []
-            for change in try changes(among: try Fleet.Application.Sweep.heads("\(work)/heads.json")) {
-                answers.append(
-                    .init(
-                        name: change.name,
-                        owner: change.owner,
-                        before: try id(change.before, of: change.name),
-                        after: try id(change.after, of: change.name),
-                        dependents: []
-                    )
-                )
+            for change in try stated(among: try Fleet.Application.Sweep.heads("\(work)/heads.json")).joined() {
+                let move = try change.move(at: [:])
+                answers.append(.init(name: change.name, owner: change.owner, before: move.before, after: move.after, dependents: []))
             }
             return answers
         }
@@ -133,10 +139,12 @@
         func lists(
             site: Swift.String = "https://github.com",
             asking: @escaping @Sendable (Swift.String) async -> Fleet.Application.Sweep.Fetch.Answer = Fleet.Application.Sweep.Fetch.answer
-        ) async throws(Fleet::Fleet.Error) -> (before: Sweep::Sweep.List, after: Sweep::Sweep.List)? {
+        ) async throws(Fleet::Fleet.Error) -> (before: Sweep::Sweep.List, after: Sweep::Sweep.List, changes: Fleet::Fleet.Sweep.Batch)? {
             let heads = try Fleet.Application.Sweep.heads("\(work)/heads.json")
             let nodes = try Fleet.Application.Sweep.graph("\(work)/graph.json")
-            let changes = try changes(among: heads)
+            let stated = try stated(among: heads)
+            let times = try await Self.times(of: stated.count > 1 ? stated.flatMap(\.self) : [], in: "\(work)/times", site: site)
+            let changes = Stated.whole(stated.flatMap(\.self), at: times)
             var renames = Fleet.Application.Sweep.renames(in: heads)
             let names = changes.map(\.name)
             let rows = names.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion(Self.dependents(of: $1, among: nodes)) }
@@ -171,11 +179,18 @@
                 earlier.append(try Self.entry(change.name, at: change.before, owner: change.owner, role: role))
                 later.append(try Self.entry(change.name, at: change.after, owner: change.owner, role: role))
             }
-            return (try .init(listing: earlier), try .init(listing: later))
+            var batch: [Fleet::Fleet.Sweep.Batch.Change] = []
+            for change in stated {
+                var moves: [Fleet::Fleet.Sweep.Batch.Move] = []
+                for each in change { moves.append(try each.move(at: times)) }
+                let dependents = change.reduce(into: Swift.Set<Swift.String>()) { $0.formUnion(Self.dependents(of: $1.name, among: nodes)) }
+                batch.append(.init(moves: moves, dependents: dependents))
+            }
+            return (try .init(listing: earlier), try .init(listing: later), try .init(batch))
         }
 
         private func sides(
-            of changes: [(name: Swift.String, owner: Swift.String, before: Swift.String, after: Swift.String)],
+            of changes: [Stated],
             tested: Swift.Set<Swift.String>,
             site: Swift.String,
             renames: Fleet::Fleet.Sweep.Renames

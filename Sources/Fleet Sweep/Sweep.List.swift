@@ -96,27 +96,5 @@
             else { throw .configuration("the two lists are not one list before and after a change of the same repositories") }
             return changed.map { (before: $0.0, after: $0.1) }
         }
-
-        package func compared(
-            with after: Self,
-            on platforms: [Swift.String],
-            before results: [Swift.String: [Sweep::Sweep.Result]],
-            after later: [Swift.String: [Sweep::Sweep.Result]]
-        ) throws(Fleet.Error) -> [Sweep::Sweep.Comparison] {
-            let changes = try changes(to: after)
-            let dependents = repositories.filter { $0.role == .row }.map { row in
-                func result(_ results: [Swift.String: [Sweep::Sweep.Result]], on platform: Swift.String) -> Sweep::Sweep.Result? {
-                    results[platform]?.last { $0.name == row.slug.name && $0.owner == row.slug.owner }
-                }
-                return Sweep::Sweep.Comparison.Dependent(
-                    name: row.slug.name,
-                    owner: row.slug.owner,
-                    measured: platforms.map { .init(platform: $0, before: result(results, on: $0), after: result(later, on: $0)) }
-                )
-            }
-            return changes.map {
-                .init(name: $0.before.slug.name, owner: $0.before.slug.owner, before: $0.before.commit, after: $0.after.commit, dependents: dependents)
-            }
-        }
     }
 #endif

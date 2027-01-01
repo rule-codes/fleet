@@ -570,6 +570,7 @@ let package = Package(
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .product(name: "Standard Library Extensions", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "Time", package: "time", condition: .when(traits: ["Command"])),
                 .product(name: "Sweep", package: "sweep", condition: .when(traits: ["Command"])),
             ]
         ),

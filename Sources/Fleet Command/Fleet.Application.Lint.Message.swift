@@ -1,4 +1,5 @@
 #if Command
+    import Cardinal
     package import File_System
     package import Git
     package import Git_Client
@@ -33,7 +34,9 @@
                 } catch {
                     pushed = try git.head("refs/remotes/origin/main", at: root)
                 }
-                return try git.commits(after: pushed, through: head, at: root).flatMap { commit in
+                let written = try git.commits(after: pushed, through: head, at: root)
+                let upstream = try followed(after: pushed, written: written.count, at: root, git: git)
+                return written.filter { !upstream.contains($0.id) }.flatMap { commit in
                     faults(in: commit.message).map { fault in
                         "commit \("\(commit.id)".prefix(12)): error: [commit message] \(fault); it is not pushed yet, so amend or rebase it"
                     }
@@ -41,6 +44,25 @@
             } catch {
                 return []
             }
+        }
+
+        private static func followed(
+            after pushed: Git.Object.ID,
+            written: Swift.Int,
+            at root: File.Path,
+            git: Git.Client
+        ) throws(Git.Client.Error) -> Swift.Set<Git.Object.ID> {
+            let unpushed = try git.count(of: "\(pushed)..HEAD", at: root)
+            guard unpushed > Cardinal(Swift.UInt(written)) else { return [] }
+            let all = try git.count(of: "HEAD", at: root)
+            let parents = try git.parents(limit: all, at: root)
+            var upstream: Swift.Set<Git.Object.ID> = []
+            for commit in try git.commits(since: nil, limit: all, at: root) {
+                for tag in (parents[commit.id] ?? []).dropFirst() where commit.message.contains(Fleet.Application.Fork.Follow.marker("\(tag)")) {
+                    upstream.formUnion(try git.commits(after: pushed, through: tag, at: root).map(\.id))
+                }
+            }
+            return upstream
         }
     }
 #endif

@@ -100,7 +100,6 @@
         static func place(_ stack: [Frame]) -> (line: Swift.String, function: Swift.String)? {
             let stack = stack.prefix { !isTest($0) }
             guard let index = stack.firstIndex(where: { ($0.path.contains("/Sources/") || $0.path.hasSuffix("/???")) && !isShim($0) && $0.line != "0" }) else {
-                // Valgrind 3.22 can leave out the frames a mark was inlined through: then only the function is known.
                 guard let shim = stack.first, isShim(shim), shim.function.hasPrefix("$s") else { return nil }
                 return (unlined + shim.function, shim.function)
             }

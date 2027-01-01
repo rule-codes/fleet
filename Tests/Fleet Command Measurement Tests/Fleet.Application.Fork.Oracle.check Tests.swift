@@ -9,7 +9,7 @@
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Oracle {
-        @Suite(.serialized, .hang) struct Check {
+        @Suite(.hang) struct Check {
             @Test
             func `a test that fails beside another one is a gap where the original's never does`() async throws {
                 let tests = ["M.Tests/S.swift": Self.racing]

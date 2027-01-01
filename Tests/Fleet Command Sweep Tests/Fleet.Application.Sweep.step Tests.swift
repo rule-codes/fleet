@@ -1,5 +1,6 @@
 #if Command
     import Fleet_Command_Test_Support
+    import File_System
     import Process
     import Fleet
     import Standard_Library_Extensions_Test_Support
@@ -38,6 +39,60 @@
             @Test(.hang)
             func `a step that outlives its time is stopped with every process it started, and is late`() async throws {
                 #expect(try await Self.step("sleep 600 & sleep 600; echo ended", left: .seconds(1)) == (124, "", "", true))
+            }
+
+            static let nested = """
+                echo $$ >> "$1"
+                [ "$2" = 0 ] && exec sleep 600
+                if command -v setsid > /dev/null; then setsid sh "$0" "$1" $(($2 - 1)) & else set -m; sh "$0" "$1" $(($2 - 1)) & set +m; fi
+                wait
+                """
+
+            static func nesting(in stage: Fleet.Application.Stage) throws -> [Swift.String] {
+                try stage.write(nested, to: "nested.sh")
+                return ["sh", "\(stage.root)/nested.sh", "\(stage.root)/started", "2"]
+            }
+
+            static func left(_ stage: Fleet.Application.Stage) async throws -> [Swift.String] {
+                let started = try stage.text("started").split(separator: "\n").map(Swift.String.init)
+                #expect(started.count == 3)
+                let seen = try await Fleet.Application.Sweep.Lint.run(["ps", "-o", "stat,command", "-p", started.joined(separator: ",")])
+                return seen.out.split(separator: "\n").dropFirst().map(Swift.String.init).filter { !$0.hasPrefix("Z") }
+            }
+
+            @Test(.hang)
+            func `a step stopped at its time leaves no program of another process group running`() async throws {
+                let stage = try Fleet.Application.Stage()
+                let ended = try await Fleet.Application.Sweep.step(try Self.nesting(in: stage), until: .now + .seconds(2))
+                #expect(ended == (124, "", "", true))
+                #expect(try await Self.left(stage) == [])
+            }
+
+            @Test(.hang)
+            func `a run with a time limit and no limit of silence leaves no program of another process group running`() async throws {
+                let stage = try Fleet.Application.Stage()
+                let ended = try await Fleet.Application.Compose().run(
+                    try Self.nesting(in: stage),
+                    shown: "a step",
+                    in: File.Directory(try Fleet.Application.Compose.path(stage.root)),
+                    log: "\(stage.root)/log",
+                    timeout: .seconds(2)
+                )
+                #expect(ended == (.signaled(signal: 9), ""))
+                #expect(try await Self.left(stage) == [])
+            }
+
+            @Test(.hang)
+            func `a run with a time limit keeps the output and the status of its program`() async throws {
+                let stage = try Fleet.Application.Stage()
+                let ended = try await Fleet.Application.Compose().run(
+                    ["sh", "-c", "echo a; echo b >&2; exit 3"],
+                    shown: "a step",
+                    in: File.Directory(try Fleet.Application.Compose.path(stage.root)),
+                    log: "\(stage.root)/log",
+                    timeout: .seconds(600)
+                )
+                #expect(ended == (.exited(code: 3), "a\nb\n"))
             }
 
             @Test

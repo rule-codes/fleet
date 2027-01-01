@@ -933,9 +933,14 @@
                 let program = Self.unnested + program
                 let total = timeout.map { "\($0.whole)" } ?? "0"
                 let arguments =
-                    silence.map { ["-c", Self.watchdog, log, "\($0.whole)", total, watching] + program }
-                    ?? ["-c", "exec \"$@\" >> \"$0\" 2>&1", log] + program
-                let limit = silence == nil ? timeout : timeout.map { .seconds(Swift.min($0.whole, 1_000_000_000) + 60) }
+                    if let silence {
+                        ["-c", Self.watchdog, log, "\(silence.whole)", total, watching] + program
+                    } else if timeout != nil {
+                        ["-c", Self.limited, log, total] + program
+                    } else {
+                        ["-c", "exec \"$@\" >> \"$0\" 2>&1", log] + program
+                    }
+                let limit: Swift.Duration? = timeout.map { .seconds(Swift.min($0.whole, 1_000_000_000) + 60) }
                 let status = try await Self.blocking { () throws(Fleet::Fleet.Error) -> Process.Status in
                     try Fleet::Fleet.Error.naming("cannot run \(shown)", as: Fleet::Fleet.Error.process) { () throws(Process.Error) in
                         try Process.Spawn.run(
@@ -981,6 +986,8 @@
                   END { for (q in up) { a = up[q]; for (n = 0; n < 64 && a > 1; n++) { if (a == root) { print q; break }; a = up[a] } } }'
             }
             """
+
+        static let limited = "exec >> \"$0\" 2>&1\n\(Fleet.Application.Sweep.limited(ending: "kill -KILL $$"))"
 
         static let watchdog = """
             s=$1; t=$2; w=$3; shift 3

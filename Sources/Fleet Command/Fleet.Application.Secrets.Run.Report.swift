@@ -87,9 +87,22 @@
             return Swift.Array(request.dropFirst())
         }
 
+        static let unlined = "an unnamed line of "
+
+        static func symbol(of line: Swift.String) -> Swift.String? {
+            line.hasPrefix(unlined) ? Swift.String(line.dropFirst(unlined.count)) : nil
+        }
+
+        static func named(_ line: Swift.String, _ names: [Swift.String: Swift.String]) -> Swift.String {
+            symbol(of: line).map { unlined + (names[$0] ?? $0) } ?? line
+        }
+
         static func place(_ stack: [Frame]) -> (line: Swift.String, function: Swift.String)? {
             let stack = stack.prefix { !isTest($0) }
-            guard let index = stack.firstIndex(where: { ($0.path.contains("/Sources/") || $0.path.hasSuffix("/???")) && !isShim($0) && $0.line != "0" }) else { return nil }
+            guard let index = stack.firstIndex(where: { ($0.path.contains("/Sources/") || $0.path.hasSuffix("/???")) && !isShim($0) && $0.line != "0" }) else {
+                guard let shim = stack.first, isShim(shim), shim.function.hasPrefix("$s") else { return nil }
+                return (unlined + shim.function, shim.function)
+            }
             let function = stack[index...].first { $0.function.hasPrefix("$s") } ?? stack[index]
             return ("\(Fleet.Application.Hidden.relative(stack[index].path)):\(stack[index].line)", function.function)
         }

@@ -118,9 +118,9 @@ extension Fleet.Inventory {
         )
     }
 
-    public func foundation(of repository: Swift.String) -> Swift.Set<Swift.String> {
+    public func foundation(of repository: Fleet.Repository.Slug) -> Swift.Set<Swift.String> {
         var found: Swift.Set<Swift.String> = []
-        var pending = [repository.lowercased()]
+        var pending = [repository.description.lowercased()]
         while let next = pending.popLast() {
             for taken in rows[next]?.takes ?? [] where found.insert(taken).inserted { pending.append(taken) }
         }

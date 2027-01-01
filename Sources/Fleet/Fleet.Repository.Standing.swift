@@ -78,7 +78,7 @@ extension Fleet.Repository.Standing {
             embedded: Fleet.Repository.Embedded(row),
             beneath: inventory.map { inventory in
                 let own = row.repository.description.lowercased()
-                return Swift.Set(Self.vocabulary.filter { inventory.foundation(of: $0.description).contains(own) }.map(\.name))
+                return Swift.Set(Self.vocabulary.filter { inventory.foundation(of: $0).contains(own) }.map(\.name))
             } ?? []
         )
     }

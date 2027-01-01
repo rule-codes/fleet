@@ -87,7 +87,7 @@
                     row("byte", ["rule-codes/bit"]), row("Bit", ["rule-codes/index"]), row("index", ["rule-codes/bit"]), row("ascii", ["rule-codes/byte"]),
                 ]
                 let inventory = Fleet.Inventory(rows: rows)
-                #expect(inventory.foundation(of: "rule-codes/Byte") == ["rule-codes/bit", "rule-codes/index"])
+                #expect(inventory.foundation(of: .init(owner: "rule-codes", name: "Byte")) == ["rule-codes/bit", "rule-codes/index"])
                 #expect(rows.map { Fleet.Repository.Standing($0, in: inventory).beneath } == [[], ["byte"], ["byte"], []])
                 #expect(Fleet.Repository.Standing(rows[1]).beneath.isEmpty)
                 let standing = Fleet.Repository.Standing(rows[1], in: inventory)

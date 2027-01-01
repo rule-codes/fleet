@@ -140,8 +140,8 @@
             var versions: [Swift.String: Version.Semantic] = [:]
             var pins: [Fleet.Application.Tag.Pin] = []
             for entry in list.repositories where entry.role == .row {
-                let name = entry.repository.lowercased()
-                let listed = try await Fleet.Application.Release.Derived.git(["ls-remote", "\(site)/\(entry.repository)", "refs/tags/*"])
+                let name = entry.slug.description.lowercased()
+                let listed = try await Fleet.Application.Release.Derived.git(["ls-remote", "\(site)/\(entry.slug)", "refs/tags/*"])
                 let tag = Fleet::Fleet.Sweep.Tag.latest(in: listed)
                 tags[name] = tag
                 versions[name] = entry.version

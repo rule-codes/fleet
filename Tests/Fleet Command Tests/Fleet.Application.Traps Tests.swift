@@ -122,6 +122,7 @@
                 let root = stage.root
                 try stage.tool("swift", Self.swift)
                 try stage.tool("compiler", "exec swiftc \"$@\"")
+                try stage.write("[]", to: "none.json")
                 try stage.write("0", to: "answers/code")
                 var log = "Building for debugging...\nbuiltin-SwiftDriver -- swiftc -module-name Plugin a.swift\n"
                 for (package, module, text) in [("kit/.build/traps/checkouts/low", "Low", Self.low), ("kit", "Kit", Self.kit)] {
@@ -142,7 +143,12 @@
             }
 
             private static func run(_ stage: Fleet.Application.Stage, _ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Fleet.Application.Stage.Ended {
-                try await stage.run(["traps"] + options, exit: code, in: "kit", environment: ["ANSWERS": "\(stage.root)/answers"])
+                try await stage.run(
+                    ["traps"] + (options.contains("--reasons") ? [] : ["--reasons", "\(stage.root)/none.json"]) + options,
+                    exit: code,
+                    in: "kit",
+                    environment: ["ANSWERS": "\(stage.root)/answers"]
+                )
             }
 
             @Test(.hang)
@@ -202,6 +208,7 @@
                     "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"\(name)\", \(rest))\n"
                 }
                 try stage.write(manifest("low", #"products: [.library(name: "Low", targets: ["Low"])], targets: [.target(name: "Low")]"#), to: "low/Package.swift")
+                try stage.write("[]", to: "none.json")
                 try stage.write(Self.low, to: "low/Sources/Low/Low.swift")
                 try stage.write(
                     manifest(
@@ -239,16 +246,16 @@
             ) async throws {
                 let stage = try Self.built()
                 let modules = ["Free", "Kit", "Low"]
-                let first = try await stage.run(["traps", "--json"], in: "kit")
+                let first = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json"], in: "kit")
                 #expect(first.out.contains("Sources/Kit/Whole.swift") && first.out.contains("Sources/Free/Free.swift"), "\(first)")
                 for module in modules {
                     let tree = "kit/.build/traps/trees/\(module).json"
                     try stage.write("\(try stage.text("\(tree)"))\nkept", to: "\(tree)")
                 }
                 if text.isEmpty { Fleet.Application.Sweep.remove("\(stage.root)/\(file)") } else { try stage.write(text, to: "\(file)") }
-                let later = try await stage.run(["traps", "--json"], in: "kit")
+                let later = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json"], in: "kit")
                 #expect(try modules.filter { try !stage.text("kit/.build/traps/trees/\($0).json").hasSuffix("\nkept") } == again)
-                let nothing = try await stage.run(["traps", "--json", "--build", "\(stage.root)/new"], in: "kit")
+                let nothing = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json", "--build", "\(stage.root)/new"], in: "kit")
                 #expect(Self.places(later) == Self.places(nothing))
                 #expect(Self.places(later) != Self.places(first))
             }
@@ -256,15 +263,15 @@
             @Test(.hang, arguments: ["kit/Sources/Kit/Whole.swift", "low/Sources/Low/Low.swift"])
             func `after another build compiled what changed in the kept folder the answer is that of a run from nothing`(file: Swift.String) async throws {
                 let stage = try Self.built()
-                let first = try await stage.run(["traps", "--json"], in: "kit")
+                let first = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json"], in: "kit")
                 try stage.write("// moved\n\(try stage.text("\(file)"))", to: "\(file)")
                 let kit = "\(stage.root)/kit"
                 let built = try await Fleet.Application.Sweep.Lint.run([
                     "swift", "build", "--package-path", kit, "--scratch-path", "\(kit)/.build/traps", "--enable-all-traits",
                 ])
                 #expect(built.code == 0, "\(built.err)")
-                let later = try await stage.run(["traps", "--json"], in: "kit")
-                let nothing = try await stage.run(["traps", "--json", "--build", "\(stage.root)/new"], in: "kit")
+                let later = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json"], in: "kit")
+                let nothing = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json", "--build", "\(stage.root)/new"], in: "kit")
                 #expect(Self.places(later) == Self.places(nothing))
                 if file.hasPrefix("kit/") { #expect(Self.places(later) != Self.places(first)) }
             }
@@ -276,20 +283,20 @@
             @Test(.hang)
             func `a run for one target lists exactly the places of that target that a whole run lists`() async throws {
                 let stage = try Self.built()
-                let whole = try await stage.run(["traps", "--json"], in: "kit")
+                let whole = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json"], in: "kit")
                 for target in ["Kit", "Free"] {
                     let expected = Self.listed(whole, under: "Sources/\(target)/")
-                    let alone = try await stage.run(["traps", "--json", "--target", target, "--build", "\(stage.root)/\(target)"], in: "kit")
+                    let alone = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json", "--target", target, "--build", "\(stage.root)/\(target)"], in: "kit")
                     #expect(!expected.isEmpty)
                     #expect(Self.listed(alone) == expected)
                     let other = target == "Kit" ? "Free" : "Kit"
                     #expect(throws: (any Swift.Error).self) { try stage.text("\(target)/traps/trees/\(other).json") }
-                    let again = try await stage.run(["traps", "--json", "--again", "--target", target], in: "kit")
+                    let again = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json", "--again", "--target", target], in: "kit")
                     #expect(Self.listed(again) == expected)
                 }
-                let both = try await stage.run(["traps", "--json", "--again", "--target", "Kit", "--target", "Free"], in: "kit")
+                let both = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--json", "--again", "--target", "Kit", "--target", "Free"], in: "kit")
                 #expect(Self.listed(both) == Self.listed(whole))
-                let none = try await stage.run(["traps", "--target", "Low"], exit: 2, in: "kit")
+                let none = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--target", "Low"], exit: 2, in: "kit")
                 #expect(none.err.contains("the package has no target Low with code of its own; it has Free, Kit"))
             }
 
@@ -306,15 +313,15 @@
                 )
                 Fleet.Application.Sweep.remove("\(stage.root)/kit/Sources/Kit/Whole.swift")
                 try stage.write("import Kit\npublic func free(_ a: [Swift.Int], _ i: Swift.Int) -> Swift.Int { shared(a, i) }\n", to: "kit/Sources/Free/Free.swift")
-                let alone = try await stage.run(["traps", "--target", "Kit"], in: "kit")
+                let alone = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--target", "Kit"], in: "kit")
                 let marked = alone.out.split(separator: "\n").filter { $0.hasSuffix("\tonly a whole run decides its digest") }
                 #expect(marked.count == 1)
                 #expect(marked.first?.hasPrefix("undecided\tindex\tSources/Kit/Kit.swift:1:") == true, "\(alone)")
                 #expect(alone.out.contains("; 1 places only a whole run decides; "))
-                let whole = try await stage.run(["traps"], in: "kit")
+                let whole = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json"], in: "kit")
                 #expect(whole.out.contains("finding\tindex\tSources/Kit/Kit.swift:1:"), "\(whole)")
                 #expect(!whole.out.contains("whole run"))
-                let leaf = try await stage.run(["traps", "--target", "Free"], in: "kit")
+                let leaf = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json", "--target", "Free"], in: "kit")
                 #expect(!leaf.out.contains("whole run"), "\(leaf)")
             }
 
@@ -344,8 +351,43 @@
                 #expect(ended.out.hasPrefix("stated\tindex\tSources/Kit/Kit.swift:2:52\ta[0]\t"))
                 #expect(ended.out.contains("; 0 undecided; done: 1 stated, "))
                 #expect(ended.err.contains("rule codes traps: the reasons of \(stage.root)/kit/.build/traps/checkouts/low are not read: "))
-                try stage.write("[]", to: "none.json")
-                #expect(try await Self.run(stage, "--again", "--reasons", "\(stage.root)/none.json").out.hasPrefix("finding\t"))
+                try stage.write("[]", to: "kit/Tests/Fixtures/Reasons.json")
+                #expect(try await Self.run(stage, "--again").out.hasPrefix("finding\t"))
+            }
+
+            @Test(.hang)
+            func `one answer holds the reasons of the package and of each fleet package below it, and a row is printed for a place without one`() async throws {
+                let stage = try await Self.stage()
+                try stage.write("import Low\npublic func whole(_ a: Swift.Int?) -> Swift.Int { Low.gone(a, 1) }\n", to: "kit/Sources/Kit/Kit.swift")
+                let low = "\(stage.root)/kit/.build/traps/checkouts/low"
+                for (folder, origin) in [(low, "https://github.com/rule-codes/low.git"), ("\(stage.root)/kit", "git@github.com:rule-codes/kit.git")] {
+                    let made = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", "git -C \"$1\" init -q && git -C \"$1\" remote add origin \"$2\"", "sh", folder, origin])
+                    #expect(made.code == 0, "\(made.err)")
+                }
+                func answer(_ reasons: [JSON]) throws {
+                    let rows = [("rule-codes/kit", []), ("rule-codes/low", reasons)].map { name, reasons in
+                        JSON.object([("repository", .string(name)), ("known", .bool(true)), ("reasons", .array(reasons))])
+                    }
+                    try stage.write(JSON.object([("repositories", .array(rows))]).serialize(), to: "answer.json")
+                }
+                try stage.tool("curl", "cat > /dev/null; cat '\(stage.root)/answer.json'")
+                try answer([])
+                let asked = ["--reasons", ""]
+                let first = try await Self.run(stage, "--json", asked[0], asked[1])
+                let finding = try JSON.parse(Swift.String(try #require(first.out.split(separator: "\n").first)))
+                let below = try #require(finding["below"].array)
+                let state = try await Self.run(stage, "--again", "--state", "--reasons", "\(stage.root)/none.json", "--repository", "rule-codes/kit")
+                let row = try JSON.parse(Swift.String(try #require(state.out.split(separator: "\n").first)))
+                #expect(["report", "repository", "verdict"].map { Swift.String(row[$0]) } == ["traps", "rule-codes/kit", "stands"])
+                try answer(
+                    below.map { cause in
+                        JSON.object([("place", cause["place"]), ("digest", cause["digest"]), ("claim", .string("safe")), ("reason", .string("never nil")), ("job", .number(7))])
+                    }
+                )
+                let ended = try await Self.run(stage, "--again", asked[0], asked[1])
+                #expect(ended.out.contains("\n0 findings in "), "\(ended)")
+                #expect(ended.out.contains("; \(below.count) reasons that count in the packages below; "), "\(ended)")
+                #expect(try stage.calls.count { $0.hasPrefix("curl ") } == 3)
             }
 
             @Test(.hang)
@@ -527,7 +569,7 @@
             @Test(.hang)
             func `the trees of a module that the package no longer has are removed`() async throws {
                 let stage = try Self.built()
-                _ = try await stage.run(["traps"], in: "kit")
+                _ = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json"], in: "kit")
                 #expect(try stage.exists("kit/.build/traps/trees/Free.json"))
                 let manifest = try stage.text("kit/Package.swift")
                 try stage.write(
@@ -535,7 +577,7 @@
                     to: "kit/Package.swift"
                 )
                 Fleet.Application.Sweep.remove("\(stage.root)/kit/Sources/Free")
-                _ = try await stage.run(["traps"], in: "kit")
+                _ = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json"], in: "kit")
                 #expect(try !stage.exists("kit/.build/traps/trees/Free.json"))
                 #expect(try !stage.exists("kit/.build/traps/trees/Free.call"))
                 #expect(try stage.exists("kit/.build/traps/trees/Kit.json"))
@@ -564,7 +606,7 @@
                 try shared.write("package func shared(_ a: [Swift.Int], _ i: Swift.Int) -> Swift.Int { a[i] }\n", to: "kit/Sources/Kit/Kit.swift")
                 Fleet.Application.Sweep.remove("\(shared.root)/kit/Sources/Kit/Whole.swift")
                 try shared.write("import Kit\npublic func free(_ a: [Swift.Int], _ i: Swift.Int) -> Swift.Int { shared(a, i) }\n", to: "kit/Sources/Free/Free.swift")
-                let lines = try await shared.run(["traps", "--json", "--target", "Kit"], in: "kit").out.split(separator: "\n")
+                let lines = try await shared.run(["traps", "--reasons", "\(shared.root)/none.json", "--json", "--target", "Kit"], in: "kit").out.split(separator: "\n")
                 #expect(lines.filter { $0.hasSuffix(#","only a whole run decides its digest":true}"#) }.count == 1, "\(lines)")
                 #expect(lines.last?.hasSuffix(#","only a whole run gives":1}"#) == true, "\(lines)")
             }

@@ -38,6 +38,9 @@
             package var targets: Swift.String = ""
             package var parts: Swift.UInt16 = 0
             package var jobs: Swift.UInt16 = 0
+            package var reasons: Swift.String = ""
+            package var repository: Swift.String = ""
+            package var state: Swift.Bool = false
             var repeats: Swift.UInt8 = 9
         }
     }
@@ -241,6 +244,23 @@
                     placeholder: "directory",
                     help: .init(abstract: "With --count in a fork, where the original's counts are kept (default: <build>/baselines).")
                 )
+                Command::Command.Option(
+                    \.reasons,
+                    name: .long(.literal("reasons")),
+                    placeholder: "file",
+                    help: .init(abstract: "With --count. \(Fleet.Application.Reasons.options.reasons)")
+                )
+                Command::Command.Option(
+                    \.repository,
+                    name: .long(.literal("repository")),
+                    placeholder: "owner/name",
+                    help: .init(abstract: "With --count. \(Fleet.Application.Reasons.options.repository)")
+                )
+                Command::Command.Flag(
+                    \.state,
+                    name: .long(.literal("state")),
+                    help: .init(abstract: "With --count. \(Fleet.Application.Reasons.options.state)")
+                )
             }
         }
 
@@ -384,6 +404,16 @@
                 }
                 return 0
             }
+            let question = Fleet.Application.Reasons.Question(
+                command: "allocations",
+                root: source.folder,
+                build: build.hasPrefix("/") ? build : "\(try Fleet.Application.Conformances.absolute("."))/\(build)",
+                file: reasons,
+                repository: repository,
+                claims: Fleet::Fleet.Reason.Claim.allocations
+            )
+            let slug = try await question.named(stating: state)
+            let recorded = try await question.own()
             let scratch = "\(build)/allocations"
             var upstream = await upstream(of: source, beside: countings)
             if case .fetched(var original) = upstream {
@@ -411,11 +441,15 @@
             }
             var tally = Tally()
             tally.unwritten = source.unread
-            let judged = Fleet::Fleet.Reason.Judged(
-                try Fleet.Application.Reasons.read(Fleet::Fleet.Reason.file, in: source.folder, claims: Fleet::Fleet.Reason.Claim.allocations),
-                at: Swift.Set(countings.flatMap { $0.places.values })
-            )
+            let judged = Fleet::Fleet.Reason.Judged(recorded, at: Swift.Set(countings.flatMap { $0.places.values }))
             let run = settled.isRun ? counted ?? countings.map(Part.init(_:)) : []
+            if let slug, state, case .ran = settled {
+                let bare = run.flatMap { part in
+                    part.missing.filter { $0.reason != Source::Source.Swift.Plan.Refusal.same }.compactMap { part.places[$0.declaration] }
+                }
+                for row in Fleet.Application.Reasons.rows(bare.filter { judged.reason(at: $0) == nil }, report: "uncounted", of: slug) { print(row) }
+                return 0
+            }
             var allowance = Allowance(upstream == nil ? .init() : await accepted(of: source))
             tally.absent = Swift.Int(clamping: run.reduce(Cardinal.zero) { $0.add.saturating(Cardinal(UInt(clamping: $1.absent))) }.underlying)
             tally.counted = run.flatMap(\.results).count

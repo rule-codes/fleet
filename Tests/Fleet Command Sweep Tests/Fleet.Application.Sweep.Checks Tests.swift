@@ -114,7 +114,10 @@
                 #expect(
                     fleet.asked == [
                         ["rule", "codes", "ci", "--", "package", "validate", "--repository", "rule-codes/core", "--root", root, root],
-                        ["rule", "codes", "allocations", "--count", "--json", "--build", "WORK/checkbuild", "--baselines", "WORK/baselines", "--parts", "4", "--keep", "WORK/parts/core", root],
+                        [
+                            "rule", "codes", "allocations", "--count", "--json", "--build", "WORK/checkbuild", "--baselines", "WORK/baselines", "--parts", "4", "--keep", "WORK/parts/core",
+                            "--repository", "rule-codes/core", root,
+                        ],
                         ["rule", "codes", "unused", "--json", "--fleet", "WORK/userfleet", "--build", "WORK/checkbuild", root],
                         [
                             "WORK/census", "report", "--kind", "unused", "--repository", "rule-codes/core", "--run", "runs/1", "--platform", "linux",
@@ -453,6 +456,18 @@
                     #expect(Repositories.said(again[kind]).hasPrefix(Repositories.said(first[kind]) + " (reused from "))
                     #expect(Repositories.said(again[kind]).hasSuffix(note))
                 }
+                func state(_ reasons: Swift.String) throws {
+                    try fleet.write(#"{"repositories":[{"repository":"rule-codes/core","known":true,"reasons":[\#(reasons)]}]}"#, at: "reasons.json")
+                }
+                func reason(_ claim: Swift.String) -> Swift.String { #"{"place":"p","digest":"a","claim":"\#(claim)","reason":"r","job":1}"# }
+                try state(reason("safe"))
+                _ = try await fleet.check()
+                #expect(fleet.asked.isEmpty)
+                try state(reason("uncounted"))
+                _ = try await fleet.check()
+                let counting = try #require(fleet.asked.first { $0.contains("allocations") })
+                #expect(counting.suffix(5) == ["--repository", "rule-codes/core", "--reasons", "WORK/reasons.json", "WORK/checkfleet/core"])
+                Fleet.Application.Sweep.remove("\(fleet.work)/reasons.json")
                 let recounted = try await fleet.check(hidden: true)
                 #expect(fleet.asked.isEmpty)
                 for kind in ["hidden", "hops"] {

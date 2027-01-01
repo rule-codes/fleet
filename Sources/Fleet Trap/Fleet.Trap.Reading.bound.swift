@@ -215,7 +215,7 @@
 
         private mutating func invariants(_ node: Fleet.Trap.Node, _ facts: Fleet.Trap.Facts) -> [(name: Swift.String, bound: Swift.String, above: Swift.Bool)] {
             let changes = changed(node)
-            func steady(_ bound: Swift.String) -> Swift.Bool { !changes.contains { bound == $0 || ["\($0).", "\($0)+", "\($0)-"].contains(where: bound.hasPrefix) } }
+            func steady(_ bound: Swift.String) -> Swift.Bool { !Self.moves(bound, with: changes) }
             var kept: [(name: Swift.String, bound: Swift.String, above: Swift.Bool)] = []
             for name in changes {
                 for bound in bounds(named: name, facts) where steady(bound) { kept.append((name, bound, true)) }
@@ -238,6 +238,27 @@
                 kept = holding
             }
             return []
+        }
+
+        private func returning(_ nodes: [Fleet.Trap.Node]) -> Swift.Set<Swift.String> {
+            nodes.reduce(into: []) { changes, node in
+                guard ["brace_stmt", "if_stmt", "guard_stmt"].contains(node.kind) else { return changes.formUnion(changed(node)) }
+                guard node.kind == "brace_stmt", let last = node.all("elements").last, Self.ends(last) else { return changes.formUnion(returning(node.children)) }
+                let elements = node.all("elements")
+                changes.formUnion(returning(elements.lastIndex(where: Self.continues).map { Swift.Array(elements[...$0]) } ?? []))
+            }
+        }
+
+        private static func ends(_ node: Fleet.Trap.Node) -> Swift.Bool {
+            node.kind == "return_stmt" || node.kind == "break_stmt" && node.start == node.end
+        }
+
+        private static func continues(_ node: Fleet.Trap.Node) -> Swift.Bool {
+            node.kind == "continue_stmt" || node.children.contains(where: continues)
+        }
+
+        private static func moves(_ bound: Swift.String, with changes: Swift.Set<Swift.String>) -> Swift.Bool {
+            changes.contains { bound == $0 || ["\($0).", "\($0)+", "\($0)-"].contains(where: bound.hasPrefix) }
         }
 
         private static func hold(_ kept: [(name: Swift.String, bound: Swift.String, above: Swift.Bool)], _ facts: inout Fleet.Trap.Facts) {
@@ -339,7 +360,7 @@
                 end = key(whole, facts).map { "\($0).count" }
             }
             let changes = changed(node)
-            if let known = end, Swift.Int128(known) != nil || changes.contains(where: { known == $0 || ["\($0).", "\($0)+", "\($0)-"].contains(where: known.hasPrefix) }) { end = nil }
+            if let known = end, Swift.Int128(known) != nil || Self.moves(known, with: changes) { end = nil }
             let counters = changes.filter { name in !captured.contains(name) && facts.ranges[name].map { $0.high <= low } == true && Self.rises(name, once: node) }
             return (counters, end)
         }
@@ -364,6 +385,7 @@
             _ facts: Fleet.Trap.Facts
         ) {
             var inside = facts
+            let changes = returning(node.children)
             let bare = Self.bare(sequence)
             inside.path = open(sequence, facts).flatMap { roots in facts.path.map { $0.union(roots) } }
             inside.shadow(Self.names(pattern))
@@ -371,27 +393,21 @@
             let sign = Self.callee(bare)?.reference?.name
             if let name = Self.bound(pattern) {
                 inside.forget([name], fresh: true)
-                if sign == "..<" || sign == "..." {
-                    span(bare, name, &inside)
-                } else if bare.kind == "member_ref_expr", bare.reference?.name == "indices", let base = bare["base"],
-                    let collection = key(base, inside)
-                {
-                    inside.ranges[name] = .count
-                    inside.set(name, below: "\(collection).count")
-                    inside.set(name, below: "\(collection).endIndex")
-                    if let size = Self.fixed(base.type) { inside.set(name, below: size) }
-                    raise("\(collection).count", to: 1, &inside)
-                } else if let element = Fleet.Trap.Interval.of(type: pattern.type) {
-                    inside.ranges[name] = element
-                }
+                if !step(name, through: sequence, changing: changes, &inside), let element = Fleet.Trap.Interval.of(type: pattern.type) { inside.ranges[name] = element }
                 for counter in counters where !changing.contains(name) { inside.set(counter, atMost: name) }
+            } else if pattern.kind == "pattern_tuple", sign == "zip", (Self.callee(bare)?.reference?.usr).map(Fleet.Trap.Standard.declares) == true {
+                for (element, part) in zip(pattern.all("elements"), Self.arguments(bare)) {
+                    guard let name = Self.bound(element["pattern"] ?? element) else { continue }
+                    inside.forget([name], fresh: true)
+                    _ = step(name, through: part, changing: changes, &inside)
+                }
             } else if pattern.kind == "pattern_tuple", sign == "enumerated", let first = pattern.all("elements").first,
                 let name = Self.bound(first["pattern"] ?? first)
             {
                 inside.forget([name])
                 inside.ranges[name] = .count
                 if let base = Self.receiver(bare), base.type.hasPrefix("$sSa"),
-                    let collection = key(base, inside)
+                    let collection = key(base, inside), !Self.moves(collection, with: changes)
                 {
                     inside.set(name, below: "\(collection).count")
                 }
@@ -404,6 +420,39 @@
                 inside.path = nil
             }
             if let body = node["body"] { value(body, &inside) }
+        }
+
+        func step(
+            _ name: Swift.String,
+            through sequence: Fleet.Trap.Node,
+            changing changes: Swift.Set<Swift.String> = [],
+            _ facts: inout Fleet.Trap.Facts
+        ) -> Swift.Bool {
+            let bare = Self.whole(sequence)
+            if let sign = Self.callee(bare)?.reference?.name, sign == "..<" || sign == "..." {
+                span(bare, name, &facts)
+                facts.below[name] = facts.below[name]?.filter { !Self.moves($0, with: changes) }
+                facts.atMost[name] = facts.atMost[name]?.filter { !Self.moves($0, with: changes) }
+                return true
+            }
+            guard bare.kind == "member_ref_expr", let member = bare.reference, member.name == "indices",
+                Self.bare(sequence).kind == "member_ref_expr" || Fleet.Trap.Standard.declares(member.usr), let base = bare["base"], let collection = key(base, facts)
+            else { return false }
+            facts.ranges[name] = .count
+            if let size = Self.fixed(base.type) { facts.set(name, below: size) }
+            guard !Self.moves(collection, with: changes) else { return true }
+            facts.set(name, below: "\(collection).count")
+            facts.set(name, below: "\(collection).endIndex")
+            raise("\(collection).count", to: 1, &facts)
+            return true
+        }
+
+        private static func whole(_ sequence: Fleet.Trap.Node) -> Fleet.Trap.Node {
+            let bare = bare(sequence)
+            guard let callee = callee(bare)?.reference, ["reversed", "dropFirst", "dropLast", "prefix", "suffix"].contains(callee.name), Fleet.Trap.Standard.declares(callee.usr),
+                let inner = receiver(bare)
+            else { return bare }
+            return whole(inner)
         }
 
         func span(_ range: Fleet.Trap.Node, _ name: Swift.String, _ facts: inout Fleet.Trap.Facts) {
@@ -593,7 +642,7 @@
             sum(name, number, &facts)
             take(known, for: name, &facts)
             if Self.bare(target).kind == "declref_expr" {
-                let kept = lows.filter { low in Swift.Int128(low) == nil && !gone.contains { low == $0 || ["\($0).", "\($0)+", "\($0)-"].contains(where: low.hasPrefix) } }
+                let kept = lows.filter { Swift.Int128($0) == nil && !Self.moves($0, with: gone) }
                 for low in kept { facts.set(low, atMost: name) }
                 assigned.append((name, known.atMost.union(known.below), kept))
             }

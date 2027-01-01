@@ -14,6 +14,7 @@
     import Fleet_Composition
     import Fleet_Readme
     import Fleet_Standard
+    import Fleet_Reason
     import Fleet_Sweep
     import Sweep
 
@@ -48,7 +49,7 @@
                     interface with --census, rule codes readme --check --json against the interface census just read \
                     (against the record rule.codes holds where it could not be read), rule codes coverage --json, \
                     rule codes laws --built --json on the record coverage made, \
-                    rule codes conformances --json and rule codes standard --json, each for at most 30 minutes, but census interface and \
+                    rule codes conformances --json (with the written reasons of <work>/reasons.json when the work holds it) and rule codes standard --json, each for at most 30 minutes, but census interface and \
                     conformances for what is left until --deadline, from 30 minutes to two hours; the last four with one build directory for the shard at \
                     <work>/reportbuild. The last runs only for a repository whose tests name a clause, with <work>/inventory.json when the work holds it; any other is empty. Nor does it run where \
                     Package.swift, Sources, Tests, what the inventory says is left out, the compiler and the check's revision are those of the line that <work>/last.json, \
@@ -192,12 +193,20 @@
             let version = try await Fleet.Application.Sweep.step(["swift", "--version"], until: end)
             let measuring = Fleet.Application.Sweep.Measuring(graph: pinned.graph, version: version.out + version.err, machine: image)
             let checks = Self.methods.map { (kind: "\($0)", check: Fleet.Application.Sweep.Measuring.check($0, [Fleet.Application.Compose.platformName])) }
+            let reasons = try Fleet.Application.Sweep.Reasons(in: work)
+            func keyed(_ name: Swift.String, _ head: Fleet.Application.Sweep.Head) -> [(kind: Swift.String, check: Swift.String)] {
+                checks.map { each in
+                    guard each.kind == "\(Fleet::Fleet.Sweep.Method.conformances)" else { return each }
+                    let slug = Fleet::Fleet.Repository.Slug(owner: head.owner, name: name)
+                    return (each.kind, Fleet.Application.Sweep.Reasons.check(each.check, reading: Fleet::Fleet.Reason.Claim.conformances, of: slug, in: reasons))
+                }
+            }
             let listed = try Fleet.Application.Sweep.Listing.Shard(in: work, id: "reports-\(shard)", measuring: measuring, kinds: checks.map(\.kind))
             for name in names {
                 let head = heads[name] ?? .init(sha: "")
                 let commit = try head.commit(of: name)
                 let lines: Lines
-                if let kept = try listed?.lines(of: name, owner: head.owner, checks: checks) {
+                if let kept = try listed?.lines(of: name, owner: head.owner, checks: keyed(name, head)) {
                     lines = try Self.lines(kept.map { $0.reused(at: commit) })
                 } else if Swift.ContinuousClock.now >= end {
                     lines = Self.notrun(name, owner: head.owner, sha: commit, detail: Fleet.Application.Sweep.Checks.late, measuring: measuring)
@@ -213,13 +222,14 @@
                         measuring: measuring,
                         last: last[name],
                         inventory: inventory,
+                        reasons: reasons,
                         logs: logs,
                         build: build,
                         records: records,
                         readmes: readmes,
                         until: end
                     )
-                    for (each, line) in zip(checks, try Self.json(lines)) { try listed?.keep(line, as: each.kind, of: name, owner: head.owner, check: each.check) }
+                    for (each, line) in zip(keyed(name, head), try Self.json(lines)) { try listed?.keep(line, as: each.kind, of: name, owner: head.owner, check: each.check) }
                     if !census.isEmpty, !run.isEmpty, listed == nil, !head.isUnreadable {
                         do throws(Fleet::Fleet.Error) {
                             try await tagged(name, owner: head.owner, held: tags["\(head.owner)/\(name)".lowercased()], census: census, fleet: fleet, logs: logs, records: records, until: end)
@@ -258,6 +268,7 @@
             measuring: Fleet.Application.Sweep.Measuring,
             last: JSON,
             inventory: Swift.String,
+            reasons: Fleet.Application.Sweep.Reasons?,
             logs: Swift.String,
             build: Swift.String,
             records: Swift.String,
@@ -360,7 +371,7 @@
             let probe = "\(build)/conformances/probe"
             Fleet.Application.Sweep.remove("\(probe)/Package.resolved")
             let conformed = try await Self.run(
-                [rule, "codes", "conformances", "--json", "--build", build],
+                [rule, "codes", "conformances", "--json", "--build", build] + Fleet.Application.Sweep.Reasons.arguments(reasons, for: name, of: head.owner),
                 in: root,
                 timeout: Self.bounded(left: end - Swift.ContinuousClock.now)
             )

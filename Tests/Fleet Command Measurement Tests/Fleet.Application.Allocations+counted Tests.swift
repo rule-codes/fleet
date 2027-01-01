@@ -26,9 +26,12 @@
             let ended = await #expect(
                 processExitsWith: .exitCode(code),
                 observing: [\.standardOutputContent, \.standardErrorContent]
-            ) { [scene = scene as Scene, command = command as Fleet.Application.Allocations.Stated] in
+            ) { [scene = scene as Scene, given = command as Fleet.Application.Allocations.Stated] in
                 try scene.enter()
-                var command = command.command
+                var command = given.command
+                command.reasons = "\(scene.root)/none.json"
+                command.repository = "rule-codes/kit"
+                command.state = given.state
                 try await command.run()
             }
             let result = try #require(ended)
@@ -154,6 +157,10 @@
             #expect(lines.contains { $0.contains(#""declaration":"Kit.swap(_:)""#) && $0.contains(#""digest":"\#(place.digest)","recorded":"it needs a device""#) })
             #expect(lines.last == #"{"package":"kit","state":"red","counted":2,"over":1,"not counted":0,"to count":0,"failed":0,"recorded":1,"absent":0}"#)
             #expect(said.contains("reason that does not count\t\(place.name)\t0000000000000000\t"))
+            #expect(try await Self.run(.init(state: true), in: scene, exits: 0).lines.isEmpty)
+            try scene.write(["Tests/Fixtures/Reasons.json": "[]"])
+            let bare = try await Self.run(.init(state: true), in: scene, exits: 0).lines
+            #expect(bare == [#"{"report":"uncounted","repository":"rule-codes/kit","path":"\#(place.name)","digest":"\#(place.digest)","verdict":"stands"}"#])
         }
 
         @Test
@@ -275,6 +282,7 @@
             var parts: Swift.UInt16 = 0
             var jobs: Swift.UInt16 = 0
             var repeats: Swift.UInt8 = 0
+            var state = false
         }
     }
 

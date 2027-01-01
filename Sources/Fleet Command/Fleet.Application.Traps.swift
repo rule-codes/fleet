@@ -16,8 +16,10 @@
             package var reasons: Swift.String
             package var json: Swift.Bool
             package var targets: [Swift.String] = []
+            package var repository: Swift.String = ""
+            package var state: Swift.Bool = false
 
-            package init(build: Swift.String = ".build", reasons: Swift.String = Fleet::Fleet.Reason.file, json: Swift.Bool = false) {
+            package init(build: Swift.String = ".build", reasons: Swift.String = "", json: Swift.Bool = false) {
                 self.build = build
                 self.reasons = reasons
                 self.json = json
@@ -86,8 +88,8 @@
                     of place are done, and the last line counts them: stated, a place whose reason counts with the claim \
                     precondition, so the declaration states what it needs and its callers carry the precondition; and \
                     harmless, a place whose reason counts with the claim safe, which then makes no caller a place, in \
-                    this package or above it. The reasons of a dependency are read from \(Fleet::Fleet.Reason.file) in its \
-                    checkout and count by the same rule, so a cause is judged once, in the package that holds it.
+                    this package or above it. The reasons of each package of the fleet below are asked for in the same question, \
+                    under the address its checkout came from, and count by the same rule, so a cause is judged once, in the package that holds it.
 
                     For a call the output names, after its reason, the places below where the trap is written, the \
                     nearest first and at most \(Fleet::Fleet.Trap.Listing.most): the package, the file with line and column, \
@@ -146,7 +148,18 @@
                     \.reasons,
                     name: .long(.literal("reasons")),
                     placeholder: "file",
-                    help: .init(abstract: "The recorded reasons (default: \(Fleet::Fleet.Reason.file), when it is there).")
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.reasons)")
+                )
+                Command::Command.Option(
+                    \.repository,
+                    name: .long(.literal("repository")),
+                    placeholder: "owner/name",
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.repository)")
+                )
+                Command::Command.Flag(
+                    \.state,
+                    name: .long(.literal("state")),
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.state)")
                 )
                 Command::Command.Option<Self, Swift.String>.Many(
                     \.targets,
@@ -180,6 +193,15 @@
             let start = Swift.ContinuousClock.now
             let root = try Fleet.Application.Test.Required.here(json: json).root
             let directory = "\(build.hasPrefix("/") ? build : "\(root)/\(build)")/traps"
+            let question = Fleet.Application.Reasons.Question(
+                command: "traps",
+                root: root,
+                build: build,
+                file: reasons,
+                repository: repository,
+                claims: Fleet::Fleet.Reason.Claim.traps
+            )
+            let slug = try await question.named(stating: state)
             let kept = Kept(directory: directory)
             let part = targets.isEmpty ? nil : try await Part(root: root, targets: targets)
             if !again { try await kept.build(root, targets: part?.targets ?? []) }
@@ -201,23 +223,25 @@
                 reader.add(module)
             }
             if lines == 0 { try await Self.empty(root) }
-            let recorded = try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.traps)
-            var written = packages.compactMapValues(Self.below)
+            let (recorded, below) = try await question.all(below: packages)
+            var written = below
             written[Package(root: root).name] = recorded
             var listing = reader.listing(reasons: written, exposed: part?.exposed ?? [])
             if let part { listing = listing.filtered { part.holds($0.file.description) } }
             let held = recorded.filter { part?.holds($0.place.name) ?? true }
             let judged = Fleet::Fleet.Reason.Judged(held, at: Swift.Set((listing.stated + listing.harmless).map(\.place)), faults: listing.faults)
-            show(listing, judged, unread: unread, lines: lines, duration: Swift.ContinuousClock.now - start)
-        }
-
-        private static func below(_ root: Swift.String) -> [Fleet::Fleet.Reason]? {
-            do throws(Fleet::Fleet.Error) {
-                return try Fleet.Application.Reasons.read(Fleet::Fleet.Reason.file, in: root, claims: Fleet::Fleet.Reason.Claim.traps)
-            } catch {
-                Console.Output.error("rule codes traps: the reasons of \(root) are not read: \(error)\n")
-                return nil
+            if state, let slug {
+                let bare = listing.places + listing.undecided
+                let counts = Swift.Dictionary(grouping: listing.all, by: \.place).mapValues(\.count)
+                let stated = bare.filter { !$0.partial && counts[$0.place] == 1 }.map(\.place)
+                for row in Fleet.Application.Reasons.rows(stated, report: "traps", of: slug) { print(row) }
+                let rest = bare.count - stated.count
+                if rest > 0 {
+                    Fleet.Application.Reasons.say("rule codes traps: \(rest) places without a reason have no row: only a whole run decides their digest, or another place has the same")
+                }
+                return
             }
+            show(listing, judged, unread: unread, lines: lines, duration: Swift.ContinuousClock.now - start)
         }
 
         private static func empty(_ root: Swift.String) async throws(Fleet::Fleet.Error) {

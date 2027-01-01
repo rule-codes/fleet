@@ -49,13 +49,19 @@
             }
         }
 
-        static func attempt(_ location: Swift.String, writing trailer: Swift.String? = nil) throws(Fleet.Error) -> (text: Swift.String?, said: Swift.String, again: Swift.Bool) {
+        static func attempt(
+            _ location: Swift.String,
+            writing trailer: Swift.String? = nil,
+            options: Swift.String? = nil
+        ) throws(Fleet.Error) -> (text: Swift.String?, said: Swift.String, again: Swift.Bool) {
             let output: Process.Output
             do throws(Process.Error) {
                 output = try Process.Spawn.run(
                     .init(
                         executable: "curl",
-                        arguments: ["--fail", "--silent", "--show-error", "--location", "--max-time", "60"] + (trailer.map { ["--write-out", $0] } ?? []) + [location],
+                        arguments: ["--fail", "--silent", "--show-error", "--location", "--max-time", "60"] + (trailer.map { ["--write-out", $0] } ?? []) + (options == nil ? [] : ["--config", "-"])
+                            + [location],
+                        stdin: options.map { .bytes(Swift.Array($0.utf8)) } ?? .inherit,
                         stdout: .pipe,
                         stderr: .pipe
                     )

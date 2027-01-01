@@ -2346,6 +2346,171 @@
             #expect(places == ["index a[i]", "index c[i]", "index d[i]", "index b[j]", "index a[k]", "index a[m]", "index a[$0]"])
         }
 
+        @Test func `an index of the indices read backwards or in part lies in the array, and not in one of another size or after a change`() throws {
+            let places = try Self.places(
+                """
+                public func back<let N: Int, let M: Int>(_ a: InlineArray<N, Int>, _ b: InlineArray<N, Bool>, _ c: InlineArray<M, Int>, _ d: [Int], _ e: [Int], _ n: Int) {
+                    for i in a.indices.reversed() {
+                        _ = a[i]
+                        _ = b[i]
+                        _ = c[i]
+                        _ = d[i]
+                    }
+                    for j in d.indices.reversed() {
+                        _ = d[j]
+                        _ = e[j]
+                    }
+                    for k in d.indices.dropFirst(1).reversed() {
+                        _ = d[k]
+                        _ = d[k + 1]
+                    }
+                    for l in (0..<d.count).reversed() {
+                        _ = d[l]
+                        _ = e[l]
+                    }
+                    for m in (0...d.count).reversed() { _ = d[m] }
+                    for o in d.reversed() { _ = d[o] }
+                }
+                public func shortened(_ d: [Int], _ n: Int) {
+                    var f = d
+                    for p in f.indices.reversed() {
+                        _ = f[p]
+                        f.removeLast(n)
+                    }
+                    var g = d
+                    for q in g.indices.reversed() { g[q] = 1 }
+                }
+                public struct Steps {
+                    var rows: [Int]
+                    var indices: Range<Int> { 0..<9 }
+                    public func walk() { for r in indices.reversed() { _ = rows[r] } }
+                }
+                """
+            )
+            #expect(
+                places.filter { $0.hasPrefix("index") } == [
+                    "index c[i]", "index d[i]", "index e[j]", "index d[k + 1]", "index e[l]", "index d[m]", "index d[o]", "index f[p]", "index rows[r]",
+                ]
+            )
+        }
+
+        @Test func `an index zip or a closure takes from the indices lies in the array, and not in another or after a change`() throws {
+            let places = try Self.places(
+                """
+                public func paired(_ a: [Int], _ b: [Int]) {
+                    for (i, x) in zip(a.indices, b) {
+                        _ = a[i]
+                        _ = b[i]
+                        _ = a[x]
+                    }
+                    for (y, j) in zip(b, a.indices.dropFirst(1)) {
+                        _ = a[j]
+                        _ = a[y]
+                    }
+                    var c = a
+                    for (k, _) in zip(c.indices, b) {
+                        _ = c[k]
+                        c.removeAll()
+                    }
+                }
+                public func mapped(_ a: [Int], _ b: [Int]) {
+                    _ = a.indices.map { a[$0] }
+                    _ = a.indices.map { b[$0] }
+                    _ = a.indices.reversed().map { l in a[l] }
+                    _ = a.map { a[$0] }
+                    var c = a
+                    a.indices.forEach { _ in c.removeAll() }
+                    c.indices.forEach { m in
+                        _ = c[m]
+                        c.removeAll()
+                    }
+                }
+                """
+            )
+            #expect(places.filter { $0.hasPrefix("index") } == ["index b[i]", "index a[x]", "index a[y]", "index c[k]", "index b[$0]", "index a[$0]", "index c[m]"])
+        }
+
+        @Test func `an index a loop runs over is a place where the loop changes what bounds it`() throws {
+            let places = try Self.places(
+                """
+                public func f(_ d: [Int], _ m: Int) {
+                    var a = d
+                    for i in a.indices {
+                        _ = a[i]
+                        a.removeLast()
+                    }
+                    var b = d
+                    for j in 0..<b.count {
+                        _ = b[j]
+                        b.removeAll()
+                    }
+                    var c = d
+                    for (k, _) in c.enumerated() {
+                        _ = c[k]
+                        c.removeAll()
+                    }
+                }
+                """
+            )
+            #expect(places.filter { $0.hasPrefix("index") } == ["index a[i]", "index b[j]", "index c[k]"])
+        }
+
+        @Test func `an index a loop runs over is no place where the loop ends after it changes what bounds it, and is one where it may go on`() throws {
+            let places = try Self.places(
+                """
+                public func ended(_ d: [Int], _ m: Int) {
+                    var a = d
+                    for i in a.indices where a[i] == m {
+                        a.removeAll()
+                        break
+                    }
+                    var b = d
+                    for j in 0..<b.count {
+                        guard b[j] == m else { continue }
+                        b.removeAll()
+                        return
+                    }
+                }
+                public func goes(_ d: [Int], _ m: Int) {
+                    var a = d
+                    for i in a.indices {
+                        if a[i] == m {
+                            a.removeAll()
+                            if m > 3 { continue }
+                            break
+                        }
+                    }
+                    var b = d
+                    for j in b.indices {
+                        inner: if b[j] == m {
+                            b.removeAll()
+                            break inner
+                        }
+                    }
+                    var c = d
+                    for k in c.indices {
+                        switch c[k] {
+                        case m:
+                            c.removeAll()
+                            break
+
+                        default: continue
+                        }
+                    }
+                    var e = d
+                    for l in e.indices {
+                        _ = e[l]
+                        for _ in d {
+                            e.removeAll()
+                            break
+                        }
+                    }
+                }
+                """
+            )
+            #expect(places.filter { $0.hasPrefix("index") } == ["index a[i]", "index b[j]", "index c[k]", "index e[l]"])
+        }
+
         @Test func `code a macro writes is no place at a position of the file, and the argument it was given is`() throws {
             let source = "import Testing\npublic func f(_ a: [Int]) {\n    #expect(a[0] == 1)\n}"
             #expect(try Self.places(source) == ["index a[0]"])

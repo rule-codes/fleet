@@ -22,7 +22,9 @@
             package var build: Swift.String = ".build"
             package var json: Swift.Bool = false
             package var write: Swift.Bool = false
-            package var reasons: Swift.String = Fleet::Fleet.Reason.file
+            package var reasons: Swift.String = ""
+            package var repository: Swift.String = ""
+            package var state: Swift.Bool = false
             package var files: [Swift.String] = []
         }
     }
@@ -112,7 +114,18 @@
                     \.reasons,
                     name: .long(.literal("reasons")),
                     placeholder: "file",
-                    help: .init(abstract: "The recorded reasons (default: \(Fleet::Fleet.Reason.file), when it is there).")
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.reasons)")
+                )
+                Command::Command.Option(
+                    \.repository,
+                    name: .long(.literal("repository")),
+                    placeholder: "owner/name",
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.repository)")
+                )
+                Command::Command.Flag(
+                    \.state,
+                    name: .long(.literal("state")),
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.state)")
                 )
                 Command::Command.Option<Self, Swift.String>.Many(
                     \.files,
@@ -195,6 +208,16 @@
                 }
                 return 0
             }
+            let question = Fleet.Application.Reasons.Question(
+                command: "conformances",
+                root: root,
+                build: build,
+                file: reasons,
+                repository: repository,
+                claims: Fleet::Fleet.Reason.Claim.conformances
+            )
+            let slug = try await question.named(stating: state)
+            let recorded = try await question.own()
             try Fleet.Application.Allocations.create("\(build)/conformances")
             let scratch = try Self.absolute("\(build)/conformances")
             let products = targets.map { "\($0.library.product)" }
@@ -313,10 +336,7 @@
                 for (question, message) in removal.unsettled { unsettled[question] = message }
             }
 
-            let judged = Fleet::Fleet.Reason.Judged(
-                try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.conformances),
-                at: Swift.Set(candidates.map(\.subject.identity))
-            )
+            let judged = Fleet::Fleet.Reason.Judged(recorded, at: Swift.Set(candidates.map(\.subject.identity)))
             var told: [Source::Source.Swift.Conformance.Question: Swift.String] = [:]
             var reasoned: Swift.Set<Source::Source.Swift.Conformance.Question> = []
             for question in inferred {
@@ -325,6 +345,11 @@
                 if let fault = await Fleet.Application.Reasons.fault(in: reason) { told[question] = fault } else { reasoned.insert(question) }
             }
             inferred.subtract(reasoned)
+            if state, let slug {
+                let bare = questions.filter(inferred.contains).map(\.subject.identity).filter { judged.reason(at: $0) == nil }
+                for row in Fleet.Application.Reasons.rows(bare, report: "conformance", of: slug) { print(row) }
+                return 0
+            }
 
             var unwritten: [Source::Source.Swift.Conformance.Question: Swift.String] = [:]
             if write {
@@ -359,7 +384,7 @@
                     switch answer {
                     case .holds:
                         state = question.subject.declares(question.conformance) ? "declared" : "inferred"
-                        if inferred.contains(question) { finding = "declared and inferred" }
+                        if inferred.contains(question) { finding = Fleet.Application.Lint.Conformed.Finding.excusable }
 
                     case .missing:
                         if possible.contains(question) { finding = "possible and missing" }

@@ -54,6 +54,25 @@
         }
 
         @Test(.hang)
+        func `where the reasons were not read the types are judged all the same, but for what a reason may excuse`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try stage.tool(
+                "rule",
+                #"""
+                case "$*" in
+                *"--reasons .build/no-reasons.json"*) cat .build/no-reasons.json >&2; echo '{"finding":"declared and inferred"}'; echo '{"finding":"possible and missing"}'; exit 1 ;;
+                *) echo 'UNMEASURED: the reasons were not read: it is private' >&2; exit 2 ;;
+                esac
+                """#
+            )
+            await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
+                try Fleet.Application.Stage.enter(root)
+                let asking = Fleet.Application.Lint.Conformed.asking("rule", in: Environment.read("PATH"))
+                #expect(try await asking(root, ["Sources/A.swift"]) == "{\"finding\":\"possible and missing\"}\n")
+            }
+        }
+
+        @Test(.hang)
         func `a conformance that a change leaves out is an error, and one that was missing before is a note`() async throws {
             let fixture = try Fixture(hand: "Core.one()")
             defer { try? fixture.root.delete.recursive() }

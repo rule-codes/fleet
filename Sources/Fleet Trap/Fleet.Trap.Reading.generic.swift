@@ -45,11 +45,14 @@
                     var inside = facts
                     let given = Fleet.Trap.Index.parameters(bare)
                     if ["map", "compactMap", "flatMap", "forEach", "filter", "allSatisfy", "contains", "first"].contains(name), Fleet.Trap.Standard.declares(usr),
-                        given.count == 1, let range = receivers.first.map(Self.bare), range.kind == "binary_expr"
+                        given.count == 1, let sequence = receivers.first
                     {
-                        inside.forget([given[0]], fresh: true)
-                        span(range, given[0], &inside)
-                        spanned = [given[0]]
+                        var one = inside
+                        one.forget([given[0]], fresh: true)
+                        if step(given[0], through: sequence, &one) {
+                            inside = one
+                            spanned = [given[0]]
+                        }
                     }
                     if name == "init", usr.hasPrefix("s:s11InlineArrayV"), arguments.count == 1, given.count == 1, let size = Self.fixed(node.type),
                         bare["params"]?.all("params").first?.texts["interface_type"] == "$sSiD"

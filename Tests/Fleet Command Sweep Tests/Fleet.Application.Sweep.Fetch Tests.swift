@@ -91,6 +91,21 @@
             }
 
             @Test
+            func `the reasons of every repository of the heads are asked for once and kept, and an answer that leaves one out is refused`() async throws {
+                let stage = try await Self.stage(["app": Self.manifest("app"), "core": Self.manifest("core")])
+                func row(_ name: Swift.String, _ known: Swift.Bool) -> Swift.String { #"{"repository":"rule-codes/\#(name)","known":\#(known),"reasons":[]}"# }
+                try stage.write(#"{"repositories":[\#(row("app", false)),\#(row("core", true))]}"#, to: "statements")
+                let ended = try await Self.run(stage, "--reasons", "work/reasons.json")
+                #expect(ended.out == "fetched 2 of 2 repositories\nreasons of 2 repositories; rule.codes does not know rule-codes/app\n")
+                #expect(try stage.text("work/reasons.json") == stage.text("statements"))
+                #expect(try stage.calls.count == 1)
+                try stage.write(#"{"repositories":[\#(row("core", true))]}"#, to: "statements")
+                let lost = try await Self.run(stage, "--reasons", "again.json", exit: 2)
+                #expect(lost.err.contains("the answer with the reasons leaves out rule-codes/app"))
+                #expect(try !stage.exists("again.json"))
+            }
+
+            @Test
             func `a former name is written in the heads, and a taker of what GitHub does not show is marked and named`() async throws {
                 let stage = try await Self.stage([
                     "app": Self.manifest("app", taking: "rule-codes/old-core", "rule-codes/old-seed"), "core": Self.manifest("core"),

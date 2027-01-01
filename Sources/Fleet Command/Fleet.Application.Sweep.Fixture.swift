@@ -31,7 +31,7 @@
                     It writes heads.json, graph.json, plan.json (its part and its group are named fixture) and the \
                     shard 1 of checks.json, lint.json and hidden.json into --into, and the package must-fail \
                     as a git checkout into the folder the check reads it from (fleet/, checkfleet/, reportfleet/ or \
-                    lintfleet/; a copy in pinned/ or reportpinned/ for the checks of checkfleet/ and reportfleet/, and inventory.json for allocations, validate and reports), so that the sweep's \
+                    lintfleet/; a copy in pinned/ or reportpinned/ for the checks of checkfleet/ and reportfleet/, and inventory.json and reasons.json, which holds no reason, for allocations, validate and reports), so that the sweep's \
                     commands measure it as they measure a repository. It fails for one stated reason per check: a \
                     failing test or a build error (the platforms), a README that asks for a version that does not exist (fetch), a call over its limit (allocations), README-161 \
                     (validate), README-NOTICE (readme), a function no test runs (coverage), a law function no test runs (laws), a conformance not declared \
@@ -90,6 +90,7 @@
                 }
                 if kind == .allocations || kind == .reports {
                     try Fleet.Application.Compose.write(Self.inventory(broken: !passing).serialize(), at: "\(into)/inventory.json")
+                    try Fleet.Application.Compose.write(Self.reasons(of: kind.packages).serialize(), at: "\(into)/\(Fleet.Application.Sweep.Reasons.name)")
                 }
                 for file in Self.work(shas: shas) {
                     try Fleet.Application.Compose.write(file.json.serialize(), at: "\(into)/\(file.name)")
@@ -149,6 +150,11 @@
                     ])
                 )
             ])
+        }
+
+        static func reasons(of names: [Swift.String]) -> JSON {
+            let rows = names.map { JSON.object([("repository", .string("\(Fleet.organization)/\($0)")), ("known", .bool(true)), ("reasons", .array([]))]) }
+            return .object([("repositories", .array(rows))])
         }
 
         static func work(shas: [(name: Swift.String, sha: Swift.String)]) -> [(name: Swift.String, json: JSON)] {

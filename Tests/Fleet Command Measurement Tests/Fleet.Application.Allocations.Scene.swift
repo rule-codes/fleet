@@ -57,6 +57,7 @@
             self.init(root: "/tmp/rule-allocations-scene-\(Swift.UInt.random(in: 0...Swift.UInt.max))")
             for folder in ["bin", "scripts", "kit"] { try Fleet.Application.Allocations.create("\(root)/\(folder)") }
             try write(["Package.swift": Self.manifest, "Sources/Kit/Kit.swift": Self.source].merging(files) { $1 })
+            try Fleet.Application.Compose.write("[]", at: "\(root)/none.json")
             try await stand(in: "swift", Self.swift)
         }
 

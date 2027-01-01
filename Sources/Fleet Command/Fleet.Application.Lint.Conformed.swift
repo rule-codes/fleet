@@ -18,6 +18,8 @@
 
         static var subject: Swift.String { "rule codes lint: conformances" }
 
+        static var none: Swift.String { "no-reasons.json" }
+
         static var limit: Swift.Duration { .seconds(120) }
 
         static func measure(at root: File.Path, git: Git.Client, asking: Asking) async -> Self {
@@ -58,16 +60,25 @@
         static func asking(_ command: Swift.String?, in search: Swift.String?) -> Asking {
             { root, files async throws(Fleet::Fleet.Error) in
                 let rule = "\(try Fleet::Fleet.Source.Application.Executable.path(of: command, in: search))"
-                let ended = try await Fleet.Application.Sweep.step(
-                    ["env", "-C", root, "CI=true", rule, "codes", "conformances", "--json"] + files.flatMap { ["--file", $0] },
-                    until: .now + limit
-                )
+                let end = Swift.ContinuousClock.now + limit
+                let program = ["env", "-C", root, "CI=true", rule, "codes", "conformances", "--json"] + files.flatMap { ["--file", $0] }
+                var ended = try await Fleet.Application.Sweep.step(program, until: end)
+                let isUnread = ended.code == 2 && ended.err.contains(Fleet.Application.Reasons.Question.unread)
+                if isUnread {
+                    try Fleet.Application.Compose.make("\(root)/.build")
+                    try Fleet.Application.Compose.write("[]\n", at: "\(root)/.build/\(none)")
+                    ended = try await Fleet.Application.Sweep.step(program + ["--reasons", ".build/\(none)"], until: end)
+                }
                 guard !ended.late else {
                     throw .process("they took longer than \(limit.components.seconds) s; rule codes conformances judges them, and the sweep does")
                 }
                 guard ended.code < 2 else { throw .process(ended.err.split(separator: "\n").suffix(3).joined(separator: " ")) }
-                return ended.out
+                return isUnread ? Self.unexcused(ended.out) : ended.out
             }
+        }
+
+        static func unexcused(_ answer: Swift.String) -> Swift.String {
+            answer.split(separator: "\n").filter { !$0.contains(#""finding":"\#(Finding.excusable)""#) }.map { $0 + "\n" }.joined()
         }
     }
 #endif

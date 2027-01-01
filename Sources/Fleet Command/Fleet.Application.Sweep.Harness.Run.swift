@@ -140,7 +140,8 @@
             case "conformances":
                 let scratch = "\(logs)/\(name).scratch"
                 let written = try await tool.run(
-                    [rule, "codes", "conformances", "--write", "--build", scratch],
+                    [rule, "codes", "conformances", "--write", "--build", scratch]
+                        + Fleet.Application.Sweep.Reasons.arguments(try .init(in: work), for: name, of: heads[name]?.owner ?? Fleet.organization),
                     shown: "rule codes conformances --write",
                     in: directory,
                     log: "\(logs)/\(name).conformances.txt"

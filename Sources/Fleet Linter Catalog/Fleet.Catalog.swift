@@ -11,7 +11,7 @@
             package init(
                 _ bundle: [Lint.Rule.Configuration],
                 in repository: Lint.Place.Repository? = nil,
-                stated definitions: [Guidance.Rule<Lint.Place>] = []
+                stated definitions: [Lint.Definition] = []
             ) {
                 self.entries =
                     (bundle
@@ -26,12 +26,12 @@
     extension Fleet.Catalog {
         package static let option: Swift::String = "--catalog"
 
-        package static var stated: [Guidance.Rule<Lint.Place>] { Fleet.Policy.current.definitions }
+        package static var stated: [Lint.Definition] { Fleet.Policy.current.definitions }
 
         package static let heading: Swift::String = "## Rules whose check is wanted"
 
         package static func waiting(
-            _ definitions: [Guidance.Rule<Lint.Place>],
+            _ definitions: [Lint.Definition],
             for kinds: [Fleet.Source.Kind]
         ) -> [Swift::String] {
             let asked = Fleet.Source.Kind.allCases.filter { kinds.isEmpty || kinds.contains($0) }

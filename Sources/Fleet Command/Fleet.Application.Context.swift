@@ -115,7 +115,7 @@
             at directory: File.Path,
             asking address: Swift.String,
             listing list: List = Fleet.Application.Lint.Setting.rules,
-            stated definitions: [Guidance::Guidance.Rule<Lint.Place>] = Fleet::Fleet.Catalog.stated
+            stated definitions: [Lint.Definition] = Fleet::Fleet.Catalog.stated
         ) async throws(Fleet::Fleet.Error) -> (text: Swift.String, code: Swift.Int32) {
             let part = try Part.stated(part)
             let place = try Place(at: directory, paths: paths)

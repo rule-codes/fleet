@@ -248,9 +248,9 @@
 
         @Test(.tested)
         func `a rule whose examples give no finding is listed with the statement of its definition`() {
-            let definition = Guidance.Rule<Lint.Place>.`local package`
+            let definition = Lint.Definition.`local package`
             let entry = Fleet.Catalog([.enable(.acme(definition, flags: ["nothing like it"]))]).entries.first
-            #expect(entry?.statement == definition.statement)
+            #expect(entry?.statement == definition.rule.statement)
             #expect(entry?.kinds == [.manifest])
         }
 
@@ -277,8 +277,8 @@
         func `a rule with a definition is listed with its statement and what its detector sees`() {
             let rule = Lint.Rule.`kept output`
             let catalog = Fleet.Catalog([.enable(rule)])
-            #expect(catalog.entries.map(\.statement) == [rule.definition?.statement])
-            #expect(catalog.lines().contains("  seen: " + (rule.definition?.check.sees ?? "nothing")))
+            #expect(catalog.entries.map(\.statement) == [rule.definition?.rule.statement])
+            #expect(catalog.lines().contains("  seen: " + (rule.definition?.rule.check.sees ?? "nothing")))
         }
 
         @Test(.tested, arguments: [("acme-1", "standard", true), ("byte", "atom", false)])
@@ -291,14 +291,16 @@
     }
 
     extension Fleet.Catalog.Test {
-        static let wanted = Guidance.Rule<Lint.Place>(
-            "wanted thing",
-            statement: "A thing is made once.",
-            reason: nil,
-            basis: .judgement(nil),
-            fix: "Make it once.",
+        static let wanted = Lint.Definition(
+            Rule(
+                "wanted thing",
+                statement: "A thing is made once.",
+                reason: nil,
+                basis: .judgement(nil),
+                fix: "Make it once.",
+                check: .wanted(issue: "rule-codes/Issues#1")
+            ),
             applies: .directory("Sources"),
-            check: .wanted(issue: "rule-codes/Issues#1"),
             examples: [
                 .breach("twice", at: "Sources/Kit/Kit.swift", "let a = 1\nlet a = 1"),
                 .passes("once", at: "Sources/Kit/Kit.swift", "let a = 1"),

@@ -46,7 +46,14 @@
                     "product: <old> => <new>" renames a product dependency in each Package.swift (a removed product \
                     maps to the one that replaces it), "module: <old> => <new>" renames a module where a source \
                     imports it, selects with it (Old::Name) or qualifies with it. "trait: <package> <old> => <new>" renames a trait \
-                    in each dependency on the package of that identity. A module line is refused in a checkout whose \
+                    in each dependency on the package of that identity. "type: <old> => <new>" renames a type as a source writes it, \
+                    generic arguments included (Old.Rule<Place> => New.Definition), and "nest: <type> => <Call>(<label>, …)" \
+                    moves the arguments of each initializer call of that type (Self(…) in its extensions, or the type by \
+                    name) that have one of the labels into a call of <Call>, which becomes the first argument; _ names the \
+                    unlabelled one and an argument a call leaves out stays left out. Types are renamed first, so a nest \
+                    line names the new type. "member: <type> => <through>(<name>, …)" reads those members of the type through <through>: \
+                    each error "value of type '<type>' has no member '<name>'" of a --log gets <through> written before the \
+                    name. A module line is refused in a checkout whose \
                     manifest declares the old module, a line of another kind is refused, and so is an argument that \
                     is no directory; the rest is applied. It writes the files and builds \
                     nothing. The exit status is 0 when every site was applied, 1 when one was refused, 2 when a file \
@@ -67,7 +74,7 @@
                     \.map,
                     name: .long(.literal("map")),
                     placeholder: "file",
-                    help: .init(abstract: "A file of product and module renames, one `<kind>: <old> => <new>` a line.")
+                    help: .init(abstract: "A file of renames no forwarder carries, one `<kind>: <old> => <new>` a line.")
                 )
                 Command::Command.Positional<Self, Swift.String>.Many(
                     \.directories,
@@ -111,6 +118,16 @@
                 }
                 map = read
             }
+            var reads: [Swift.String: [Fleet::Fleet.Rename.Map.Read]] = [:]
+            if let members = map, !members.members.isEmpty {
+                for log in logs {
+                    for read in members.reads(in: try Self.text(at: try Self.resolved(log))) {
+                        let path: File.Path
+                        do { path = try Self.resolved(read.path) } catch { continue }
+                        reads["\(path)", default: []].append(read)
+                    }
+                }
+            }
             for directory in directories {
                 guard let root = Self.directory(directory) else {
                     print("refused \(directory): not a directory")
@@ -139,8 +156,13 @@
                     let before = try Self.text(at: try Self.path(path))
                     let outcome = Source::Source.Swift.Rename.apply(own, to: before)
                     var after = outcome.text
+                    if let through = reads[path] {
+                        after = Fleet::Fleet.Rename.Map.applied(through, to: after)
+                        applied += through.count
+                    }
                     if let map {
-                        after = relative == "Package.swift" || relative.hasSuffix("/Package.swift") ? map.manifest(after) : Source::Source.Swift.Rename.apply(modules: map.modules, to: after)
+                        let isManifest = relative == "Package.swift" || relative.hasSuffix("/Package.swift")
+                        after = isManifest ? map.manifest(after) : map.source(Source::Source.Swift.Rename.apply(modules: map.modules, to: after))
                     }
                     for site in outcome.applied {
                         print("renamed \(path):\(site.line):\(site.column): \(site.old) -> \(site.new)")

@@ -2,6 +2,7 @@
     internal import Byte
     package import Lint
     package import Lint_Place
+    internal import Rule
     internal import Path
     import Product_Macro
     package import Fleet
@@ -33,7 +34,7 @@
         package init(_ configuration: Lint.Rule.Configuration, in repository: Lint.Place.Repository? = nil) {
             let rule = configuration.rule
             let severity = configuration.severity ?? rule.severity.default
-            var message = rule.definition?.message()
+            var message = rule.definition?.rule.message()
             var written: Swift::Set<Fleet.Source.Kind> = []
             var kinds: Swift::Set<Fleet.Source.Kind> = []
             var examples: [Fleet.Catalog.Example] = []
@@ -73,7 +74,7 @@
                 id: rule.id,
                 severity: severity,
                 message: message,
-                sees: rule.definition?.check.sees,
+                sees: rule.definition?.rule.check.sees,
                 applies: Self.applies(rule, in: repository),
                 written: written,
                 kinds: kinds,
@@ -81,21 +82,23 @@
             )
         }
 
-        package init?(wanted definition: Guidance.Rule<Lint.Place>, in repository: Lint.Place.Repository? = nil) {
+        package init?(wanted definition: Lint.Definition, in repository: Lint.Place.Repository? = nil) {
             let issue: Swift::String
-            switch definition.check {
+            switch definition.rule.check {
             case .wanted(let asked): issue = asked
             case .detector, .none: return nil
             }
-            let placed = Guidance.Rule<Lint.Place>(
-                definition.id,
-                statement: definition.statement,
-                reason: definition.reason,
-                basis: definition.basis,
-                fix: definition.fix,
-                cases: definition.cases,
+            let placed = Lint.Definition(
+                Rule(
+                    definition.rule.id,
+                    statement: definition.rule.statement,
+                    reason: definition.rule.reason,
+                    basis: definition.rule.basis,
+                    fix: definition.rule.fix,
+                    cases: definition.rule.cases,
+                    check: .none(why: issue)
+                ),
                 applies: definition.applies,
-                check: .none(why: issue),
                 examples: definition.examples
             )
             let rule = Lint.Rule(placed) { _ in [] }
@@ -112,9 +115,9 @@
             self.init(
                 id: rule.id,
                 severity: severity,
-                message: definition.statement,
+                message: definition.rule.statement,
                 wanted: issue,
-                fix: definition.fix,
+                fix: definition.rule.fix,
                 applies: rule.controls.isEmpty || Self.applies(rule, in: repository),
                 written: Swift::Set(breaches).intersection(kinds),
                 kinds: rule.controls.isEmpty ? Swift::Set(Fleet.Source.Kind.allCases) : kinds,

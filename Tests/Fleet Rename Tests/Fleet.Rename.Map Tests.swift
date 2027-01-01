@@ -86,7 +86,7 @@
         @Test func `a map line of an unknown kind is refused and the rest is read`() throws {
             let map = try Fleet.Rename.Map(parsing: "target: A => B\nproduct: C => D\n")
             #expect(map.products == ["C": "D"])
-            #expect(map.refused == ["line 1: the kind is `product`, `module` or `trait`, not `target`"])
+            #expect(map.refused == ["line 1: the kind is `product`, `module`, `trait`, `type`, `nest` or `member`, not `target`"])
         }
 
         @Test func `a map line that is not a rename is an error`() {

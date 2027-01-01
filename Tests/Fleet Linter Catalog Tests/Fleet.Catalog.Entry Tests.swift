@@ -1,13 +1,14 @@
 #if Command
     import Lint
     import Lint_Place
+    import Rule
     import Fleet
     import Fleet_Linter_Catalog
     import Fleet_Policy
     import Testing
 
     @Suite(.tested) struct `Fleet.Catalog.Entry Tests` {
-        static func rule(_ controls: [Lint.Rule.Control], says message: Swift::String = "[made up] [ONE-1]: keep it. More.", definition: Guidance.Rule<Lint.Place>? = nil) -> Lint.Rule {
+        static func rule(_ controls: [Lint.Rule.Control], says message: Swift::String = "[made up] [ONE-1]: keep it. More.", definition: Lint.Definition? = nil) -> Lint.Rule {
             Lint.Rule(
                 id: "made up",
                 default: .warning,
@@ -67,12 +68,12 @@
             #expect(!Fleet.Catalog.Entry(.enable(Self.rule([]))).applies)
         }
 
-        static func definition(_ check: Guidance.Rule<Lint.Place>.Check, examples: [Guidance.Rule<Lint.Place>.Example] = []) -> Guidance.Rule<Lint.Place> {
-            .init("wanted thing", statement: "It is made once.", reason: nil, basis: .judgement(nil), fix: nil, applies: .directory("Sources"), check: check, examples: examples)
+        static func definition(_ check: Rule.Check, examples: [Lint.Definition.Example] = []) -> Lint.Definition {
+            .init(Rule("wanted thing", statement: "It is made once.", reason: nil, basis: .judgement(nil), fix: nil, check: check), applies: .directory("Sources"), examples: examples)
         }
 
         @Test(.tested) func `code that a rule misses is no example of what it passes`() {
-            let missed: Guidance.Rule<Lint.Place>.Example = .missed("odd", at: "Sources/Kit/Kit.swift", why: "not read", "let odd = 1")
+            let missed: Lint.Definition.Example = .missed("odd", at: "Sources/Kit/Kit.swift", why: "not read", "let odd = 1")
             let rule = Self.rule(
                 [Self.control("let good = 1"), Self.control("let odd = 1")],
                 definition: Self.definition(.none(why: "a person judges it"), examples: [missed])
@@ -102,7 +103,7 @@
         }
 
         @Test(.tested) func `the examples of a rule whose check is wanted are those that pass`() throws {
-            let examples: [Guidance.Rule<Lint.Place>.Example] = [
+            let examples: [Lint.Definition.Example] = [
                 .breach("twice", at: "Sources/Kit/Kit.swift", "let a = 1\nlet a = 1"), .passes("once", at: "Sources/Kit/Kit.swift", "let a = 1"),
             ]
             let entry = try #require(Fleet.Catalog.Entry(wanted: Self.definition(.wanted(issue: "a/b#1"), examples: examples)))
@@ -117,7 +118,7 @@
 
         @Test(.tested) func `the stated rules are those of the policy`() {
             #expect(!Fleet.Catalog.stated.isEmpty)
-            #expect(Fleet.Catalog.stated.map(\.id) == Fleet.Policy.tested.definitions.map(\.id))
+            #expect(Fleet.Catalog.stated.map(\.rule.id) == Fleet.Policy.tested.definitions.map(\.rule.id))
         }
 
         @Test(.tested) func `an example of the kind the rule is written for, without facts and not flagged elsewhere, comes first`() {

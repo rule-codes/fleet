@@ -14,6 +14,9 @@
             package var products: [Swift.String: Swift.String]
             package var modules: [Swift.String: Swift.String]
             package var traits: [Swift.String: [Swift.String: Swift.String]]
+            package var types: [Swift.String: Swift.String] = [:]
+            package var nests: [Swift.String: Fleet.Rename.Map.Nest] = [:]
+            package var members: [Swift.String: Fleet.Rename.Map.Nest] = [:]
             package private(set) var refused: [Swift.String] = []
 
             package init(
@@ -61,7 +64,21 @@
                     }
                     traits[words[0], default: [:]][words[1].trimmed] = new
 
-                default: refused.append("line \(index + 1): the kind is `product`, `module` or `trait`, not `\(kind)`")
+                case "type": types[Self.compact(old)] = new
+
+                case "nest":
+                    guard let nest = Fleet.Rename.Map.Nest(parsing: new) else {
+                        throw .configuration("line \(index + 1): a nest line is `nest: <type> => <Call>(<label>, …)`")
+                    }
+                    nests[Self.compact(old)] = nest
+
+                case "member":
+                    guard let member = Fleet.Rename.Map.Nest(parsing: new) else {
+                        throw .configuration("line \(index + 1): a member line is `member: <type> => <through>(<name>, …)`")
+                    }
+                    members[Self.compact(old)] = member
+
+                default: refused.append("line \(index + 1): the kind is `product`, `module`, `trait`, `type`, `nest` or `member`, not `\(kind)`")
                 }
             }
         }

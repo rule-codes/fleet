@@ -12,7 +12,7 @@
 
             public var subjects: [Subject: Swift.Set<Lint.Rule.ID>]
 
-            public var definitions: [Guidance.Rule<Lint.Place>]
+            public var definitions: [Lint.Definition]
 
             public var words: [Lint.Word]
 
@@ -26,7 +26,7 @@
                 bundles: @escaping Bundles,
                 asked: Swift.Set<Lint.Rule.ID>,
                 subjects: [Subject: Swift.Set<Lint.Rule.ID>],
-                definitions: [Guidance.Rule<Lint.Place>],
+                definitions: [Lint.Definition],
                 words: [Lint.Word],
                 binary: Binary,
                 identity: Fleet.Identity,

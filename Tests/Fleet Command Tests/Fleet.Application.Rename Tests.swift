@@ -57,7 +57,7 @@
                 try stage.write("product: Old Kit => Kit\nmodule: Old_Kit => Kit\nmodule: Till => Desk\nkind: a => b\n", to: "map.txt")
                 let ended = try await stage.run("rename", "--log", "build.log", "--map", "map.txt", "shop", exit: 1)
                 let shop = "\(stage.root)/shop"
-                #expect(ended.out.contains("refused map.txt: line 4: the kind is `product`, `module` or `trait`, not `kind`\n"))
+                #expect(ended.out.contains("refused map.txt: line 4: the kind is `product`, `module`, `trait`, `type`, `nest` or `member`, not `kind`\n"))
                 #expect(ended.out.contains("refused \(shop)/Package.swift: module: Till => Desk: the package declares Till\n"))
                 #expect(ended.out.contains("renamed \(shop)/Sources/Shop/Shop.swift:2:9: old -> new\n"))
                 #expect(ended.out.contains("refused \(shop)/Sources/Shop/Shop.swift:3:1: other -> new: "))

@@ -3,7 +3,7 @@
     public import Lint_Place
 
     extension Lint.Rule {
-        public static func acme(_ definition: Guidance.Rule<Lint.Place>, flags words: [Swift::String]) -> Lint.Rule {
+        public static func acme(_ definition: Lint.Definition, flags words: [Swift::String]) -> Lint.Rule {
             Lint.Rule(definition) { source in
                 let text = "\(source.tree)"
                 return words.contains { text.contains($0) } ? [Lint.Rule.Site(source.tree)] : []

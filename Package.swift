@@ -142,6 +142,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/thread", branch: "main"),
         .package(url: "https://github.com/rule-codes/version", branch: "main", traits: ["Parser"]),
         .package(url: "https://github.com/rule-codes/guidance", branch: "main"),
+        .package(url: "https://github.com/rule-codes/rule", branch: "main"),
         .package(url: "https://github.com/rule-codes/markdown", branch: "main"),
     ],
     targets: [
@@ -1240,6 +1241,7 @@ let package = Package(
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
                 .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
                 .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+                .product(name: "Rule", package: "rule", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
             ]
         ),
@@ -1344,6 +1346,7 @@ let linterCatalogTargets: [Target] = [
             .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+            .product(name: "Rule", package: "rule", condition: .when(traits: ["Command"])),
             .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
             .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
             .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
@@ -1358,6 +1361,7 @@ let linterCatalogTargets: [Target] = [
             .target(name: "Fleet"),
             .product(name: "Lint", package: "lint", condition: .when(traits: ["Command"])),
             .product(name: "Lint Place", package: "lint", condition: .when(traits: ["Command"])),
+            .product(name: "Rule", package: "rule", condition: .when(traits: ["Command"])),
         ]
     ),
 ]

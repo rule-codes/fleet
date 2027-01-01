@@ -53,7 +53,7 @@
 
                     case .brought(let by, _): standing = .kept("which \(by.repository) brings in")
 
-                    case .tested, .bringing: standing = fork(node).map(Standing.forked) ?? .wanted
+                    case .tested, .bringing: standing = .wanted
                     }
                 }
                 let licence = search.read(node)?.licence

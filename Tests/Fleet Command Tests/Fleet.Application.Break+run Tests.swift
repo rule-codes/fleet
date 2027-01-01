@@ -81,6 +81,7 @@
             var build = ".build"
             var exported = false
             var targets: [Swift.String] = []
+            var files: [Swift.String] = []
         }
 
         static func run(_ stated: Stated, in scene: Scene, exits code: Swift.Int32) async throws -> (lines: [Swift.String], said: Swift.String) {
@@ -90,11 +91,20 @@
             ) { [scene = scene as Scene, stated = stated as Stated] in
                 try scene.enter()
                 var command = Fleet.Application.Break(build: stated.build, unrun: stated.unrun, json: stated.json, since: stated.since, targets: stated.targets, exported: stated.exported)
+                command.files = stated.files
                 try await command.run()
             }
             let result = try #require(ended)
             let output = Swift.String(decoding: result.standardOutputContent, as: Swift.UTF8.self)
             return (output.split(separator: "\n").map(Swift.String.init), Swift.String(decoding: result.standardErrorContent, as: Swift.UTF8.self))
+        }
+
+        @Test
+        func `a file that is named and not measured is refused by its name`() async throws {
+            let scene = try await Self.scene(runner: "exit 0")
+            defer { scene.remove() }
+            let (_, said) = try await Self.run(.init(files: ["Sources/Kit/Gone.swift"]), in: scene, exits: 2)
+            #expect(said.contains("no source file that is measured is named Sources/Kit/Gone.swift"), "\(said)")
         }
 
         @Test

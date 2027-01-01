@@ -145,7 +145,7 @@
             let comparison = try Fleet.Application.Lint.Comparison(at: root, git: git)
             let prefix = Fleet.Application.Lint.folder(
                 of: "\(root)",
-                in: try Fleet::Fleet.Error.naming("cannot read the Git checkout at \(root)", as: Fleet::Fleet.Error.unmeasured) { () throws(Git.Client.Error) in
+                in: try Fleet::Fleet.Error.measuring("cannot read the Git checkout at \(root)") { () throws(Git.Client.Error) in
                     try git.top(at: root)
                 }
             )

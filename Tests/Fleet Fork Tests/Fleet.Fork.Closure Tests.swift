@@ -230,6 +230,18 @@
             #expect(Self.standing(of: "e", in: closure) == .original)
         }
 
+        @Test func `a package of the tests that has a fork, and brings in the original of one, is taken as its fork`() throws {
+            let closure = try Self.closure(
+                forked: ["b", "c"],
+                [
+                    "root": Self.package("root", tests: ["c", "b"], ""), "b": Self.package("b", ""),
+                    "c": Self.package("c", library: ["b"], "@_exported import B"),
+                ]
+            )
+            #expect(Self.standing(of: "c", in: closure) == .forked("rule-forks/outside-c"))
+            #expect(closure.wanted.isEmpty)
+        }
+
         @Test func `a package of the tests that brings in only what is taken out stays the original`() throws {
             let closure = try Self.closure([
                 "root": Self.package("root", library: ["a"], tests: ["b"], "import A"), "a": Self.package("a", ""),

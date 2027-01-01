@@ -292,7 +292,7 @@
             outcome.unsteady = first.unsteady.map { ($0, .release) }
             outcome.switched = first.switched.map { ($0, .release) }
             let missed = breaks.filter { first.verdicts[$0.key] == .unnoticed }
-            verdicts.merge(first.verdicts) { $1 }
+            for (number, verdict) in first.verdicts { verdicts[number] = verdict }
             guard !missed.isEmpty else { return }
             do throws(Fleet::Fleet.Error) {
                 let second = try await judged(missed.filter { !debug.refused.named.contains($0.key) && !debug.refused.beside.contains($0.key) }, ready, in: copy, .debug)
@@ -321,7 +321,7 @@
             }
             outcome.unsteady = first.unsteady.map { ($0, .release) }
             outcome.running = first.processor
-            verdicts.merge(first.verdicts) { $1 }
+            for (number, verdict) in first.verdicts { verdicts[number] = verdict }
             let missed = breaks.filter { first.verdicts[$0.key] == .unnoticed }
             guard !missed.isEmpty else { return }
             do throws(Fleet::Fleet.Error) {

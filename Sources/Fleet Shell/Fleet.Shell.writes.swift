@@ -22,13 +22,27 @@
             var words = run.command.words
             if run.tool != "patch", let rule = table.rules[run.tool], case .operands = rule.effect {} else { words = [] }
             let command = ISO.`9945`.ShellCommandLanguage.Command.Simple(words: words, redirections: run.command.redirections)
-            return table.writes(of: [.init(folder: run.folder.path, command: command)], home: home) { Disk.isFolder($0) }
+            return tabled(command, in: run.folder)
                 .map { write in
                     let path = Fleet.Word(write.path.description)
                     guard write.manner != .removed else { return Write(path: path, manner: .removed) }
                     let isPlaced = ["cp", "mv", "ln", "install"].contains(run.tool) && run.words.last.map { Self.name(of: .init($0)) } != Self.name(of: path)
                     return Write(path: path, manner: isPlaced ? .placed : .changed)
                 }
+        }
+
+        private func tabled(
+            _ command: ISO.`9945`.ShellCommandLanguage.Command.Simple,
+            in folder: File.Directory,
+            input: Swift.String? = nil
+        ) -> [ISO.`9945`.Utility.Write] {
+            table.writes(
+                of: [.init(folder: folder.path, command: command)],
+                home: home,
+                input: input,
+                reading: { Disk.script($0) },
+                isFolder: { Disk.isFolder($0) }
+            )
         }
 
         private func versioned(_ run: Run) -> [Write] {
@@ -48,14 +62,8 @@
                     if table.rules[run.tool]?.values.contains(word.text) == true, let value = rest.popFirst() { words.append(value) }
                 }
             }
-            return table.writes(
-                of: [.init(folder: run.folder.path, command: .init(words: words))],
-                home: home,
-                input: input,
-                reading: { Disk.script($0) },
-                isFolder: { Disk.isFolder($0) }
-            )
-            .map { Write(path: .init($0.path.description), manner: $0.manner == .removed ? .removed : .patched) }
+            return tabled(.init(words: words), in: run.folder, input: input)
+                .map { Write(path: .init($0.path.description), manner: $0.manner == .removed ? .removed : .patched) }
         }
 
         private func effects(of command: Git.Command, in folder: File.Directory) -> [Write] {

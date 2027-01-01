@@ -37,8 +37,9 @@
             var keys: [Test::Test.Mutation: Swift.String] = [:]
             for found in breaks.sorted(by: { ($0.file.string, $0.position) < ($1.file.string, $1.position) }) {
                 let code = "\(found.identity.name) \(found.identity.digest) \(found.change)"
-                seen[code, default: 0] += 1
-                keys[found] = "\(code) #\(seen[code, default: 0])"
+                let count = seen[code, default: 0] + 1
+                seen[code] = count
+                keys[found] = "\(code) #\(count)"
             }
             return keys
         }

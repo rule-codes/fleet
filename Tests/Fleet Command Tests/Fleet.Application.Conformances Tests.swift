@@ -76,6 +76,16 @@
                 #expect(try Fleet.Application.Conformances.traits(dumped: "{}").isEmpty)
             }
 
+            @Test func `the files of the checkouts that name an asked type are read`() throws {
+                let folder = "/tmp/rule-conformances-readings-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
+                defer { Fleet.Application.Sweep.remove(folder) }
+                try Fleet.Application.Allocations.create("\(folder)/kit/Sources/Kit")
+                try Fleet.Application.Compose.write("public struct Held {}\n", at: "\(folder)/kit/Sources/Kit/Held.swift")
+                try Fleet.Application.Compose.write("public struct Else {}\n", at: "\(folder)/kit/Sources/Kit/Else.swift")
+                #expect(try Fleet.Application.Conformances.readings(declaring: ["Kit.Held"], under: folder).count == 1)
+                #expect(try Fleet.Application.Conformances.readings(declaring: [], under: folder).isEmpty)
+            }
+
             @Test func `a word for the shell is quoted, its own quotes included`() {
                 #expect(Fleet.Application.Conformances.quoted("a b") == "'a b'")
                 #expect(Fleet.Application.Conformances.quoted("it's") == #"'it'\''s'"#)
@@ -220,16 +230,19 @@
                 }
 
                 @Test(.hang)
-                func `the copies build in the probe's build folder and by its versions, so a dependency is compiled once`() async throws {
+                func `the copies build by the probe's versions, in one build folder for each set of traits, so a dependency is compiled once for each`() async throws {
                     let stage = try Self.stage(traits: ["Extra"])
                     try stage.write("versions", to: "kit/.swiftpm/configuration/versions.json")
                     _ = try await Self.run(stage, exit: 1)
                     let folder = "/kit/.build/conformances"
                     let builds = try stage.calls.filter { $0.hasPrefix("swift build ") }
-                    #expect(builds.allSatisfy { $0.contains("--scratch-path ") && $0.contains("\(folder)/probe/.build") })
-                    #expect(builds.contains { $0.contains("\(folder)/probe-added ") && !$0.contains("--enable-all-traits") })
+                    let plain = builds.filter { $0.contains("\(folder)/probe-added-default ") }
+                    #expect(!plain.isEmpty && plain.allSatisfy { $0.contains("\(folder)/probe-added-default/.build") && !$0.contains("--enable-all-traits") })
+                    let every = builds.filter { !plain.contains($0) }
+                    #expect(every.allSatisfy { $0.contains("--scratch-path ") && $0.contains("\(folder)/probe/.build") })
+                    #expect(every.filter { $0.contains("\(folder)/probe-added ") }.allSatisfy { $0.contains("--enable-all-traits") })
                     #expect(try stage.text("kit/.build/conformances/added-kit/Package.resolved") == "versions")
-                    for path in ["probe", "probe-added", "probe-removed"] {
+                    for path in ["probe", "probe-added", "probe-added-default", "probe-removed"] {
                         #expect(builds.contains { $0.contains("\(folder)/\(path) ") }, "\(path)")
                         #expect(try stage.text("kit/.build/conformances/\(path)/Package.resolved") == "versions", "\(path)")
                     }
@@ -292,6 +305,15 @@
                     let filed = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\tlet c\terror: C is gone"])
                     let first = try await Self.run(filed, "--json", exit: 0)
                     #expect(first.out.split(separator: "\n").count { $0.contains(#""message":"the build failed in its file: C is gone"}"#) } == 2)
+                    let sent = try Self.stage(
+                        "public struct Plain { let c: C }\n",
+                        rules: [
+                            Self.refuses("Sendable", "Plain"),
+                            "added-kit/\tSendable\tmacro /other/Path.swift:1:5: warning: stored property 'c' of 'Sendable'-conforming struct 'Plain' has non-Sendable type 'C'",
+                            "added-kit/\tSendable\tmacro <unknown>:0: error: only when added",
+                        ]
+                    )
+                    #expect(try await Self.run(sent, "--json", exit: 0).out.contains("only when added"))
                     let other = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\telsewhere\terror: it is broken"])
                     try other.write("let elsewhere = 1\n", to: "kit/Sources/Other/Other.swift")
                     let second = try await Self.run(other, "--json", exit: 1)

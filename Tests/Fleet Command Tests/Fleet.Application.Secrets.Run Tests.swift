@@ -135,6 +135,16 @@
             #expect(lines.last?.contains(#""only":"reading""#) == true)
         }
 
+        @Test func `the steps only the reading names are listed in order, and in JSON with the marks of which nothing was seen`() throws {
+            let run = try Run(Self.log(Self.marked))
+            let unrun = run.unrun([Self.entry(.branch, 30), Self.entry(.address, 40)])
+            #expect(unrun == [Self.entry(.address, 40), Self.entry(.branch, 30)])
+            let lines = Fleet.Application.Secrets.lines("kit", run, from: Self.origin, unrun: unrun, names: [:], json: false)
+            #expect(lines.contains("    only the reading: address Sources/Kit/Kit.swift:40 in Kit"))
+            let json = Fleet.Application.Secrets.lines("kit", run, from: Self.origin, unrun: unrun, names: [:], json: true)
+            #expect(json.contains(#"{"kind":"unseen","line":"Sources/Kit/Kit.swift:10"}"#), "\(json)")
+        }
+
         @Test func `a log that does not end and one with too many reports are said to be so`() throws {
             #expect(throws: Fleet::Fleet.Error.self) { try Run(Self.marked) }
             var run = try Run(Self.log(Self.marked))

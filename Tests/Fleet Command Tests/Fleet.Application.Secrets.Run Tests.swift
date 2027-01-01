@@ -115,6 +115,45 @@
             #expect(run.steps.first?.what == "a <value>")
         }
 
+        static func unmarked(_ kind: Swift.String, reading: Swift.String, allocating: Swift.String) -> Swift.String {
+            let frames = { (first: Swift.String, second: Swift.String) in
+                "<stack>\n<frame>\n<obj>\(first)</obj>\n<fn>\(second)</fn>\n</frame>\n"
+                    + "<frame>\n<fn>$s3Kit</fn>\n<dir>/work/kit/Sources/Kit</dir>\n<file>Kit.swift</file>\n<line>20</line>\n</frame>\n</stack>\n"
+            }
+            return "<error>\n<kind>\(kind)</kind>\n<what>a value</what>\n" + frames(reading, "swift_initStructMetadata")
+                + "<auxwhat>Uninitialised value was created by a heap allocation</auxwhat>\n" + frames(reading, allocating) + "</error>\n"
+        }
+
+        @Test func `the runtime reading its own type metadata is noise, and a leak of memory is no report`() throws {
+            let runtime = Self.unmarked("UninitCondition", reading: "/swift/libswiftCore.so", allocating: "_ZN5swift17MetadataAllocator8AllocateEmm")
+            let leak = Self.error("Leak_PossiblyLost", Self.stack([Self.kit(18), Self.test(1)]))
+            let clean = Self.error("UninitCondition", Self.stack([Self.test(2), Self.kit(4)]), origin: Self.marking)
+            let run = try Run(Self.log(Self.marked, clean, runtime, leak))
+            #expect(run.steps.isEmpty)
+            #expect(run.runtime == ["Sources/Kit/Kit.swift:20"])
+            #expect(run.errors == 3)
+            #expect(run.isClean)
+            let lines = Fleet.Application.Secrets.lines("kit", run, from: Self.origin, unrun: [], names: [:], json: false)
+            #expect(lines.contains { $0.hasPrefix("    noise Sources/Kit/Kit.swift:20: ") })
+        }
+
+        @Test(arguments: [("/work/kit/.build/Kit", "_ZN5swift17MetadataAllocator8AllocateEmm"), ("/swift/libswiftCore.so", "swift_allocObject")])
+        func `a value never set that the build reads, or that is no type metadata, stays unknown`(reading: Swift.String, allocating: Swift.String) throws {
+            let run = try Run(Self.log(Self.marked, Self.unmarked("UninitCondition", reading: reading, allocating: allocating)))
+            #expect(run.runtime.isEmpty)
+            #expect(run.steps.map(\.kind) == [.unknown])
+        }
+
+        @Test func `the runs of two test runners are one, and a mark seen in either is seen`() throws {
+            var run = try Run(Self.log(Self.marked))
+            run.add(try Run(Self.log(Self.marked, Self.error("UninitCondition", Self.stack([Self.test(2), Self.kit(4)]), origin: Self.marking))))
+            #expect(run.marks.count == 1)
+            #expect(run.unseen.isEmpty)
+            #expect(run.elsewhere == 1)
+            #expect(run.errors == 2)
+            #expect(run.isClean)
+        }
+
         @Test func `the two checks are laid beside each other, line by line`() throws {
             let run = try Run(
                 Self.log(

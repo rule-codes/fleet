@@ -71,6 +71,7 @@
                     --run is a second opinion, on Linux, by valgrind's memory check. First build the tests with \
                     `\(Self.building)`: there a mark also tells valgrind that the bytes of the secret are undefined, and a \
                     release that they are defined. The command then runs the package's own tests, those that --filter names or all, \
+                    those of each test target, \
                     and shows each branch and address below a call of the package that depended on a secret while they ran, \
                     with the mark the secret came from. A secret that a test got from an earlier call and hands back to the \
                     package is named with that call. Beside each step stands whether the reading of the same build names it too, and after \
@@ -78,7 +79,9 @@
                     count that is public, and says nothing of code or of a side of a branch that did not run, of a division, and \
                     of the time of a copy. A mark from which nothing was seen is named: another mark hides it, or it \
                     stands on a copy that the code does not use, as the span of an array in registers is; `CPU.Secret.mark(&value)` \
-                    marks the value itself. The exit status is 0 when no step depended on a secret and a marked secret was \
+                    marks the value itself. A value that was never set and that no mark marked is unknown and fails, unless \
+                    the Swift runtime read its own type metadata: that is named as noise and does not fail. Leaks of memory are not \
+                    counted. The exit status is 0 when no step depended on a secret and a marked secret was \
                     seen to arrive somewhere, 1 when not, and 2 when the tests failed or no mark ran.
                     """
             )

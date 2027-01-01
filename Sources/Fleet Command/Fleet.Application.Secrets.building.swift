@@ -28,8 +28,8 @@
         private func log(of build: Swift.String) async throws(Fleet::Fleet.Error) -> Run {
             let products = "\(self.build)/out/Products/\(build)"
             let runners = try Fleet.Application.Allocations.files(under: products) { $0.hasSuffix("-test-runner") }
-            guard let runner = runners.first, runners.count == 1 else {
-                throw .configuration("\(runners.count) test runners under \(products): build the tests with \(Self.building) and pass --build .build/valgrind")
+            guard !runners.isEmpty else {
+                throw .configuration("0 test runners under \(products): build the tests with \(Self.building) and pass --build .build/valgrind")
             }
             let folder = "\(self.build)/secrets"
             try Fleet.Application.Compose.make(folder)
@@ -37,17 +37,25 @@
             let compiled = try await Fleet.Application.Sweep.Lint.run(["clang", "-O1", "-shared", "-fPIC", "\(folder)/sigsuspend.c", "-o", "\(folder)/sigsuspend.so"])
             guard compiled.code == 0 else { throw .process("the preloaded library does not compile: \(compiled.err)") }
             let library = try Fleet.Application.Rename.resolved("\(folder)/sigsuspend.so")
-            let log = "\(folder)/run.xml"
-            Fleet.Application.Sweep.remove(log)
-            let ended = try await Fleet.Application.Sweep.Lint.run(
-                ["env", "SWIFT_BACKTRACE=enable=no", "LD_PRELOAD=\(library)"] + Run.command(log: log) + [runner, "--testing-library", "swift-testing"]
-                    + (filter.isEmpty ? [] : ["--filter", filter])
-            )
-            guard ended.code == 0 else {
-                throw .process("the tests did not pass under valgrind (\(ended.code)): \(Fleet.Application.Fork.Eval.Counter.tail(ended.out + "\n" + ended.err))")
+            var run = Run()
+            var tested = false
+            for (index, runner) in runners.sorted().enumerated() {
+                let log = "\(folder)/run-\(index).xml"
+                Fleet.Application.Sweep.remove(log)
+                let ended = try await Fleet.Application.Sweep.Lint.run(
+                    ["env", "SWIFT_BACKTRACE=enable=no", "LD_PRELOAD=\(library)"] + Run.command(log: log) + [runner, "--testing-library", "swift-testing"]
+                        + (filter.isEmpty ? [] : ["--filter", filter])
+                )
+                if ended.code == 69, !filter.isEmpty, runners.count > 1 { continue }
+                guard ended.code == 0 else {
+                    throw .process("the tests did not pass under valgrind (\(ended.code)), in \(runner): \(Fleet.Application.Fork.Eval.Counter.tail(ended.out + "\n" + ended.err))")
+                }
+                guard let text = Fleet.CI.Command.text(atPath: log) else { throw .filesystem("valgrind left no \(log)") }
+                run.add(try Run(text))
+                tested = true
             }
-            guard let text = Fleet.CI.Command.text(atPath: log) else { throw .filesystem("valgrind left no \(log)") }
-            return try Run(text)
+            guard tested else { throw .configuration("no test of any test runner under \(products) matches --filter \(filter)") }
+            return run
         }
     }
 
@@ -68,7 +76,7 @@
                 let head = JSON.object([
                     ("package", .string(package)), ("build", .string(origin.folder)), ("compiler", .string(origin.name)), ("marks", .number(run.marks.count)),
                     ("leaks", .number(leaks)),
-                    ("unknown", .number(count(.unknown))), ("traps", .number(count(.trap))), ("releases", .number(run.releases.count)),
+                    ("unknown", .number(count(.unknown))), ("traps", .number(count(.trap))), ("releases", .number(run.releases.count)), ("runtime", .number(run.runtime.count)),
                     ("proven", .bool(run.isProven)), ("coarse", .bool(isCoarse)), ("clean", .bool(run.isClean)),
                 ])
                 return [head.serialize()]
@@ -92,6 +100,7 @@
                     + (step.isRead ? "; the reading names it too" : "; the reading does not name it")
             }
             lines += run.releases.sorted().map { "    release \($0)" }
+            lines += run.runtime.sorted().map { "    noise \($0): the Swift runtime read its own type metadata before it was set; no mark reaches it and it does not fail the run" }
             lines += run.unseen.map { "    mark \($0): nothing was seen of its secret; another mark hides it, or it stands on a copy" }
             lines += unrun.map { "    only the reading: \($0.kind.rawValue) \($0.line) in \($0.function)" }
             if !run.isProven { lines.append("not proven: no marked secret was seen to arrive anywhere, so the marks may stand on copies") }

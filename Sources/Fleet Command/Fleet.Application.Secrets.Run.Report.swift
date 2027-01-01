@@ -8,11 +8,12 @@
             var isSecret = false
             var stack: [Frame] = []
             var origin: [Frame] = []
+            var allocation: [Frame] = []
         }
     }
 
     extension Fleet.Application.Secrets.Run.Report {
-        typealias Frame = (path: Swift.String, line: Swift.String, function: Swift.String)
+        typealias Frame = (path: Swift.String, line: Swift.String, function: Swift.String, object: Swift.String)
     }
 
     extension Fleet.Application.Secrets.Run.Report {
@@ -25,7 +26,7 @@
                 if line.hasPrefix("<stack>") {
                     stacks.append([])
                 } else if line.hasPrefix("<frame>"), var top = stacks.popLast() {
-                    top.append(("", "0", "?"))
+                    top.append(("", "0", "?", ""))
                     stacks.append(top)
                     folder = ""
                 } else if let text = Self.text(of: "kind", in: line) {
@@ -44,6 +45,8 @@
                             frame.line = text
                         } else if let text = Self.text(of: "fn", in: line) {
                             frame.function = text
+                        } else if let text = Self.text(of: "obj", in: line) {
+                            frame.object = text
                         }
                         top.append(frame)
                     }
@@ -52,6 +55,7 @@
             }
             stack = stacks.first ?? []
             origin = isSecret ? stacks.last ?? [] : []
+            allocation = !isSecret && stacks.count > 1 ? stacks.last ?? [] : []
         }
 
         private static func text(of tag: Swift.String, in line: Swift.Substring) -> Swift.String? {
@@ -63,6 +67,13 @@
         var isMark: Swift.Bool {
             guard kind == "ClientCheck", isSecret, let made = origin.first, let found = stack.first else { return false }
             return Self.isShim(made) && made.path == found.path && made.line == found.line
+        }
+
+        var isLeak: Swift.Bool { kind.hasPrefix("Leak_") }
+
+        var isRuntime: Swift.Bool {
+            guard kind.hasPrefix("Uninit"), !isSecret, let found = stack.first, found.object.contains("/libswiftCore.") else { return false }
+            return allocation.contains { $0.function.contains("MetadataAllocator") }
         }
 
         private static func isShim(_ frame: Frame) -> Swift.Bool { frame.path.hasSuffix("/CPU Shims/include/secret.h") }

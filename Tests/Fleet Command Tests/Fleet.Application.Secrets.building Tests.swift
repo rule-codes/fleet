@@ -98,6 +98,19 @@
         }
 
         @Test(.hang)
+        func `the test runner of each test target runs, and the run is reported once`() async throws {
+            let stage = try Fleet.Application.Stage()
+            try await Self.build("steady(count, count + 9);", in: stage)
+            let kit = "\(stage.root)/kit"
+            try stage.write("int branching(int);\nint main(int count, char **words) { branching(count); return 0; }\n", to: "kit/Tests/More Tests/main.c")
+            let more = ["clang", "-O1", "-gdwarf-4", "\(kit)/Tests/More Tests/main.c", "\(kit)/.build/out/Intermediates.noindex/Kit.build/Release/Objects/kit.o"]
+            let ran = try await Fleet.Application.Sweep.Lint.run(more + ["-o", "\(kit)/.build/out/Products/Release/More Tests-test-runner"])
+            try #require(ran.code == 0, "\(ran.err)")
+            let report = try await stage.run("secrets", "--run", exit: 1, in: "kit")
+            #expect(report.out.hasPrefix("kit (Release, a compiler its object files do not name): 2 marks ran; 1 lines depended on a secret (branch 1, address 0); 0 unknown; 0 traps; 2 releases; "))
+        }
+
+        @Test(.hang)
         func `a run without a mark, with a test that fails or without tests ends with the status 2`() async throws {
             let stage = try Fleet.Application.Stage()
             try await Self.build("", in: stage)

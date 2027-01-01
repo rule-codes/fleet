@@ -117,17 +117,16 @@
             let work = try Listings.folder()
             defer { Fleet.Application.Sweep.remove(work) }
             typealias Outside = Fleet.Application.Sweep.Outside.Test
-            typealias Pinned = `Fleet.Application.Sweep.Pinned Tests`
             let origin = "\(work)/origin/rule-codes"
             func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
             func move(_ name: Swift.String, to value: Swift.Int, at seconds: Swift.Int) async throws -> Swift.String {
                 try Fleet.Application.Compose.write("public let \(name) = \(value)\n", at: "\(origin)/\(name)/Sources/\(name)_module/\(name)_module.swift")
-                _ = try await Pinned.commit(in: "\(origin)/\(name)")
-                _ = try await Pinned.run(
+                _ = try await Script.commit(in: "\(origin)/\(name)")
+                _ = try await Script.run(
                     ["env", "GIT_COMMITTER_DATE=\(seconds) +0000", "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "--amend", "--no-edit"],
                     in: "\(origin)/\(name)"
                 )
-                return try await Pinned.run(["git", "rev-parse", "HEAD"], in: "\(origin)/\(name)").filter { !$0.isWhitespace }
+                return try await Script.run(["git", "rev-parse", "HEAD"], in: "\(origin)/\(name)").filter { !$0.isWhitespace }
             }
             let side = try await Outside.package("side", taking: [], in: origin)
             let leaf = try await Outside.package("leaf", taking: [], in: origin)

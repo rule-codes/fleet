@@ -112,6 +112,7 @@
                           exit 1
                         fi
                         lower=$(sed -n 's/^ *.package(path: "\([^"]*\)".*/\1/p' "$path/Package.swift")
+                        if [ -e "$ANSWERS/watched" ]; then ls -i "$lower/$(cat "$ANSWERS/watched")" >> "$ANSWERS/places"; fi
                         find "$path/Sources" ${lower:+"$lower/Sources"} -name '*.swift' | sort | xargs awk -F'\t' -v traits="$traits" -v single="$single" '
                           FILENAME == ARGV[1] { n++; place[n] = $1; code[n] = $2; said[n] = $3; next }
                           single && bad { next }
@@ -671,11 +672,14 @@
                 }
 
                 @Test(.hang)
-                func `an addition that fails leaves the file of another as it was added`() async throws {
+                func `an addition that fails leaves the file of another as it was added, and does not write it again`() async throws {
                     let refused = ["Plain", "Other"].map { Self.refuses("Equatable", $0) }
                     let stage = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\textension Plain: Swift.Equatable\terror: C is not Equatable"])
                     try stage.write("public struct Other { let a: Int }\n", to: "kit/Sources/Kit/Other.swift")
+                    try stage.write("Sources/Kit/Other.swift", to: "answers/watched")
                     let ended = try await Self.run(stage, exit: 1)
+                    let places = try stage.text("answers/places").split(separator: "\n").filter { $0.contains("/added-kit/") }
+                    #expect(places.count == 2 && Swift.Set(places).count == 1, "\(places)")
                     #expect(ended.out.contains("    possible and missing\tOther\tEquatable\n"))
                     #expect(ended.out.contains("; 1 possible and missing, "))
                     #expect(try stage.text("kit/.build/conformances/added-kit/Sources/Kit/Kit.swift") == "public struct Plain { let c: C }\n")

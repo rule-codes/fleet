@@ -78,7 +78,7 @@
         }
 
         package var json: JSON {
-            .object([
+            var members: [(Swift.String, JSON)] = [
                 ("name", .string(name)),
                 ("sha", .string(sha?.description ?? "")),
                 ("class", .string(kind?.name ?? "")),
@@ -89,7 +89,9 @@
                 ("content", .string(content)),
                 ("nested", .array(nested.map(JSON.string))),
                 ("outside", .array(outside.map(JSON.string))),
-            ])
+            ]
+            if !differences.isEmpty { members.append(("differences", .array(differences.map(JSON.string)))) }
+            return .object(members)
         }
 
         package init(json: JSON) {
@@ -103,7 +105,8 @@
                 target: Swift.String(json["target"]),
                 content: Swift.String(json["content"]),
                 nested: (json["nested"].array ?? []).map { Swift.String($0) },
-                outside: (json["outside"].array ?? []).map { Swift.String($0) }
+                outside: (json["outside"].array ?? []).map { Swift.String($0) },
+                differences: (json["differences"].array ?? []).map { Swift.String($0) }
             )
         }
 

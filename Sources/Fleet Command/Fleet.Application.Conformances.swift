@@ -587,7 +587,7 @@
                 for (file, original) in originals {
                     let written = Source::Source.Swift.Conformance.Addition.appended(byFile[file] ?? [], to: original)
                     placed[file] = written.lines
-                    try Fleet.Application.Rename.write(written.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
+                    try Fleet.Application.Allocations.put(written.text, at: "\(copy)/\(file)")
                 }
                 var build = try await settling.built(everyTrait: true)
                 if build.code == 0, traited { build = try await settling.built(everyTrait: false) }
@@ -677,9 +677,9 @@
                 answers: [Source::Source.Swift.Conformance.Question: Source::Source.Swift.Conformance.Answer], failure: [Source::Source.Swift.Conformance.Diagnostic]?
             ) {
                 for (file, original) in originals {
-                    try Fleet.Application.Rename.write(
+                    try Fleet.Application.Allocations.put(
                         Source::Source.Swift.Conformance.text(removingSendableFrom: original, keys: keys),
-                        to: Fleet.Application.Compose.path("\(copy)/\(file)")
+                        at: "\(copy)/\(file)"
                     )
                 }
                 return try await Self.asked(questions, dependency: copy, products: products, modules: modules, outside: outside, probe: probe, scratch: scratch, versions: versions)

@@ -17,7 +17,7 @@
 
     extension Fleet.Fork.Fallback {
         package var message: Swift.String {
-            "README line \(difference.line): \(standing.message): \(difference.text)"
+            "\(difference.place): \(standing.message): \(difference.text)"
         }
 
         package func json(of subject: Fleet.Fork.Oracle.Subject) -> JSON {

@@ -13,6 +13,7 @@
             package var platform: Platform?
             package var fault: Fault?
             package var held: Swift.Int?
+            package var source: Source = .readme
 
             package init(
                 kind: Kind?,
@@ -108,12 +109,19 @@
             return heads
         }
 
+        package var place: Swift.String {
+            switch source {
+            case .readme: "README line \(line)"
+            case .inventory: "difference \(line) in rule.codes' inventory"
+            }
+        }
+
         package var message: Swift.String {
-            if let fault { return "README line \(line): \(fault.message): \(text)" }
-            guard let kind else { return "README line \(line): not checked: \(text)" }
-            var place = ""
-            if let platform { place = " on \(platform.rawValue)" }
-            return "README line \(line): the README lists \(kind.rawValue) `\(subject)`\(place), and the tool finds no such gap"
+            if let fault { return "\(place): \(fault.message): \(text)" }
+            guard let kind else { return "\(place): not checked: \(text)" }
+            var side = ""
+            if let platform { side = " on \(platform.rawValue)" }
+            return "\(place): \(source.name) lists \(kind.rawValue) `\(subject)`\(side), and the tool finds no such gap"
         }
 
         package func json(of subject: Fleet.Fork.Oracle.Subject) -> JSON {

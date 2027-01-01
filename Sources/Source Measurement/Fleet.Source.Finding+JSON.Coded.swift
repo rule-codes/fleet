@@ -22,6 +22,10 @@
     }
 
     extension Fleet.Source.Finding.Coder {
+        package typealias Input = JSON.Span.Stream
+        package typealias Output = Fleet::Fleet.Source.Finding
+        package typealias Failure = JSON.Error
+
         package var shape: JSON.Shape { object.shape }
 
         package func parse(_ input: inout JSON.Span.Stream) throws(JSON.Error) -> Fleet::Fleet.Source.Finding {
@@ -63,7 +67,7 @@
 
         package func serialize(
             _ output: borrowing Fleet::Fleet.Source.Finding,
-            into buffer: inout [Swift.UInt8]
+            into buffer: inout Buffer
         ) throws(JSON.Error) {
             let finding = copy output
             let severity: Swift.String

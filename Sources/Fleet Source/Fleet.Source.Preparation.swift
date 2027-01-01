@@ -43,6 +43,10 @@
     }
 
     extension Fleet.Source.Preparation.Tool.Coder {
+        package typealias Input = JSON.Span.Stream
+        package typealias Output = Fleet.Source.Preparation.Tool
+        package typealias Failure = JSON.Error
+
         package var shape: JSON.Shape { object.shape }
 
         package func parse(_ input: inout JSON.Span.Stream) throws(JSON.Error) -> Fleet.Source.Preparation.Tool {
@@ -52,7 +56,7 @@
 
         package func serialize(
             _ output: borrowing Fleet.Source.Preparation.Tool,
-            into buffer: inout [Swift.UInt8]
+            into buffer: inout Buffer
         ) throws(JSON.Error) {
             try object.serialize((output.origin, output.digest), into: &buffer)
         }

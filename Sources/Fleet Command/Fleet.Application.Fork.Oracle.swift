@@ -88,8 +88,9 @@
                     may follow from an earlier one; each gap says its round. The gaps are written as JSON Lines to \
                     --output (default: gaps.jsonl in the first fork's work directory), and the builds' and the run's output to \
                     logs in the work directory. An error in the fork's own files stops the command. The revision that each package was resolved at is printed as \
-                    SwiftPM prints it. The fork's README \
-                    lists its accepted differences under a heading `## What differs from …`, one item each, that \
+                    SwiftPM prints it. rule.codes' inventory lists the fork's accepted differences; the file is public and needs no sign-in, and where \
+                    rule.codes cannot be reached the command stops with status 2 and takes a copy with --inventory. Where the inventory \
+                    states none with a kind, the fork's README lists them under a heading `## What differs from …`. Each is one item that \
                     starts with the gap's kind and its subject in code: "- test `Suite.name`: reason" (a target's \
                     name, a test file or its directory, a test or its suite; `run` with any subject). An item whose subject \
                     is followed by "on Linux", "on macOS" or "on Windows", in any case of letters, as in "- test `Suite.name` on Linux: reason", \
@@ -206,7 +207,7 @@
             }
             let fullest = judged.dropFirst().reduce(first) { $1.count.upstream > $0.count.upstream ? $1 : $0 }
             print("the original's tests ran \(judged.map(\.said).joined(separator: ", and ")); the counts are those \(fullest.said)")
-            let accepted = Fleet.Application.Fork.accepted(of: checkout)
+            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, at: checkout, inventory: inventory)
             let review = accepted.review(gaps)
             for gap in gaps {
                 let test = gap.kind == .test ? " \(gap.symbol):" : ""

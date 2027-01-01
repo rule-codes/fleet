@@ -26,14 +26,16 @@
             _ name: Swift.String = "jpsim-Yams",
             of original: Fork.Original = .init(repository: .init(owner: "jpsim", name: "Yams"), licence: "MIT"),
             _ version: Swift.String? = "6.4.1",
-            _ files: [(name: Swift.String, text: Swift.String)] = [("LICENSE", agpl), ("LICENSE-MIT", mit)]
+            _ files: [(name: Swift.String, text: Swift.String)] = [("LICENSE", agpl), ("LICENSE-MIT", mit)],
+            differing differences: [Swift.String] = []
         ) -> Fork {
             .init(
                 repository: .init(owner: "rule-forks", name: name),
                 original: original,
                 version: version.flatMap(Version.Semantic.init(release:)),
                 documents: files.map { .init(name: $0.name, text: $0.text) },
-                product: "Yams"
+                product: "Yams",
+                differences: differences
             )
         }
 
@@ -276,6 +278,25 @@
             let written = Self.fork().render(offer: nil, existing: existing)
             #expect(written.contains("\n\n## Notice\n\nBy A.\n\nAlso by B.\n\n## License\n"))
             #expect(written.hasSuffix("\n\n## The original's README\n\nOld."))
+        }
+
+        @Test func `the items on what differs are those the inventory states, and the text around them stays`() {
+            func page(_ items: Swift.String) -> Swift.String {
+                "# jpsim-Yams\n\nWords.\n\n## What differs from Yams 6.4.1\n\nA table.\n\n\(items)\n\nMore words.\n\n## Notice\n\nBy A."
+            }
+            let held = page("- missing `A.b`: gone\n  for good\n- added `A.c`: new\n\n```\n- no item\n```")
+            let fork = Self.fork(differing: ["missing `A.b`: gone for good", "test `A.d`: as RFC 1 says"])
+            let written = fork.render(offer: nil, existing: held)
+            #expect(written.contains("A table.\n\n- missing `A.b`: gone\n  for good\n- test `A.d`: as RFC 1 says\n\n```\n- no item\n```\n\nMore words.\n\n## Notice\n\nBy A.\n\n## License"))
+            #expect(fork.render(offer: nil, existing: written) == written)
+            #expect(Self.fork().render(offer: nil, existing: held).contains("- added `A.c`: new"))
+        }
+
+        @Test func `a README without a section on what differs gets one from the inventory`() {
+            let written = Self.fork(differing: ["missing `A.b`: gone"]).render(offer: nil, existing: "# jpsim-Yams\n\nWords.\n")
+            #expect(written.contains("\n\n## What differs from the original\n\n- missing `A.b`: gone\n\n## License"))
+            let bare = Self.fork(differing: ["missing `A.b`: gone"]).render(offer: nil, existing: "# jpsim-Yams\n\n## What differs from Yams\n\nWords.\n")
+            #expect(bare.contains("## What differs from Yams\n\nWords.\n\n- missing `A.b`: gone\n\n## License"))
         }
 
         @Test func `the record of a fork without an original counts no finding`() {

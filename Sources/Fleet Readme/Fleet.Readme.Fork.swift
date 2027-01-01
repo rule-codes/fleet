@@ -15,6 +15,8 @@
             package let documents: [Document]
             @Default(nil)
             package let product: Package.Product.Name?
+            @Default([])
+            package let differences: [Swift.String]
         }
     }
 

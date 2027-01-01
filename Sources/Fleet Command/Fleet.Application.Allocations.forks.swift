@@ -8,6 +8,7 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Counted
+    import Fleet_Fork
     import Benchmark
     import Benchmark_Suite
     import Fleet_Sweep
@@ -38,6 +39,18 @@
                 return .fetched(.init(commit: commit, name: name, source: read, countings: originals.filter { targets.contains($0.library.target) }))
             } catch {
                 return .unavailable(Self.unavailable("\(stated): \(error)", commit: nil))
+            }
+        }
+
+        func accepted(of source: Source) async -> Fleet::Fleet.Fork.Accepted {
+            do throws(Fleet::Fleet.Error) {
+                guard let repository = try await Fleet.Application.origin(of: source.folder).flatMap(Fleet::Fleet.Repository.Slug.init(remote:)) else {
+                    return Fleet.Application.Fork.accepted(of: source.folder)
+                }
+                return try await Fleet.Application.Fork.accepted(of: repository, at: source.folder, inventory: inventory)
+            } catch {
+                Console.Output.error("rule codes allocations: the differences are read from the README: \(error)\n")
+                return Fleet.Application.Fork.accepted(of: source.folder)
             }
         }
 

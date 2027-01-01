@@ -26,7 +26,7 @@
                 for (file, original) in originals {
                     let asked = Source::Source.Swift.Conformance.Holding.asked(in: original, without: answered)
                     placed[file] = asked.lines
-                    try Fleet.Application.Rename.write(asked.text, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
+                    try Fleet.Application.Allocations.put(asked.text, at: "\(copy)/\(file)")
                 }
                 let build = try await settling.built(everyTrait: true)
                 let known = answered.count
@@ -43,7 +43,7 @@
                 }
                 if build.code == 0 {
                     for (file, original) in originals {
-                        try Fleet.Application.Rename.write(original, to: Fleet.Application.Compose.path("\(copy)/\(file)"))
+                        try Fleet.Application.Allocations.put(original, at: "\(copy)/\(file)")
                     }
                     return nodes
                 }

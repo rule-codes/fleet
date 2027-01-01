@@ -125,6 +125,18 @@
             return Fleet::Fleet.Fork.Accepted(readme: readme)
         }
 
+        static func accepted(
+            of repository: Fleet::Fleet.Repository.Slug,
+            at checkout: Swift.String,
+            inventory: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Fork.Accepted {
+            accepted(of: checkout, stating: try await Self.inventory(inventory)["\(repository)"]?.differences ?? [])
+        }
+
+        static func accepted(of checkout: Swift.String, stating differences: [Swift.String]) -> Fleet::Fleet.Fork.Accepted {
+            differences.isEmpty ? accepted(of: checkout) : .init(stated: differences)
+        }
+
         static func lines(
             _ accepted: Fleet::Fleet.Fork.Accepted,
             stale: [Fleet::Fleet.Fork.Difference],

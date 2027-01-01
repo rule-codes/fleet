@@ -15,6 +15,7 @@
     import Product_Macro
     package import Fleet
     import Fleet_Counted
+    import Fleet_Fork
     import Benchmark
     import Benchmark_Suite
     import Fleet_Reason
@@ -415,7 +416,7 @@
                 at: Swift.Set(countings.flatMap { $0.places.values })
             )
             let run = settled.isRun ? counted ?? countings.map(Part.init(_:)) : []
-            var allowance = Allowance(of: source.folder, isFork: upstream != nil)
+            var allowance = Allowance(upstream == nil ? .init() : await accepted(of: source))
             tally.absent = Swift.Int(clamping: run.reduce(Cardinal.zero) { $0.add.saturating(Cardinal(UInt(clamping: $1.absent))) }.underlying)
             tally.counted = run.flatMap(\.results).count
             for part in run {

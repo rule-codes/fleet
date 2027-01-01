@@ -74,8 +74,10 @@
                     written as JSON Lines to --output (default: surface.jsonl in the first fork's work directory), \
                     each with the version the fork matches and the tag it was compared with. \
                     Each fork gets one line: its counts, or why it was not compared, with the first compiler error \
-                    when a build failed; the other forks are still compared. The fork's README lists its accepted \
-                    differences under a heading `## What differs from …`, one item each, that starts with the gap's \
+                    when a build failed; the other forks are still compared. rule.codes' inventory lists the fork's accepted \
+                    differences; the file is public and needs no sign-in, and where rule.codes cannot be reached the command stops \
+                    with status 2 and takes a copy with --inventory. Where the inventory states none with a kind, the fork's README lists them \
+                    under a heading `## What differs from …`. Each is one item that starts with the gap's \
                     kind and the symbol in code, with or without its module: "- missing `Box.value`: reason". For a \
                     module the fork leaves out, "- missing `Box.*`: reason" lists every gap of that kind in it. An \
                     item whose symbol is followed by "on Linux", "on macOS" or "on Windows", in any case of letters, as in "- different \
@@ -242,7 +244,7 @@
                     + "\(count(.different)) different, \(count(.relationship)) relationships missing, "
                     + "\(count(.added)) added, \(count(.spi)) SPI"
             )
-            let accepted = Fleet.Application.Fork.accepted(of: checkout)
+            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, at: checkout, inventory: inventory)
             let review = accepted.review(gaps)
             let readme = Fleet.Application.Fork.lines(accepted, stale: review.stale, of: subject)
             let unfinished = try await Fleet.Application.Fork.unfinished(accepted, of: subject, inventory: inventory, tool: "surface")
@@ -368,7 +370,7 @@
                 "rule codes fork surface: \(subject.repository)@\(subject.revision.description.prefix(12)) not compared on "
                     + "\(Fleet.Application.Compose.platformName): the original does not compile there (\(reason))"
             )
-            let accepted = Fleet.Application.Fork.accepted(of: checkout)
+            let accepted = try await Fleet.Application.Fork.accepted(of: subject.repository, at: checkout, inventory: inventory)
             let unfinished = try await Fleet.Application.Fork.unfinished(accepted, of: subject, inventory: inventory, tool: "surface")
             return (unfinished.lines, work, unfinished.failed)
         }

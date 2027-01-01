@@ -11,6 +11,10 @@
     }
 
     extension Fleet.Source.Artifact.Purpose.Control.Expectation.Coder {
+        package typealias Input = JSON.Span.Stream
+        package typealias Output = Fleet::Fleet.Source.Artifact.Purpose.Control.Expectation
+        package typealias Failure = JSON.Error
+
         package var shape: JSON.Shape { object.shape }
 
         package func parse(
@@ -26,7 +30,7 @@
 
         package func serialize(
             _ output: borrowing Fleet::Fleet.Source.Artifact.Purpose.Control.Expectation,
-            into buffer: inout [Swift.UInt8]
+            into buffer: inout Buffer
         ) throws(JSON.Error) {
             switch copy output {
             case .clean: try object.serialize(("clean", nil), into: &buffer)

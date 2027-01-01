@@ -22,6 +22,10 @@
     }
 
     extension Fleet.Source.Repair.Evidence.Disposition.Coder {
+        package typealias Input = JSON.Span.Stream
+        package typealias Output = Fleet::Fleet.Source.Repair.Evidence.Disposition
+        package typealias Failure = JSON.Error
+
         package var shape: JSON.Shape { object.shape }
 
         package func parse(
@@ -38,7 +42,7 @@
 
         package func serialize(
             _ output: borrowing Fleet::Fleet.Source.Repair.Evidence.Disposition,
-            into buffer: inout [Swift.UInt8]
+            into buffer: inout Buffer
         ) throws(JSON.Error) {
             switch copy output {
             case .unchanged: try object.serialize(("unchanged", nil, nil), into: &buffer)

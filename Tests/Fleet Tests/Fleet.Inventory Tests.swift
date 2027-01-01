@@ -49,6 +49,16 @@
                 #expect(throws: Fleet.Error.self) { try Fleet.Inventory(Swift.Array(excluding.replacing(#"["section 1"]"#, with: "[]").utf8)) }
             }
 
+            @Test func `a fork's differences are what it leaves out with a kind`() throws {
+                let text = #"""
+                    {"placement":[{"repository":"rule-forks/a-m","excludes":[
+                    {"what":["A.b"],"reason":"on purpose","detail":"gone","kind":"missing"},{"what":["writing"],"reason":"on purpose","detail":"no"},
+                    {"what":["A.c()"],"reason":"on purpose","detail":"as RFC 1 says","kind":"test","platform":"macOS"}]}]}
+                    """#
+                let row = try #require(try Fleet.Inventory(Swift.Array(text.utf8))["rule-forks/a-m"])
+                #expect(row.differences == ["missing `A.b`: gone", "test `A.c()` on macOS: as RFC 1 says"])
+            }
+
             @Test func `a row holds every key the document states`() throws {
                 let inventory = try Fleet.Inventory(Swift.Array(Self.document.utf8))
                 #expect(

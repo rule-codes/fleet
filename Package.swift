@@ -1042,6 +1042,7 @@ let package = Package(
                 .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Package Manager Syntax", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "Package", package: "package", condition: .when(traits: ["Command"])),
+                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .product(name: "Standard Library Extensions", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
                 .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),

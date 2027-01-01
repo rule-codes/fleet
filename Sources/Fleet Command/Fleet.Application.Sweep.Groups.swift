@@ -51,7 +51,7 @@
                     The groups of the graph --graph holds, in which each package is built on its own, from nothing: \
                     as many as their Swift files, each package counted with every repository it depends on, over \
                     --budget, and at most --most. A package whose platforms: names other platforms only is excepted, in \
-                    the part "excepted"; on embedded an atom, or a package whose row in rule.codes' inventory (in graph.json) names an Embedded target or embedded among its platforms, is built, and every other package is excepted. --only builds the packages it names only \
+                    the part "excepted"; on embedded an atom, or a package whose row in rule.codes' inventory (in graph.json) names an Embedded target or embedded among its platforms, is built, and every other package is excepted; on fetch a package of another organization than \(Fleet.organization) is excepted. --only builds the packages it names only \
                     (repeat it, or give names separated by spaces). --tested adds the names a file holds, as rule codes \
                     sweep choose --output writes them; when neither it nor --only names one, there is no group and no \
                     result. The packages --owed names did not run for lack of time in the last sweep: their groups come first, \
@@ -86,7 +86,7 @@
                 Command::Command.Option(
                     \.platform,
                     name: .long(.literal("platform")),
-                    placeholder: "windows|embedded",
+                    placeholder: "windows|linux-default|fetch|embedded",
                     help: .init(abstract: "The platform of the sweep (default: windows).")
                 )
                 Command::Command.Option(
@@ -142,12 +142,14 @@
                     try finish(plan: JSON.object([("parts", .array([]))]), identities: "[]", lines: [])
                     return
                 }
+                let owners = platform == Fleet::Fleet.Sweep.fetch ? try Fleet.Application.Sweep.heads(heads).mapValues(\.owner) : [:]
                 let groups = Fleet::Fleet.Sweep.Groups(
                     nodes: try Fleet.Application.Sweep.graph(graph),
                     platform: platform,
                     budget: budget,
                     most: most,
-                    tested: names.isEmpty ? nil : Swift.Set(names)
+                    tested: names.isEmpty ? nil : Swift.Set(names),
+                    owners: owners
                 )
                 let parts = Fleet::Fleet.Composition.Plan.Part.first(try Fleet.Application.Sweep.owed(owed), in: groups.parts)
                 let identities = JSON.array(parts.filter { $0.id != "excepted" }.map { .string($0.id) }).serialize()

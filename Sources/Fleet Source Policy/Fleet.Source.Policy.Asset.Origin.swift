@@ -1,6 +1,6 @@
 #if Command
-    package import Fleet
-    package import Source_Profile
+    import Fleet
+    package import Lint_Check
 
     extension Fleet.Source.Policy.Asset {
         package enum Origin: Sendable, Equatable {
@@ -8,7 +8,7 @@
             case releaseArchive(
                 base: Swift.String,
                 archive: Swift.String,
-                digest: Fleet::Fleet.Source.Profile.Digest,
+                digest: Lint_Place::Lint.Check.Profile.Digest,
                 member: Swift.String
             )
             case xcode(

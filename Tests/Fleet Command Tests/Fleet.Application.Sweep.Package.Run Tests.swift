@@ -423,9 +423,9 @@
                     try await fleet.add("built", answers: ["list": #"echo '{"project": {"schemes": ["P"]}}'"#])
                     try await fleet.add("other", answers: ["list": "echo 'error: no'; exit 1"])
                     let heads = try fleet.heads.map { try JSON.parse($0) }
-                    let list = try Fleet::Fleet.Sweep.List(
+                    let list = try Sweep::Sweep.List(
                         heads.map { head in
-                            .init(name: "rule-codes/\(Swift.String(head["name"]))", sha: try #require(Git.Object.ID(rawValue: Swift.String(head["sha"]))), role: .row)
+                            .init(name: "rule-codes/\(Swift.String(head["name"]))", commit: try #require(Git.Object.ID(rawValue: Swift.String(head["sha"]))), role: .row)
                         }
                     )
                     try fleet.stage.write(list.text, to: "work/list.json")
@@ -484,7 +484,7 @@
                 func `a platform or a group that does not exist is refused before anything is written`() async throws {
                     let fleet = try Repositories()
                     let platform = try await fleet.sweep("ios,windows", exit: 2)
-                    #expect(platform.err.contains("<platform> is windows, linux-default, embedded, or ios, tvos, watchos and visionos, one or some joined by commas, not ios,windows"))
+                    #expect(platform.err.contains("<platform> is windows, linux-default, fetch, embedded, or ios, tvos, watchos and visionos, one or some joined by commas, not ios,windows"))
                     let group = try await fleet.stage.run("sweep", "package", "windows", "h", "--work", "\(fleet.stage.root)/work", exit: 2)
                     #expect(group.err.contains("plan.json has no group h"))
                     #expect(try !fleet.stage.exists("work/logs"))

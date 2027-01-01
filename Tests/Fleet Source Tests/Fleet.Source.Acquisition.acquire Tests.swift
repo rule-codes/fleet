@@ -1,8 +1,9 @@
 #if Command
+    import Byte
     import File_System
     import Fleet
     import Fleet_Source_Policy
-    import Source_Profile
+    import Lint_Check
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -13,7 +14,7 @@
     struct `Fleet.Source.Acquisition.acquire Tests` {
         typealias Acquisition = Fleet.Source.Acquisition
         typealias Asset = Fleet.Source.Policy.Asset
-        typealias Process = Fleet.Source.Engine.Process
+        typealias Process = Lint.Check.Engine.Process
 
         static let base = "https://example.org/1.0"
 
@@ -22,26 +23,26 @@
         static func serving(_ contents: [Swift.String: Swift.String], status: Swift.Int32 = 0) -> Process {
             .init { executable, arguments, _, _ in
                 if executable == "/usr/bin/curl", let to = arguments.firstIndex(of: "--output"), let address = arguments.last {
-                    if let text = contents[address] { Fixture.createFile(arguments[to + 1], contents: Swift.Array(text.utf8)) }
+                    if let text = contents[address] { Fixture.createFile(arguments[to + 1], contents: [Byte](utf8: text)) }
                     return .init(status: status, output: "", diagnostics: "curl said so")
                 }
                 guard let archive = arguments.first(where: { $0.hasSuffix(".zip") }), let folder = arguments.last else {
                     return .init(status: 64, output: "", diagnostics: "unexpected \(executable)")
                 }
                 let member = Fixture.readBytesIfPresent(archive)
-                if let text = contents["member"] { Fixture.createFile("\(folder)/tool", contents: Swift.Array(text.utf8)) }
+                if let text = contents["member"] { Fixture.createFile("\(folder)/tool", contents: [Byte](utf8: text)) }
                 return .init(status: member == nil ? 9 : status, output: "", diagnostics: "unzip said so")
             }
         }
 
-        static func release(_ digest: Fleet.Source.Profile.Digest, base: Swift.String = base, name: Swift.String = "tool") -> Asset {
+        static func release(_ digest: Lint.Check.Profile.Digest, base: Swift.String = base, name: Swift.String = "tool") -> Asset {
             .init(name: name, digest: digest, origin: .release(base: base))
         }
 
         static func archive(
-            _ digest: Fleet.Source.Profile.Digest,
+            _ digest: Lint.Check.Profile.Digest,
             of archive: Swift.String = "tool.zip",
-            hashing: Fleet.Source.Profile.Digest,
+            hashing: Lint.Check.Profile.Digest,
             member: Swift.String = "tool"
         ) -> Asset {
             .init(name: "tool", digest: digest, origin: .releaseArchive(base: base, archive: archive, digest: hashing, member: member))
@@ -150,7 +151,7 @@
             }
         }
 
-        static func xcode(_ digest: Fleet.Source.Profile.Digest, in application: Swift.String, at path: Swift.String = "bin/tool") -> Asset {
+        static func xcode(_ digest: Lint.Check.Profile.Digest, in application: Swift.String, at path: Swift.String = "bin/tool") -> Asset {
             .init(name: "tool", digest: digest, origin: .xcode(application: application, version: "27.2", relativePath: path))
         }
 

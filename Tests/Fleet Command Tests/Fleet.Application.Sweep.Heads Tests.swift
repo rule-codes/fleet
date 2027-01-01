@@ -5,6 +5,7 @@
     import Fleet
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Sweep
     import Testing
 
     @testable import Fleet_Command
@@ -252,9 +253,9 @@
                     }
                 }
 
-                static func list() throws -> Fleet::Fleet.Sweep.List {
+                static func list() throws -> Sweep::Sweep.List {
                     try .init(
-                        json: """
+                        parsing: """
                             [{"name": "json", "sha": "\(shas[0])", "role": "row"},
                              {"name": "rule-works/shop", "sha": "\(shas[1])", "role": "released"},
                              {"name": "apple/swift-log", "sha": "\(shas[2])", "role": "package", "version": "1.2.3"}]

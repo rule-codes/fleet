@@ -1,4 +1,5 @@
 #if Command
+    import Byte
     import Foundation
     import Git
     import Git_Client
@@ -122,25 +123,25 @@
         }
 
         @discardableResult
-        static func createFile(_ path: Swift.String, contents: [Swift.UInt8]?) -> Swift.Bool {
+        static func createFile(_ path: Swift.String, contents: [Byte]?) -> Swift.Bool {
             do {
-                try Data(contents ?? []).write(to: URL(fileURLWithPath: path))
+                try Data([Swift.UInt8](bitPatterns: contents ?? [])).write(to: URL(fileURLWithPath: path))
                 return true
             } catch {
                 return false
             }
         }
 
-        static func readBytes(_ path: Swift.String) throws(Fault) -> [Swift.UInt8] {
+        static func readBytes(_ path: Swift.String) throws(Fault) -> [Byte] {
             do {
-                return [Swift.UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+                return [Byte](bitPatterns: try Data(contentsOf: URL(fileURLWithPath: path)))
             } catch {
                 throw Fault(error)
             }
         }
 
-        static func readBytesIfPresent(_ path: Swift.String) -> [Swift.UInt8]? {
-            FileManager.default.contents(atPath: path).map { [Swift.UInt8]($0) }
+        static func readBytesIfPresent(_ path: Swift.String) -> [Byte]? {
+            FileManager.default.contents(atPath: path).map { [Byte](bitPatterns: $0) }
         }
 
         static func readStrictUTF8(_ path: Swift.String) throws(Fault) -> Swift.String {
@@ -167,9 +168,9 @@
             }
         }
 
-        static func write(bytes: [Swift.UInt8], to path: Swift.String) throws(Fault) {
+        static func write(bytes: [Byte], to path: Swift.String) throws(Fault) {
             do {
-                try Data(bytes).write(to: URL(fileURLWithPath: path))
+                try Data([Swift.UInt8](bitPatterns: bytes)).write(to: URL(fileURLWithPath: path))
             } catch {
                 throw Fault(error)
             }

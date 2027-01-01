@@ -1,4 +1,5 @@
 #if Command
+    import Byte
     import File_System
     import Git
     import Fleet
@@ -351,7 +352,7 @@
             let root = Fixture.temporaryPath(Fixture.uniqueName())
             try Fixture.createDirectory(root)
             defer { try? Fixture.remove(root) }
-            try Fixture.write(bytes: Swift.Array("let a: Kit::Int = 1\n".utf8), to: Fixture.join(root, "A.swift"))
+            try Fixture.write(bytes: [Byte](utf8: "let a: Kit::Int = 1\n"), to: Fixture.join(root, "A.swift"))
             let page = try #require(Fleet.Source.Surface.Page.read("A.swift", at: "\(root)/"))
             #expect(page.namesakes(line: 1, column: 8))
             #expect(Fleet.Source.Surface.Page.read("B.swift", at: "\(root)/") == nil)

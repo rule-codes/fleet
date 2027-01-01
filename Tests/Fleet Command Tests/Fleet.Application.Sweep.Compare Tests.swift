@@ -4,6 +4,7 @@
     import Fleet
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Sweep
     import Testing
 
     @testable import Fleet_Command
@@ -19,7 +20,7 @@
                 let stage = try Fleet.Application.Stage()
                 var digests: [Swift.String] = []
                 for digit in ["2", "3"] {
-                    let list = try Fleet::Fleet.Sweep.List(json: Self.list.replacing("%", with: Swift.String(repeating: digit, count: 40)))
+                    let list = try Sweep::Sweep.List(parsing: Self.list.replacing("%", with: Swift.String(repeating: digit, count: 40)))
                     try stage.write(list.text, to: "sweeps/lists/\(list.digest.hex).json")
                     digests.append(list.digest.hex)
                 }
@@ -58,7 +59,7 @@
                 var digests: [Swift.String] = []
                 for digit in ["2", "3"] {
                     let row = #", {"name": "rule-works/web", "sha": "\#(Swift.String(repeating: digit, count: 40))", "role": "released"}]"#
-                    let list = try Fleet::Fleet.Sweep.List(json: Self.list.replacing("%", with: Swift.String(repeating: digit, count: 40)).dropLast() + row)
+                    let list = try Sweep::Sweep.List(parsing: Self.list.replacing("%", with: Swift.String(repeating: digit, count: 40)).dropLast() + row)
                     try stage.write(list.text, to: "sweeps/lists/\(list.digest.hex).json")
                     try stage.write(#"{"list": "\#(list.digest.hex)", "results": []}"#, to: "sweeps/records/linux-probe/two-\(digit).json")
                     digests.append(list.digest.hex)
@@ -77,9 +78,9 @@
             @Test func `a dependent broken by one change of a group is looked for in a further list, and reopens that change alone`() async throws {
                 let stage = try Fleet.Application.Stage()
                 func commit(_ digit: Swift.String) -> Swift.String { Swift.String(repeating: digit, count: 40) }
-                func list(text: Swift.String, web: Swift.String) throws -> Fleet::Fleet.Sweep.List {
+                func list(text: Swift.String, web: Swift.String) throws -> Sweep::Sweep.List {
                     try .init(
-                        json: #"""
+                        parsing: #"""
                             [{"name": "rule-codes/json", "sha": "\#(commit("1"))", "role": "row"}, {"name": "rule-codes/text", "sha": "\#(commit(text))", "role": "outside"},
                              {"name": "rule-codes/web", "sha": "\#(commit(web))", "role": "outside"}]
                             """#
@@ -112,7 +113,7 @@
                     #expect(said.last == "lacking=linux")
                     #expect(try outcomes() == ["unchecked", "unchecked"])
                     let next = Swift.String(try #require(said.dropLast().last?.split(separator: "=").last))
-                    #expect(try Fleet::Fleet.Sweep.List(json: stage.text("sweeps/lists/\(next).json")).digest.hex == next)
+                    #expect(try Sweep::Sweep.List(parsing: stage.text("sweeps/lists/\(next).json")).digest.hex == next)
                     try record(next, state)
                 }
                 let said = try await compare(exit: 1)

@@ -1,4 +1,5 @@
 #if Command
+    package import Byte
     package import Git
     internal import Fleet
 
@@ -17,11 +18,11 @@
     }
 
     extension Fleet.Source.Repaired.Repair {
-        package static func lines(before: [Swift.UInt8]?, after: [Swift.UInt8]?) -> [Swift.Int] {
+        package static func lines(before: [Byte]?, after: [Byte]?) -> [Swift.Int] {
             guard let before else { return [] }
             let lines = Self.split(before)
             guard let after else { return zip(lines, 1...).map(\.1) }
-            var texts: [Swift.ArraySlice<Swift.UInt8>: Swift.Int] = [:]
+            var texts: [Swift.ArraySlice<Byte>: Swift.Int] = [:]
             let old = Swift.Array(zip(Self.numbers(of: lines, in: &texts), 1...))
             let new = Self.numbers(of: Self.split(after), in: &texts)
             let head = zip(old, new).prefix { $0.0 == $1 }.count
@@ -30,8 +31,8 @@
         }
 
         private static func numbers(
-            of lines: [Swift.ArraySlice<Swift.UInt8>],
-            in texts: inout [Swift.ArraySlice<Swift.UInt8>: Swift.Int]
+            of lines: [Swift.ArraySlice<Byte>],
+            in texts: inout [Swift.ArraySlice<Byte>: Swift.Int]
         ) -> [Swift.Int] {
             lines.map { line in
                 let number = texts[line] ?? texts.count
@@ -85,10 +86,12 @@
             return spans.map { $0 == $1 ? "\($0)" : "\($0)-\($1)" }.joined(separator: ", ")
         }
 
-        private static func split(_ bytes: [Swift.UInt8]) -> [Swift.ArraySlice<Swift.UInt8>] {
+        private static let newline = Byte(0x0A)
+
+        private static func split(_ bytes: [Byte]) -> [Swift.ArraySlice<Byte>] {
             guard !bytes.isEmpty else { return [] }
-            let lines = bytes.split(separator: 0x0A, omittingEmptySubsequences: false)
-            return bytes.last == 0x0A ? lines.dropLast() : lines
+            let lines = bytes.split(separator: newline, omittingEmptySubsequences: false)
+            return bytes.last == newline ? lines.dropLast() : lines
         }
     }
 #endif

@@ -130,6 +130,28 @@
             #expect(run.steps.count == 1)
         }
 
+        @Test func `a mark whose inlined frames valgrind leaves out is placed by its function`() throws {
+            let shim = (path: Self.shim(5).path, line: 5, function: "$s3Kit")
+            let marking = Self.stack([shim]).replacing("0x1", with: "0x2").replacing("</stack>\n", with: "") + Self.stack([Self.test(1)]).replacing("<stack>\n", with: "")
+            let run = try Run(
+                Self.log(
+                    Self.error("ClientCheck", marking, origin: marking),
+                    Self.error("UninitCondition", Self.stack([Self.kit(20), Self.test(1)]), origin: marking)
+                )
+            )
+            #expect(run.marks == ["an unnamed line of $s3Kit"])
+            #expect(run.isProven)
+            #expect(run.steps.first?.mark == "an unnamed line of $s3Kit")
+            let lines = Fleet.Application.Secrets.lines("kit", run, from: Self.origin, unrun: [], names: ["$s3Kit": "Kit.open()"], json: false)
+            #expect(lines.contains { $0.contains("; marked at an unnamed line of Kit.open()") })
+        }
+
+        @Test func `a crash of valgrind is told apart from a test that failed`() {
+            let crash = "==7== VALGRIND INTERNAL ERROR: Valgrind received a signal 11 (SIGSEGV) - exiting\n"
+            #expect(Run.failure(crash) == "valgrind itself crashed, so nothing is known of the tests")
+            #expect(Run.failure("error: 1 test failed\n") == "the tests did not pass under valgrind")
+        }
+
         @Test func `a value without a mark that was never set is unknown and never passes`() throws {
             let run = try Run(Self.log(Self.marked, Self.error("UninitCondition", Self.stack([Self.kit(20), Self.test(1)]))))
             #expect(run.steps.first?.kind == .unknown)

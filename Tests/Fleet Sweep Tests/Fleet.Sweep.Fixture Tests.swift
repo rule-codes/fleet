@@ -19,6 +19,7 @@
             #expect(Fleet.Sweep.Fixture(check: "coverage") == .reports)
             #expect(Fleet.Sweep.Fixture(check: "hidden") == .hidden)
             #expect(Fleet.Sweep.Fixture(check: "hops") == .hidden)
+            #expect(Fleet.Sweep.Fixture(check: "fetch") == .fetch)
         }
 
         @Test func `a red for the stated reason is a failure, a green or another red is not`() throws {
@@ -61,6 +62,7 @@
 
         @Test func `each check's package is refused without its stated reason`() throws {
             let cases: [(check: Swift.String, stated: Swift.String, logs: Swift.String, other: Swift.String)] = [
+                ("fetch", #"[{"name":"must-fail","state":"red","detail":"no versions of must-fail match 999.0.0"}]"#, "", #"[{"name":"must-fail","state":"red","detail":"no line"}]"#),
                 ("validate", #"[{"name":"must-fail","state":"red","detail":"README-161"}]"#, "", #"[{"name":"must-fail","state":"red","detail":"README-presence"}]"#),
                 ("readme", #"[{"name":"must-fail","state":"red","README-NOTICE":1}]"#, "", #"[{"name":"must-fail","state":"red","README-NOTICE":0}]"#),
                 ("coverage", #"[{"name":"must-fail","state":"red"}]"#, #"{"function":"static MustFail.never()","state":"never executed"}"#, #"[{"name":"must-fail","state":"green"}]"#),

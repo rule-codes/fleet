@@ -13,6 +13,7 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Fork
+    import Fleet_Readme
     import Fleet_Shader
     import Fleet_Sweep
     import Sweep
@@ -38,6 +39,7 @@
             let listing: Fleet.Application.Sweep.Listing?
             var attempts: [Sweep::Sweep.Attempt] = []
             var unpassed: [Sweep::Sweep.Unpassed] = []
+            var taken: [Swift.String: Fleet::Fleet.Readme.Step] = [:]
             var step: (began: Swift.ContinuousClock.Instant, allowed: Swift.Duration)? = nil
             let devices: [Fleet::Fleet.Sweep.Device]
             var platforms: [Swift.String]
@@ -77,7 +79,7 @@
         ) async throws(Fleet::Fleet.Error) -> (detail: Swift.String, proof: Fleet::Fleet.Sweep.Proof?, seconds: Swift.Int?)? {
             try Fleet.Application.Compose.make("\(root)/.swiftpm/configuration")
             try Fleet.Application.Compose.write(mirrors + "\n", at: "\(root)/.swiftpm/configuration/mirrors.json")
-            if let listing { try Fleet.Application.Compose.write(listing.list.resolved, at: "\(root)/\(Fleet.Application.Sweep.Pinned.resolved)") }
+            if let listing, !isFetch { try Fleet.Application.Compose.write(listing.list.resolved, at: "\(root)/\(Fleet.Application.Sweep.Pinned.resolved)") }
             self.scratch = try Self.clean(folder)
             let directory = File.Directory(try Fleet.Application.Compose.path(root))
             let log = "\(logs)/\(name).resolve.log"
@@ -105,6 +107,8 @@
                     say(name, .notrun, "its resolve needs \(Fleet.Application.Compose.Reading.unreadable)", since: t0, kind: .failed)
                 } else if let kind = Fleet::Fleet.Sweep.Outage.kind(in: resolve.text) {
                     say(name, .notrun, "the resolve needed the \(kind) and failed: \(Self.firstError(in: resolve.text) ?? "")", since: t0, kind: kind)
+                } else if isFetch, resolve.status == .exited(code: 1), let error = Self.firstError(in: resolve.text) {
+                    say(name, .red, error, since: t0, kind: .failed)
                 } else {
                     judge(name, step: "resolve", run: resolve, since: t0)
                 }
@@ -174,6 +178,14 @@
                 if proof == nil { proof = try Fleet.Application.Sweep.Part.Run.absent(root, on: command.platform, traits: command.platform == Fleet::Fleet.Sweep.defaults) }
                 let detail = excused.isEmpty ? "" : Fleet.Application.Sweep.excusing(excused)
                 return (Fleet::Fleet.Composition.Log.note(detail, test.text), excused.isEmpty ? proof : proof?.excusing(excused.count), nil)
+
+            case Fleet::Fleet.Sweep.fetch:
+                let build = try await swiftpm(["build"] + command.flags + scratch, in: directory, log: "\(logs)/\(name).build.log", seconds: 2700)
+                guard build.status == .exited(code: 0) else {
+                    judge(name, step: "build", run: build, since: t0)
+                    return nil
+                }
+                return ("", .builds(because: "a new project takes it by its version and builds; its own tests are not part of that"), nil)
 
             default:
                 let toolset = "\(work)/embedded-toolset.json"
@@ -638,7 +650,7 @@
                     measurement: measuring?.measurement(
                         of: name,
                         check: check(on: platform),
-                        roots: ["\(work)/fleet/\(name)", "\(work)/fleet/\(name)/Tests"],
+                        roots: isFetch ? [project(of: name)] : ["\(work)/fleet/\(name)", "\(work)/fleet/\(name)/Tests"],
                         checkouts: "\(scratch)/checkouts"
                     ),
                     attempts: attempts.isEmpty ? nil : attempts
@@ -696,6 +708,7 @@
         }
 
         mutating func measure(fleet: Swift.String, logs: Swift.String, unfetched: [Swift.String: Swift.String]) async throws(Fleet::Fleet.Error) {
+            if isFetch { try await refuse(plan.tested.first { unfetched[$0] == nil }, logs: logs) }
             for name in plan.tested {
                 let t0 = now()
                 attempts = []
@@ -715,11 +728,13 @@
                 }
                 repeat { try await once(name, fleet: fleet, logs: logs, since: t0) } while again(name)
             }
+            if isFetch { try await together(logs: logs) }
         }
 
         mutating func once(_ name: Swift.String, fleet: Swift.String, logs: Swift.String, since t0: Swift.ContinuousClock.Instant) async throws(Fleet::Fleet.Error) {
             unpassed = []
-            guard var green = try await measure(name, root: "\(fleet)/\(name)", logs: logs, since: t0) else { return }
+            if isFetch, try !take(name, from: "\(fleet)/\(name)", since: t0) { return }
+            guard var green = try await measure(name, root: isFetch ? project(of: name) : "\(fleet)/\(name)", logs: logs, since: t0) else { return }
             if ["windows", Fleet::Fleet.Sweep.defaults].contains(command.platform),
                 File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(fleet)/\(name)/Tests/Package.swift"))
             {

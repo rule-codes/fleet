@@ -1,6 +1,6 @@
 #if Command
     import Fleet
-    import Source_Report
+    import Lint_Check_Report
     import Testing
 
     @testable import Fleet_Command
@@ -43,9 +43,9 @@
                 #expect(advisory.code(status: .findings, errors: true) == 0)
             }
 
-            static func finding(_ rule: Swift.String, _ severity: Diagnostic.Severity) -> Fleet.Source.Finding {
-                Fleet.Source.Finding(
-                    rule: Fleet.Source.Check.ID(engine: Fleet.Source.Engine.ID("swift-linter"), token: rule),
+            static func finding(_ rule: Swift.String, _ severity: Diagnostic.Severity) -> Lint.Check.Finding {
+                Lint.Check.Finding(
+                    rule: Lint.Check.Rule.ID(engine: Lint.Check.Engine.ID("swift-linter"), token: rule),
                     diagnostic: .init(
                         location: .init(fileID: "F.swift", filePath: "Sources/M/F.swift", line: 1, column: 1),
                         severity: severity,

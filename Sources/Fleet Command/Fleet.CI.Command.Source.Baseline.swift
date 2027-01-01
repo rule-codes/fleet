@@ -7,7 +7,7 @@
     import Fleet_Source
     import Fleet_Source_Policy
     import Fleet_Source_Workspace
-    import Source_Report
+    import Lint_Check_Report
 
     extension Fleet.CI.Command.Source {
         enum Baseline {}
@@ -127,7 +127,7 @@
                     try Swift.type(of: measured).serialize(measured).serialize(keys: .sorted)
                 }
                 let report = try Fleet.Application.Lint.parsed(bytes)
-                if case .unmeasured = Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) { return nil }
+                if case .unmeasured = Lint.Check.Report.Status(report, expected: report.commitment) { return nil }
                 return Fleet.CI.Command.Source.Ratchet.counts(report)
             }
         }

@@ -53,22 +53,35 @@
 
         static func text(_ piped: [Swift.UInt8]?) -> Swift.String { Swift.String(decoding: piped ?? [], as: Swift.UTF8.self) }
 
-        static let stepWatchdog = """
+        static let stepWatchdog = limited(ending: "exit 124")
+
+        static func limited(ending: Swift.String) -> Swift.String {
+            """
             t=$1; shift
             if command -v setsid > /dev/null; then setsid "$@" & else set -m; "$@" & set +m; fi
             p=$!
-            trap 'kill -KILL -"$p" 2>/dev/null; exit 143' TERM INT HUP
+            \(Fleet.Application.Compose.below)
+            stop() {
+              for look in 1 2; do kill -STOP -"$p" $(below) 2>/dev/null; done
+              kill -KILL -"$p" $(below) 2>/dev/null
+            }
+            trap 'stop; exit 143' TERM INT HUP
+            began=$(date +%s)
             n=0
             tenths=0
-            while kill -0 "$p" 2>/dev/null; do
-              if [ "$n" -ge "$t" ]; then kill -KILL -"$p" 2>/dev/null; exit 124; fi
-              if [ "$tenths" -lt 10 ]; then
-                sleep 0.1; tenths=$((tenths + 1)); n=$((tenths / 10))
-              else
-                sleep 1; n=$((n + 1))
-              fi
-            done
-            wait "$p"
+            {
+              while kill -0 "$p"; do
+                if [ "$n" -ge "$t" ]; then stop; \(ending); fi
+                if [ "$tenths" -lt 10 ]; then
+                  sleep 0.1; tenths=$((tenths + 1)); n=$((tenths / 10))
+                else
+                  sleep 1; n=$((n + 1)); past=$(($(date +%s) - began))
+                  [ "$past" -le "$n" ] || n=$past
+                fi
+              done
+              wait "$p"
+            } 2>/dev/null
             """
+        }
     }
 #endif

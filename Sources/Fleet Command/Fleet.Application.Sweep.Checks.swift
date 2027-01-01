@@ -215,7 +215,7 @@
             let unlisted = "the list does not hold \(absent.joined(separator: ", ")), which the count is made with"
             var due: [(name: Swift.String, validation: Swift.String)] = []
             var unfetched: Swift.Set<Swift.String> = []
-            var reused: [Swift.String: [Fleet::Fleet.Sweep.List.Kept.Line]] = [:]
+            var reused: [Swift.String: [Sweep::Sweep.List.Kept.Line]] = [:]
             func validated(_ said: Sweep::Sweep.Check, of name: Swift.String) throws(Fleet::Fleet.Error) {
                 due.append((name, "\(said.state)"))
                 validate += try said.written().serialize() + "\n"

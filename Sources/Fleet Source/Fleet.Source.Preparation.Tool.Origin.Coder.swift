@@ -2,7 +2,7 @@
     internal import File_System
     package import JSON
     package import Fleet
-    internal import Source_Profile
+    internal import Lint_Check
 
     extension Fleet.Source.Preparation.Tool.Origin {
         package struct Coder: JSON.Coding {

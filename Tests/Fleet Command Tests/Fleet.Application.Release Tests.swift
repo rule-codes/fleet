@@ -7,6 +7,7 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Sweep
     import Synchronization
     import Testing
     import Version
@@ -186,7 +187,7 @@
             try await Self.release { root, _ in
                 let list = try Release.list(at: "\(root)/list.json")
                 #expect(Release.Plan.differences(between: list, and: list) == [])
-                let other = try Fleet::Fleet.Sweep.List(Swift.Array(list.entries.dropFirst()))
+                let other = try Sweep::Sweep.List(Swift.Array(list.entries.dropFirst()))
                 #expect(Release.Plan.differences(between: list, and: other) == ["low: the list names it, and the sweeps did not measure it"])
                 try Fleet.Application.Compose.write("[]", at: "\(root)/ready.json")
                 let ready = try await Release.Plan(
@@ -234,7 +235,7 @@
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-release-tests", key: "", suffix: "")
             let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-release-"))"
             defer { Fleet.Application.Sweep.remove(root) }
-            var entries: [Fleet::Fleet.Sweep.List.Entry] = []
+            var entries: [Sweep::Sweep.List.Entry] = []
             for (name, dependency) in [("low", ""), ("middle", "low"), ("top", "middle")] {
                 let site = "\(root)/site/rule-codes"
                 _ = try await `Fleet.Application.Sweep.Form Tests`.package(name, taking: dependency, in: site)
@@ -255,14 +256,14 @@
                 try Fleet.Application.Compose.make("\(root)/remote/rule-codes")
                 _ = try await Release.Derived.git(["clone", "--quiet", "--bare", "\(site)/\(name)", "\(root)/remote/rule-codes/\(name)"])
             }
-            try Fleet.Application.Compose.write(try Fleet::Fleet.Sweep.List(entries).text, at: "\(root)/list.json")
+            try Fleet.Application.Compose.write(try Sweep::Sweep.List(entries).text, at: "\(root)/list.json")
             let copies = try Fleet.Application.Tag.root("\(root)/remote")
             try await body(try Fleet.Application.Tag.root(root), copies)
         }
 
         static func plan(in root: Swift.String) async throws {
             let rows = try Release.list(at: "\(root)/list.json").repositories.map { entry in
-                "{\"repository\": \"rule-codes/\(entry.name)\", \"head\": \"\(entry.sha)\", \"ready\": true, \"missing\": []}"
+                "{\"repository\": \"rule-codes/\(entry.name)\", \"head\": \"\(entry.commit)\", \"ready\": true, \"missing\": []}"
             }
             try Fleet.Application.Compose.write("[\(rows.joined(separator: ","))]", at: "\(root)/ready.json")
             let planned = try await Release.Plan(

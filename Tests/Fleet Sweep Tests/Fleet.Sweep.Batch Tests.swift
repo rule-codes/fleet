@@ -11,7 +11,7 @@
 
     @Suite struct `Fleet.Sweep.Batch Tests` {
         typealias Batch = Fleet.Sweep.Batch
-        typealias List = Fleet.Sweep.List
+        typealias List = Sweep::Sweep.List
         typealias Outcome = Sweep::Sweep.Comparison.Outcome
 
         static func commit(_ digit: Swift.Int) throws -> Git.Object.ID {
@@ -29,8 +29,8 @@
         }
 
         static func before(_ leaves: [Swift.String]) throws -> List {
-            let rows = try ["app", "web"].map { List.Entry(name: $0, sha: try commit(0)) }
-            return try .init(rows + leaves.map { .init(name: $0, sha: try commit(0), role: .outside) })
+            let rows = try ["app", "web"].map { List.Entry(name: $0, commit: try commit(0)) }
+            return try .init(listing: rows + leaves.map { .init(name: $0, commit: try commit(0), role: .outside) })
         }
 
         struct Judged {
@@ -48,7 +48,7 @@
             var records: [NIST.FIPS.`180`.Digest: [Swift.String: [Sweep::Sweep.Result]]] = [:]
             var measured: [[Swift.String]] = []
             func measure(_ list: List) throws {
-                let commits = Swift.Dictionary(uniqueKeysWithValues: list.entries.map { ($0.name, $0.sha) })
+                let commits = Swift.Dictionary(uniqueKeysWithValues: list.entries.map { ($0.name, $0.commit) })
                 measured.append(list.rows)
                 records[list.digest] = [
                     "linux": try list.rows.map {

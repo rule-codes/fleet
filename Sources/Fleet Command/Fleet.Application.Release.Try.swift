@@ -155,10 +155,17 @@
         ) async throws(Fleet::Fleet.Error) -> Swift.String? {
             if let failure = try await resolve(steps, as: name, in: root) { return failure }
             let project = Self.project(of: name, in: root)
+            let checkouts = zip(steps, names).map { (step: $0, checkout: "\(project)/.build/checkouts/\($1)") }
+            try Fleet.Application.Compose.write(try Self.program(taking: checkouts), at: "\(project)/Sources/First/main.swift")
+            let failure = try await swift(["build"], in: project, of: root, log: "build")
+            Fleet.Application.Sweep.remove("\(project)/.build")
+            return failure
+        }
+
+        static func program(taking steps: [(step: Fleet::Fleet.Readme.Step, checkout: Swift.String)]) throws(Fleet::Fleet.Error) -> Swift.String {
             var modules: [Swift.String] = []
-            for (step, package) in zip(steps, names) {
-                let checkout = File.Directory(try Fleet.Application.Compose.path("\(project)/.build/checkouts/\(package)"))
-                let products = try Fleet::Fleet.Composition.Member(checkout: checkout).manifest.products
+            for (step, checkout) in steps {
+                let products = try Fleet::Fleet.Composition.Member(checkout: File.Directory(try Fleet.Application.Compose.path(checkout))).manifest.products
                 for product in products where step.products.contains(where: { $0.contains("name: \"\(product.name)\"") }) {
                     let named = product.targets.filter { "\($0)" == "\(product.name)" }
                     for target in named.isEmpty ? product.targets : named {
@@ -167,8 +174,7 @@
                     }
                 }
             }
-            try Fleet.Application.Compose.write(modules.map { "import \($0)\n" }.joined() + "\nprint(\"built\")\n", at: "\(project)/Sources/First/main.swift")
-            return try await swift(["build"], in: project, of: root, log: "build")
+            return modules.map { "import \($0)\n" }.joined() + "\nprint(\"built\")\n"
         }
 
         private func resolve(_ steps: [Fleet::Fleet.Readme.Step], as name: Swift.String, in root: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.String? {

@@ -25,8 +25,8 @@
             try self.init(changes)
         }
 
-        package init(from before: Fleet.Sweep.List, to after: Fleet.Sweep.List) throws(Fleet.Error) {
-            let moves = try before.changes(to: after).map { Move(repository: $0.before.repository, before: $0.before.sha, after: $0.after.sha, at: .init(secondsSinceUnixEpoch: 0)) }
+        package init(from before: Sweep::Sweep.List, to after: Sweep::Sweep.List) throws(Fleet.Error) {
+            let moves = try before.changes(to: after).map { Move(repository: $0.before.slug, before: $0.before.commit, after: $0.after.commit, at: .init(secondsSinceUnixEpoch: 0)) }
             try self.init([.init(moves: moves, dependents: Swift.Set(before.rows))])
         }
 
@@ -49,18 +49,18 @@
             return joined
         }
 
-        package func list(from before: Fleet.Sweep.List, with count: Swift.Int, measuring rows: Swift.Set<Swift.String>) throws(Fleet.Error) -> Fleet.Sweep.List {
+        package func list(from before: Sweep::Sweep.List, with count: Swift.Int, measuring rows: Swift.Set<Swift.String>) throws(Fleet.Error) -> Sweep::Sweep.List {
             var newest: [Swift.String: Move] = [:]
             for move in changes.prefix(count).flatMap(\.moves) {
                 if let held = newest[move.repository.name], move.at < held.at { continue }
                 newest[move.repository.name] = move
             }
             return try .init(
-                before.entries.map { entry in
+                listing: before.entries.map { entry in
                     guard entry.role != .package else { return entry }
-                    let name = entry.repository.name
-                    let role: Fleet.Sweep.List.Role = entry.role == .row && !rows.contains(name) ? .outside : entry.role
-                    return .init(name: entry.name, sha: newest[name]?.after ?? entry.sha, role: role, version: entry.version)
+                    let name = entry.slug.name
+                    let role: Sweep::Sweep.List.Role = entry.role == .row && !rows.contains(name) ? .outside : entry.role
+                    return .init(name: entry.name, commit: newest[name]?.after ?? entry.commit, role: role, version: entry.version)
                 }
             )
         }
@@ -68,11 +68,11 @@
 
     extension Fleet.Sweep.Batch {
         package func judged(
-            from before: Fleet.Sweep.List,
+            from before: Sweep::Sweep.List,
             on platforms: [Swift.String],
             reading: (NIST.FIPS.`180`.Digest) throws(Fleet.Error) -> [Swift.String: [Sweep::Sweep.Result]]
         ) throws(Fleet.Error) -> Verdict {
-            let rows = before.entries.filter { $0.role == .row }.map(\.repository)
+            let rows = before.entries.filter { $0.role == .row }.map(\.slug)
             let whole = Swift.Set(rows.map(\.name))
             var reaching: [Swift.String: [Swift.Int]] = [:]
             for (index, change) in changes.enumerated() {

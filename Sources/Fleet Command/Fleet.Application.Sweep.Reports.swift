@@ -605,34 +605,8 @@
             in directory: Swift.String,
             timeout: Swift.Duration = .seconds(1800)
         ) async throws(Fleet::Fleet.Error) -> (code: Swift.Int, out: Swift.String, err: Swift.String) {
-            let path = try Fleet.Application.Compose.path(directory)
-            return try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
-                let output: Process.Output
-                do throws(Process.Error) {
-                    output = try Process.Spawn.run(
-                        .init(
-                            executable: Package.Manager.launcher,
-                            arguments: program,
-                            stdout: .pipe,
-                            stderr: .pipe,
-                            directory: path,
-                            timeout: timeout
-                        )
-                    )
-                } catch {
-                    throw .process("cannot run \(program.prefix(5).joined(separator: " ")): \(error)")
-                }
-                let code: Swift.Int
-                switch output.status {
-                case .exited(let value): code = Swift.Int(value)
-                case .signaled(let signal), .stopped(let signal): code = 128 + Swift.Int(signal)
-                }
-                return (
-                    code,
-                    output.output,
-                    output.error
-                )
-            }
+            let ended = try await Fleet.Application.Sweep.step(program, in: directory, until: .now + timeout)
+            return (ended.code, ended.out, ended.err)
         }
     }
 #endif

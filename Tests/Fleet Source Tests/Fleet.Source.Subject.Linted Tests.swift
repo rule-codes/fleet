@@ -1,13 +1,14 @@
 #if Command
+    import Byte
     import Git
     import Fleet
     import Fleet_Source
-    import Source_Measurement
+    import Lint_Check
     import Testing
 
-    private func bytes(_ text: Swift.String) -> [Swift.UInt8] { Swift.Array(text.utf8) }
+    private func bytes(_ text: Swift.String) -> [Byte] { [Byte](utf8: text) }
 
-    private func subject(_ paths: [Git.Path], root: Swift.String = "/repo") -> Fleet.Source.Subject {
+    private func subject(_ paths: [Git.Path], root: Swift.String = "/repo") -> Lint.Check.Subject {
         .init(
             identity: "rule-codes/example@0123456789abcdef0123456789abcdef01234567",
             root: root,
@@ -29,7 +30,7 @@
         for (path, contents) in files {
             let file = Fixture.join(root, path)
             try Fixture.createDirectory(Swift.String(file[..<file.lastIndex(of: "/")!]))
-            try Fixture.write(bytes: Swift.Array(contents.utf8), to: file)
+            try Fixture.write(bytes: [Byte](utf8: contents), to: file)
         }
         let generated = Fleet.Source.Application.generated(in: subject(files.keys.sorted().compactMap(Git.Path.init(rawValue:)), root: root))
         #expect(generated == ["Sources/A/Policy.swift"])

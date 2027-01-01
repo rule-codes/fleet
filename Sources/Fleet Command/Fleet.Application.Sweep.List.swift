@@ -9,6 +9,7 @@
     package import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Sweep
 
     extension Fleet.Application.Sweep {
         @Memberwise
@@ -62,7 +63,7 @@
         package mutating func run() async throws(Fleet::Fleet.Error) {
             do throws(Fleet::Fleet.Error) {
                 let list = try listed()
-                let file = Fleet::Fleet.Sweep.List.file(list.digest)
+                let file = Sweep::Sweep.List.file(list.digest)
                 try Fleet.Application.Compose.make("\(sweeps)/lists")
                 try Fleet.Application.Compose.write(list.text, at: "\(sweeps)/\(file)")
                 if named { try Fleet.Application.Compose.write(list.digest.hex + "\n", at: "\(sweeps)/lists/named") }
@@ -74,8 +75,8 @@
             }
         }
 
-        func listed() throws(Fleet::Fleet.Error) -> Fleet::Fleet.Sweep.List {
-            var list = try Fleet::Fleet.Sweep.List(json: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(snapshot)))
+        func listed() throws(Fleet::Fleet.Error) -> Sweep::Sweep.List {
+            var list = try Sweep::Sweep.List(parsing: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(snapshot)))
             for pair in replaced {
                 let parts = pair.split(separator: "@", omittingEmptySubsequences: false).map(Swift.String.init)
                 guard parts.count == 2, let sha = Git.Object.ID(rawValue: parts[1]) else { throw .configuration("--replace \(pair) is not name@commit") }

@@ -8,23 +8,23 @@
   },
   {
     "place": "Sources/Fleet Source/Fleet.Source.Application.swift Fleet.Source.Application.binding unrun",
-    "digest": "5b36017c78d2ff11",
+    "digest": "6cf096c178d3e8a0",
     "claim": "unreachable",
-    "reason": "subject.binding writes the subject as JSON, and a JSON write fails only for a number that is not finite. Fleet.Source.Subject holds texts, and Fleet.Source.Artifact a path, a kind, a purpose, a provenance and a digest; the coder of neither writes a floating-point number. The compiler asks for the catch because the getter of binding states throws(JSON.Error).",
+    "reason": "subject.binding writes the subject as JSON, and a JSON write fails only for a number that is not finite. Lint.Check.Subject holds texts, and Lint.Check.Artifact a path, a kind, a purpose, a provenance and a digest; the coder of neither writes a floating-point number. The compiler asks for the catch because the getter of binding states throws(JSON.Error).",
     "writer": 10130
   },
   {
     "place": "Sources/Fleet Source/Fleet.Source.Application.swift Fleet.Source.Application.digest unrun",
-    "digest": "da821e2c2a8c6bd6",
+    "digest": "ec15a9f97bbfae6a",
     "claim": "unreachable",
-    "reason": "profile.digest writes the profile as JSON, and a JSON write fails only for a number that is not finite. Fleet.Source.Profile holds a revision and its engines as texts and a schema that is a whole number; its coder writes no floating-point number. The compiler asks for the catch because the getter of digest states throws(JSON.Error).",
+    "reason": "profile.digest writes the profile as JSON, and a JSON write fails only for a number that is not finite. Lint.Check.Profile holds a revision and its engines as texts and a schema that is a whole number; its coder writes no floating-point number. The compiler asks for the catch because the getter of digest states throws(JSON.Error).",
     "writer": 10130
   },
   {
     "place": "Sources/Fleet Source/Fleet.Source.Application.swift Fleet.Source.Application.measured unrun",
-    "digest": "1e59628a55d00ca1",
+    "digest": "91ab7fbd250620b2",
     "claim": "unreachable",
-    "reason": "profile.digest writes the profile as JSON, and a JSON write fails only for a number that is not finite. Fleet.Source.Profile holds a revision and its engines as texts and a schema that is a whole number; its coder writes no floating-point number. The compiler asks for the catch because the getter of digest states throws(JSON.Error).",
+    "reason": "profile.digest writes the profile as JSON, and a JSON write fails only for a number that is not finite. Lint.Check.Profile holds a revision and its engines as texts and a schema that is a whole number; its coder writes no floating-point number. The compiler asks for the catch because the getter of digest states throws(JSON.Error).",
     "writer": 10130
   },
   {
@@ -40,13 +40,6 @@
     "claim": "unnoticeable",
     "reason": "The call keeps the verdict on a license text so that the next file with the same text does not read it again. Without it, isUpstream works the verdict out from the same text each time, with manifestLicenseNormalized and manifestLicenseNamesUpstreamHolder, which read nothing but their argument, so every answer is the same and only takes longer.",
     "writer": 10098
-  },
-  {
-    "place": "Sources/Source Repair/Fleet.Source.Repair.Staging.swift Fleet.Source.Repair.Staging.init unrun",
-    "digest": "143797741fc2f8ee",
-    "claim": "unreachable",
-    "reason": "subject.binding writes the subject as JSON, and a JSON write fails only for a number that is not finite. Fleet.Source.Subject holds texts, and Fleet.Source.Artifact a path, a kind, a purpose, a provenance and a digest; the coder of neither writes a floating-point number. The compiler asks for the catch because the getter of binding states throws(JSON.Error).",
-    "writer": 10130
   },
   {
     "place": "Sources/Fleet Shader/Fleet.Shader.swift checksum precondition",

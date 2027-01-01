@@ -266,10 +266,10 @@
         }
 
         @Test func `commits of rule that differ outside the lint code have the same lint id`() {
-            let lint = "100644 blob aaaa\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Source Linter/Rule.swift\n100644 blob cccc\tPackage.swift\n"
+            let lint = "100644 blob aaaa\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Fleet Source/Rule.swift\n100644 blob cccc\tPackage.swift\n"
             let first = lint + "100644 blob 1111\tSources/Fleet Command/Fleet.Application.swift\n"
             let second = lint + "100644 blob 2222\tSources/Fleet Sweep/Fleet.Sweep.swift\n"
-            let changed = "100644 blob dddd\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Source Linter/Rule.swift\n100644 blob cccc\tPackage.swift\n"
+            let changed = "100644 blob dddd\tSources/Rule Linter Rule Idiom/Rule.swift\n100644 blob bbbb\tSources/Fleet Source/Rule.swift\n100644 blob cccc\tPackage.swift\n"
             #expect(
                 Fleet.Sweep.Lint.Identity.id(listing: first, revisions: [:], rules: ["Sources/Rule Linter"])
                     == Fleet.Sweep.Lint.Identity.id(listing: second, revisions: [:], rules: ["Sources/Rule Linter"])
@@ -566,6 +566,22 @@
             #expect(groups.parts.first?.id == "linux-default-01")
             #expect(groups.parts.first?.tested == ["a", "b"])
             #expect(groups.excepted == [.init(name: "c", detail: "its inventory row names platforms without linux-default: macos")])
+        }
+
+        @Test func `the fetch sweep takes the packages of rule-codes and excepts those of another organization`() {
+            let nodes: [Node] = [
+                .init(name: "a", kind: .atom, files: 3, dependencies: []),
+                .init(name: "b", kind: .composition, files: 3, dependencies: ["a"]),
+                .init(name: "c", kind: .standard, files: 3, dependencies: [], platforms: ["macos"]),
+            ]
+            let groups = Fleet.Sweep.Groups(nodes: nodes, platform: Fleet.Sweep.fetch, budget: 100, most: 1, owners: ["b": "rule-forks"])
+            #expect(groups.parts.first?.tested == ["a"])
+            #expect(
+                groups.excepted == [
+                    .init(name: "b", detail: "the first release holds the packages of rule-codes; this one is of rule-forks"),
+                    .init(name: "c", detail: "its inventory row names platforms without fetch: macos"),
+                ]
+            )
         }
     }
 #endif

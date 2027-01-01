@@ -1,4 +1,5 @@
 #if Command
+    import Byte
     import Fleet
     import Testing
 
@@ -10,7 +11,7 @@
                 "#if Loader\n#if canImport(Darwin)\nimport Path\n#elseif os(Linux)\nimport Path\n#else\nimport Path\n#endif\n#endif\n"
 
             private func lost(_ before: Swift.String, _ after: Swift.String) -> Swift.Bool {
-                Fleet.Source.Imports.lost(from: Swift.Array(before.utf8), to: Swift.Array(after.utf8))
+                Fleet.Source.Imports.lost(from: [Byte](utf8: before), to: [Byte](utf8: after))
             }
 
             @Test func `an import in each branch of a condition repeats none`() {

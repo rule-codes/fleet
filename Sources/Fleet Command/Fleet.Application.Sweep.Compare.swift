@@ -76,7 +76,7 @@
                 print("\(passed ? "passed" : "not passed"), \(dependents.count) dependents, in \(files.joined(separator: " and "))")
                 if let next = verdict.next {
                     try Fleet.Application.Compose.make("\(sweeps)/lists")
-                    try Fleet.Application.Compose.write(next.text, at: "\(sweeps)/\(Fleet::Fleet.Sweep.List.file(next.digest))")
+                    try Fleet.Application.Compose.write(next.text, at: "\(sweeps)/\(Sweep::Sweep.List.file(next.digest))")
                     print("next=\(next.digest.hex)")
                     print("lacking=\(verdict.platforms.joined(separator: " "))")
                 }
@@ -130,9 +130,9 @@
             func read(_ file: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String {
                 try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(sweeps)/\(file)"))
             }
-            let (first, last) = (try Fleet::Fleet.Sweep.List.digest(before), try Fleet::Fleet.Sweep.List.digest(after))
-            let before = try Fleet::Fleet.Sweep.List(json: try read(Fleet::Fleet.Sweep.List.file(first)))
-            let after = try Fleet::Fleet.Sweep.List(json: try read(Fleet::Fleet.Sweep.List.file(last)))
+            let (first, last) = (try Sweep::Sweep.List.digest(before), try Sweep::Sweep.List.digest(after))
+            let before = try Sweep::Sweep.List(parsing: try read(Sweep::Sweep.List.file(first)))
+            let after = try Sweep::Sweep.List(parsing: try read(Sweep::Sweep.List.file(last)))
             let file = Fleet::Fleet.Sweep.Batch.file(first, last)
             let isGrouped = File(try Fleet.Application.Compose.path("\(sweeps)/\(file)")).stat.isFile
             let batch: Fleet::Fleet.Sweep.Batch = isGrouped ? try .init(json: try read(file)) : try .init(from: before, to: after)

@@ -2,14 +2,14 @@
     internal import Byte
     package import Git
     internal import NIST_FIPS_180
-    package import Fleet
-    package import Source_Profile
+    import Fleet
+    package import Lint_Check
 
     extension Fleet.Source.Policy {
         package struct Document: Equatable, Sendable {
             package let path: Git.Path
             package let contents: Swift.String
-            package let digest: Fleet::Fleet.Source.Profile.Digest
+            package let digest: Lint_Place::Lint.Check.Profile.Digest
             package let schema: Swift.String
 
             package init(path: Git.Path, contents: Swift.String, schema: Swift.String) {

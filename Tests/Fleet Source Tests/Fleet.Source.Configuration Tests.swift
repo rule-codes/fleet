@@ -1,13 +1,13 @@
 #if Command
+    import Byte
     import File_System
     import Git
     import Fleet
     import Fleet_Source_Policy
     import Fleet_Source_Profile
-    import Source_Measurement
-    import Source_Profile
-    import Source_Repair
-    import Source_Report
+    import Lint_Check
+    import Lint_Check_Repair
+    import Lint_Check_Report
     import Testing
 
     @testable import Fleet_Source
@@ -19,11 +19,11 @@
             let policy = Fleet.Source.Policy.current
             try Fixture.createDirectory(root)
             try Fixture.write(
-                bytes: Array(policy.format.document.contents.utf8),
+                bytes: [Byte](utf8: policy.format.document.contents),
                 to: Fixture.join(root, policy.format.document.path.description)
             )
             try Fixture.write(
-                bytes: Array(policy.lint.document.contents.utf8),
+                bytes: [Byte](utf8: policy.lint.document.contents),
                 to: Fixture.join(root, policy.lint.document.path.description)
             )
             for bundle in policy.bundles {
@@ -32,7 +32,7 @@
                     rules: bundle.rules
                 )
                 try Fixture.write(
-                    bytes: Array(artifact.contents.utf8),
+                    bytes: [Byte](utf8: artifact.contents),
                     to: Fixture.join(root, "\(bundle.token)-\(artifact.path.description)")
                 )
             }
@@ -53,7 +53,7 @@
         }
     }
 
-    private func measuredSourceSubject(identity: Swift.String) -> Fleet.Source.Subject {
+    private func measuredSourceSubject(identity: Swift.String) -> Lint.Check.Subject {
         .init(
             identity: identity,
             root: "/subjects/\(identity)",
@@ -70,12 +70,12 @@
     }
 
     private func configurationReport(
-        configuration: (subject: Fleet.Source.Subject, evidence: [Fleet.Source.Artifact.Evidence]),
-        measured: [Fleet.Source.Subject]
-    ) -> Fleet::Fleet.Source.Report {
+        configuration: (subject: Lint.Check.Subject, evidence: [Lint.Check.Artifact.Evidence]),
+        measured: [Lint.Check.Subject]
+    ) -> Lint.Check.Report {
         let policy = Fleet.Source.Policy.current
-        let format = Fleet.Source.Check.ID(engine: .init("swift-format"), token: "format")
-        let requirements: [Fleet::Fleet.Source.Report.Commitment.Requirement] = measured.map {
+        let format = Lint.Check.Rule.ID(engine: .init("swift-format"), token: "format")
+        let requirements: [Lint.Check.Report.Commitment.Requirement] = measured.map {
             .init(
                 subject: $0.identity,
                 engine: format.engine,
@@ -83,7 +83,7 @@
                 rules: [format]
             )
         }
-        let measurements: [Fleet.Source.Measurement] = measured.map { subject in
+        let measurements: [Lint.Check.Measurement] = measured.map { subject in
             let files = subject.paths(of: .swift).map { subject.root + "/" + $0.description }.sorted()
             return .init(
                 engine: format.engine,
@@ -97,7 +97,7 @@
             )
         }
         let subjects = measured + [configuration.subject]
-        let commitment = Fleet::Fleet.Source.Report.Commitment(
+        let commitment = Lint.Check.Report.Commitment(
             subjects: subjects,
             engines: [
                 .init(id: format.engine, artifactKinds: [.swift], controlPolicy: .transitionalExternal),
@@ -170,9 +170,9 @@
         )
 
         #expect(throws: Never.self) {
-            try Fleet::Fleet.Source.Report.Complete(report, expected: report.commitment)
+            try Lint.Check.Report.Complete(report, expected: report.commitment)
         }
-        #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .clean)
+        #expect(Lint.Check.Report.Status(report, expected: report.commitment) == .clean)
     }
 
     @Test(.tested)
@@ -194,9 +194,9 @@
         )
 
         #expect(throws: Never.self) {
-            try Fleet::Fleet.Source.Report.Complete(report, expected: report.commitment)
+            try Lint.Check.Report.Complete(report, expected: report.commitment)
         }
-        #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .clean)
+        #expect(Lint.Check.Report.Status(report, expected: report.commitment) == .clean)
     }
 
     @Test(.tested)
@@ -208,7 +208,7 @@
             policy: .current,
             preparation: preparation
         )
-        let orphaned = configuration.subject.artifacts.map { artifact -> Fleet.Source.Artifact in
+        let orphaned = configuration.subject.artifacts.map { artifact -> Lint.Check.Artifact in
             guard case .generated(let binding) = artifact.provenance else { return artifact }
             return .init(
                 path: artifact.path,
@@ -225,12 +225,12 @@
                 digest: artifact.digest
             )
         }
-        let subject = Fleet.Source.Subject(
+        let subject = Lint.Check.Subject(
             identity: configuration.subject.identity,
             root: configuration.subject.root,
             artifacts: orphaned
         )
-        let evidence = configuration.evidence.map { evidence -> Fleet.Source.Artifact.Evidence in
+        let evidence = configuration.evidence.map { evidence -> Lint.Check.Artifact.Evidence in
             .init(
                 subject: evidence.subject,
                 artifact: orphaned.first { $0.path == evidence.artifact.path } ?? evidence.artifact,
@@ -246,9 +246,9 @@
             measured: [measuredSourceSubject(identity: "rule-codes/example@revision")]
         )
 
-        #expect(throws: Fleet::Fleet.Source.Report.Complete.Error.self) {
-            try Fleet::Fleet.Source.Report.Complete(report, expected: report.commitment)
+        #expect(throws: Lint.Check.Report.Complete.Error.self) {
+            try Lint.Check.Report.Complete(report, expected: report.commitment)
         }
-        #expect(Fleet::Fleet.Source.Report.Status(report, expected: report.commitment) == .unmeasured)
+        #expect(Lint.Check.Report.Status(report, expected: report.commitment) == .unmeasured)
     }
 #endif

@@ -1,15 +1,15 @@
 #if Command
     package import JSON
     package import Fleet
-    package import Source_Repair
+    package import Lint_Check_Repair
 
     extension Fleet.Source.Preparation {
         package enum Binding: Sendable, Equatable {
-            case package(Fleet::Fleet.Source.Subject.Binding)
+            case package(Lint.Check.Subject.Binding)
         }
     }
 
     extension Fleet.Source.Preparation.Binding: JSON.Coded {
-        package static var coder: Coder { Coder() }
+        package static var coder: Fleet.Source.Preparation.Binding.Coder { .init() }
     }
 #endif

@@ -1,7 +1,8 @@
 #if Command
+    import Byte
     import Fleet
     import Git
-    import Source_Repair
+    import Lint_Check_Repair
     import Testing
 
     @testable import Fleet_Source
@@ -10,7 +11,7 @@
     struct `Fleet.Source.Application.Outcome Tests` {
         @Test
         func `every operation has the state it must leave behind`() throws {
-            func bytes(_ text: Swift.String) -> [Swift.UInt8] { Swift.Array(text.utf8) }
+            func bytes(_ text: Swift.String) -> [Byte] { [Byte](utf8: text) }
             let folder = try Folder()
             let (moved, new, gone, old) = (try folder.digest("m").hex, try folder.digest("n").hex, try folder.digest("g").hex, try folder.digest("o").hex)
             let outcome = Fleet.Source.Application.Outcome(

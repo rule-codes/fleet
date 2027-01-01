@@ -1,7 +1,7 @@
 #if Command
     import File_System
     import Fleet
-    import Source_Profile
+    import Lint_Check
     import Testing
 
     @testable import Fleet_Source
@@ -32,7 +32,7 @@
             Fixture.readBytesIfPresent(Fixture.join(path, name)).map { Swift.String(decoding: $0, as: Swift.UTF8.self) }
         }
 
-        func digest(_ text: Swift.String) throws -> Fleet.Source.Profile.Digest {
+        func digest(_ text: Swift.String) throws -> Lint.Check.Profile.Digest {
             try Fleet.Source.Application.hash(file: "\(write(text, to: "digest of/\(Fixture.uniqueName())"))")
         }
 

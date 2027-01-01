@@ -1,9 +1,10 @@
 #if Command
+    import Byte
     import File_System
     import Git
     import Fleet
     import Fleet_Source_Policy
-    import Source_Profile
+    import Lint_Check
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -20,19 +21,19 @@
             links = Fixture.join(root, "links")
             #expect(Fixture.makeDirectory(bin))
             #expect(Fixture.makeDirectory(links))
-            #expect(Fixture.createFile(Fixture.join(bin, tool), contents: Swift.Array(contents.utf8)))
+            #expect(Fixture.createFile(Fixture.join(bin, tool), contents: [Byte](utf8: contents)))
             #expect(Fixture.link(Fixture.join(links, tool), to: Fixture.join(bin, tool)))
         }
 
         func remove() { Fixture.discard(root) }
     }
 
-    private let standIn = Fleet.Source.Engine.Process { _, _, _, _ in
+    private let standIn = Lint.Check.Engine.Process { _, _, _, _ in
         .init(status: 127, output: "", diagnostics: "no process is expected")
     }
 
     private func asset(
-        digest: Fleet.Source.Profile.Digest
+        digest: Lint.Check.Profile.Digest
     ) -> Fleet.Source.Policy.Asset {
         .init(
             name: "swift-format",
@@ -69,7 +70,7 @@
         let actual = try Fleet.Source.Application.digest(
             file: File.Path(Fixture.join(toolchain.bin, "swift-format"))
         )
-        let pinned = Fleet.Source.Profile.Digest(Swift.String(repeating: "a", count: 64))
+        let pinned = Lint.Check.Profile.Digest(Swift.String(repeating: "a", count: 64))
         let tools = try File.Directory(validating: Fixture.join(toolchain.root, "tools"))
 
         let error = await #expect(throws: Fleet.Error.self) {
@@ -185,7 +186,7 @@
         for (name, contents) in [("Xcode-a.app", "another build"), ("Xcode-b.app", "pinned"), ("Other.app", "pinned")] {
             let folder = Fixture.join(root, "\(name)/Contents/bin")
             #expect(Fixture.makeDirectory(folder))
-            #expect(Fixture.createFile(Fixture.join(folder, "swift-format"), contents: Swift.Array(contents.utf8)))
+            #expect(Fixture.createFile(Fixture.join(folder, "swift-format"), contents: [Byte](utf8: contents)))
         }
         let digest = try Fleet.Source.Application.digest(file: "\(Fixture.join(root, "Xcode-b.app/Contents/bin/swift-format"))")
         let pinned = Fleet.Source.Policy.Asset(
@@ -193,7 +194,7 @@
             digest: digest,
             origin: .xcode(application: Fixture.join(root, "Xcode_missing.app"), version: "27.2", relativePath: "Contents/bin/swift-format")
         )
-        let listing = Fleet.Source.Engine.Process { _, _, _, _ in
+        let listing = Lint.Check.Engine.Process { _, _, _, _ in
             .init(status: 0, output: "Other.app\nXcode-a.app\nXcode-b.app\n", diagnostics: "")
         }
         let tools = try File.Directory(validating: Fixture.join(root, "tools"))

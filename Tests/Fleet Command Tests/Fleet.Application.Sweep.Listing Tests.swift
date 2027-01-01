@@ -22,11 +22,11 @@
             return "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-listing-"))"
         }
 
-        static func list(in work: Swift.String) async throws -> Fleet::Fleet.Sweep.List {
-            var entries: [Fleet::Fleet.Sweep.List.Entry] = []
+        static func list(in work: Swift.String) async throws -> Sweep::Sweep.List {
+            var entries: [Sweep::Sweep.List.Entry] = []
             for (name, dependency) in chain {
                 let sha = try await Form.package(name, taking: dependency, in: "\(work)/origin/rule-codes")
-                entries.append(.init(name: name, sha: try #require(Git.Object.ID(rawValue: sha)), role: name == "leaf" ? .outside : .row))
+                entries.append(.init(name: name, commit: try #require(Git.Object.ID(rawValue: sha)), role: name == "leaf" ? .outside : .row))
             }
             return try .init(entries)
         }
@@ -37,7 +37,7 @@
             return try #require(Git.Object.ID(rawValue: try await `Fleet.Application.Sweep.Pinned Tests`.commit(in: root)))
         }
 
-        static func start(_ list: Fleet::Fleet.Sweep.List, in run: Swift.String) throws -> [Swift.String: Fleet.Application.Sweep.Head] {
+        static func start(_ list: Sweep::Sweep.List, in run: Swift.String) throws -> [Swift.String: Fleet.Application.Sweep.Head] {
             try Fleet.Application.Compose.make(run)
             try Fleet.Application.Compose.write(list.text, at: "\(run)/list.json")
             try Fleet.Application.Compose.write(Fleet.Application.Sweep.Heads.text(Fleet.Application.Sweep.Heads.entries(of: list)), at: "\(run)/heads.json")
@@ -140,7 +140,7 @@
 
         @Test
         func `a package of the fleet that the list lacks is named, one from outside is not`() async throws {
-            let list = try Fleet::Fleet.Sweep.List([.init(name: "app", sha: try #require(Git.Object.ID(rawValue: Swift.String(repeating: "a", count: 40))))])
+            let list = try Sweep::Sweep.List([.init(name: "app", commit: try #require(Git.Object.ID(rawValue: Swift.String(repeating: "a", count: 40))))])
             let node = Fleet::Fleet.Composition.Plan.Node(name: "app", kind: nil, files: 0, dependencies: [], outside: ["rule-codes/core", "swiftlang/swift-syntax"])
             #expect(Listing(list: list, work: "").strangers(among: [node]) == ["app takes rule-codes/core"])
         }
@@ -150,7 +150,7 @@
             let work = try Self.folder()
             defer { Fleet.Application.Sweep.remove(work) }
             let sha = Swift.String(repeating: "a", count: 40)
-            let list = try Fleet::Fleet.Sweep.List([.init(name: "app", sha: try #require(Git.Object.ID(rawValue: sha)))])
+            let list = try Sweep::Sweep.List([.init(name: "app", commit: try #require(Git.Object.ID(rawValue: sha)))])
             _ = try Self.start(list, in: work)
             let listing = try #require(try Listing(in: work))
             for name in ["now-7", "now-17"] {
@@ -169,7 +169,7 @@
 
         static func shard(in work: Swift.String, kinds: [Swift.String] = []) throws -> Listing.Shard {
             let sha = Swift.String(repeating: "a", count: 40)
-            _ = try Self.start(try .init([.init(name: "app", sha: try #require(Git.Object.ID(rawValue: sha)))]), in: work)
+            _ = try Self.start(try .init([.init(name: "app", commit: try #require(Git.Object.ID(rawValue: sha)))]), in: work)
             let node = Fleet::Fleet.Composition.Plan.Node(name: "app", kind: nil, files: 1, dependencies: [], content: "c")
             let measuring = Fleet.Application.Sweep.Measuring(graph: ["app": node], version: "swift version 6.4.4", machine: "image")
             return try #require(try Listing.Shard(in: work, id: "1", measuring: measuring, kinds: kinds))

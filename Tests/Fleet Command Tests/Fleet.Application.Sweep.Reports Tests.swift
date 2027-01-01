@@ -548,9 +548,9 @@
             defer { work.remove() }
             _ = try await work.lines(deadline: 0)
             let entries = try Fleet.Application.Sweep.heads("\(work.root)/heads.json").map { name, head in
-                Fleet::Fleet.Sweep.List.Entry(name: name, sha: try #require(Git.Object.ID(rawValue: head.sha)))
+                Sweep::Sweep.List.Entry(name: name, commit: try #require(Git.Object.ID(rawValue: head.sha)))
             }
-            try Fleet.Application.Compose.write(try Fleet::Fleet.Sweep.List(entries).text, at: "\(work.root)/list.json")
+            try Fleet.Application.Compose.write(try Sweep::Sweep.List(entries).text, at: "\(work.root)/list.json")
             try await work.fetch()
             let first = try await work.report()
             for kind in Self.checks + ["standard"] {

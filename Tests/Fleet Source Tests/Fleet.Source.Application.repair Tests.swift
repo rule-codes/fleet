@@ -1,11 +1,11 @@
 #if Command
+    import Byte
     import File_System
     import Fleet
     import Fleet_Source_Policy
     import Git
-    import Source_Measurement
-    import Source_Profile
-    import Source_Repair
+    import Lint_Check
+    import Lint_Check_Repair
     import Synchronization
     import Standard_Library_Extensions_Test_Support
     import Testing
@@ -133,7 +133,7 @@
             prepared.tools.answers.withLock { answers in
                 answers.format = { files in Self.found(files.filter { Self.text(of: $0).contains("  ") }) }
                 answers.formatted = { _ in
-                    Fixture.createFile(file, contents: Swift.Array("enum  B {}\n".utf8))
+                    Fixture.createFile(file, contents: [Byte](utf8: "enum  B {}\n"))
                     return .init(status: 0, output: "enum A {}\n", diagnostics: "")
                 }
             }
@@ -155,9 +155,9 @@
 
         @Test
         func `a plan that refuses is not applied`() async throws {
-            let subject = Fleet.Source.Subject(identity: "rule-codes/example", root: "/w", artifacts: [])
-            let sources = Fleet.Source.Files.digest([])
-            let plan = Fleet.Source.Repair.Plan(
+            let subject = Lint.Check.Subject(identity: "rule-codes/example", root: "/w", artifacts: [])
+            let sources = Lint.Check.Files.digest([])
+            let plan = Lint.Check.Repair.Plan(
                 subject: try subject.binding,
                 profile: .init("p"),
                 sources: sources,
@@ -171,7 +171,7 @@
             #expect(message == "source repair was not applied: repair-refusal: the detail")
         }
 
-        static func measurement(_ engine: Swift.String, _ findings: [Fleet.Source.Finding], suppressions: [Fleet.Source.Finding] = []) -> Fleet.Source.Measurement {
+        static func measurement(_ engine: Swift.String, _ findings: [Lint.Check.Finding], suppressions: [Lint.Check.Finding] = []) -> Lint.Check.Measurement {
             .init(
                 engine: .init(engine),
                 subject: .init(identity: "rule-codes/example", root: "/w", artifacts: []),
@@ -183,7 +183,7 @@
             )
         }
 
-        static func findings(_ measurement: Fleet.Source.Measurement) -> [Fleet.Source.Finding]? {
+        static func findings(_ measurement: Lint.Check.Measurement) -> [Lint.Check.Finding]? {
             switch measurement.verdict {
             case .clean: []
             case .findings(let findings): findings
@@ -193,18 +193,18 @@
 
         @Test
         func `what the copy says of its own files moves to the package, and the rest stays`() {
-            let subject = Fleet.Source.Subject(identity: "rule-codes/example", root: "/w/", artifacts: [])
+            let subject = Lint.Check.Subject(identity: "rule-codes/example", root: "/w/", artifacts: [])
             let clean = Application.relocated(Self.measurement("swift-format", []), from: "/s/", to: subject)
             #expect(Self.findings(clean) == [])
             #expect(clean.repairs.map(\.file) == ["/w/A.swift"])
             #expect(clean.repairs.map(\.disposition) == [.edits([.delete(path: "A.swift")])])
-            let rule = Fleet.Source.Check.ID(engine: .init("swift-format"), token: "r")
+            let rule = Lint.Check.Rule.ID(engine: .init("swift-format"), token: "r")
             let found = [`Fleet.Source.Application.Edit Tests`.finding(rule, at: "/s/A.swift"), `Fleet.Source.Application.Edit Tests`.finding(rule, at: "/x/A.swift")]
             let moved = Application.relocated(Self.measurement("swift-format", found), from: "/s", to: subject)
             #expect(Self.findings(moved) == ([`Fleet.Source.Application.Edit Tests`.finding(rule, at: "/w/A.swift"), `Fleet.Source.Application.Edit Tests`.finding(rule, at: "/x/A.swift")]))
         }
 
-        static func unplaced(_ engine: Swift.String, _ token: Swift.String, at file: Swift.String) -> Fleet.Source.Finding {
+        static func unplaced(_ engine: Swift.String, _ token: Swift.String, at file: Swift.String) -> Lint.Check.Finding {
             .init(
                 rule: .init(engine: .init(engine), token: token),
                 diagnostic: .init(location: .init(fileID: file, filePath: nil, line: 3, column: 1), severity: .error, identifier: token, message: ""),
@@ -234,7 +234,7 @@
                 "#if A\nimport P\n#else\nimport P\n#endif\nimport Q\nimport Q\nlet other = MemoryLayout<Array::Array<Int>>.stride\nlet plain: Array<Int> = []\n",
                 to: "A.swift"
             )
-            func finding(_ token: Swift.String, _ line: Swift.UInt, _ column: Swift.UInt = 1) -> Fleet.Source.Finding {
+            func finding(_ token: Swift.String, _ line: Swift.UInt, _ column: Swift.UInt = 1) -> Lint.Check.Finding {
                 .init(
                     rule: .init(engine: .init("swiftlint"), token: token),
                     diagnostic: .init(
@@ -260,8 +260,8 @@
             try folder.write(text, to: "Sources/Fixture/Text.swift")
             let upstream = Fleet.Source.Surface.upstream(of: [(path: "Sources/Fixture/Text.swift", text: text)])
             let application = Application(process: Tools().process, standing: .init(kind: "fork", upstream: upstream))
-            func findings(_ engine: Swift.String, _ token: Swift.String, _ identifier: Swift.String) -> [Fleet.Source.Finding]? {
-                let finding = Fleet.Source.Finding(
+            func findings(_ engine: Swift.String, _ token: Swift.String, _ identifier: Swift.String) -> [Lint.Check.Finding]? {
+                let finding = Lint.Check.Finding(
                     rule: .init(engine: .init(engine), token: token),
                     diagnostic: .init(
                         location: .init(fileID: "", filePath: "\(folder.path)/Sources/Fixture/Text.swift", line: 2, column: 39),

@@ -4,6 +4,7 @@
     import Process
     import Process_Current
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -134,7 +135,7 @@
                 try stage.calls.compactMap { $0.split(separator: " ").dropFirst().first }
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the package and its package of tests are built and tested in turn, and each step but a build is named`() async throws {
                 let stage = try Self.stage()
                 try stage.write("let package = Package(name: \"tests\")\n", to: "kit/Tests/Package.swift")
@@ -147,7 +148,7 @@
                 #expect(ended.err.contains("swift said --version"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the first step that fails ends the command with its code`() async throws {
                 let stage = try Self.stage()
                 let failed = try await stage.run(["test", "--part", "2/3"], exit: 3, in: "kit", environment: ["TEST": "3"])
@@ -164,14 +165,14 @@
                 #expect(version.err.hasSuffix("rule codes test: swift --version in . exited with 4\n"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a package without a test target is only built`() async throws {
                 let stage = try Self.stage("let package = Package(name: \"kit\")\n")
                 _ = try await stage.run("test", in: "kit")
                 #expect(try stage.calls == ["swift --version", "swift build -c release --enable-all-traits"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a fork's tests are run with its own default traits`() async throws {
                 let stage = try Self.stage()
                 _ = try await stage.repository("kit", origin: "https://github.com/rule-forks/a-kit")
@@ -179,7 +180,7 @@
                 #expect(try stage.calls.contains { $0.hasPrefix("swift test -c release -Xswiftc -enable-testing --skip-build") })
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a resolve that crashes is run again, at most four times in all, and one that fails is not`() async throws {
                 let stage = try Self.stage()
                 try stage.tool("swift", "n=$(($(cat '\(stage.root)/left') - 1)); echo $n > '\(stage.root)/left'; [ $n -lt 0 ] && exit \"$LAST\"; kill -SEGV $$")
@@ -199,7 +200,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a swift that cannot be started is named with its verb`() async throws {
                 do throws(Fleet.Error) {
                     _ = try await Fleet.Application.Test.swift(["package", "resolve", "-v"], in: "/no such folder")
@@ -209,7 +210,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the limits of a package without tests are measured as nothing, and what cannot be measured is said and fails nothing`() async throws {
                 let stage = try Self.stage("let package = Package(name: \"kit\")\n")
                 let none = try await stage.run("test", "--limits", in: "kit")
@@ -229,7 +230,7 @@
                 #expect(try Self.verbs(unbuilt) == ["--version", "package", "build"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `tests that cannot be compared with those required are said to be not counted, and fail nothing`() async throws {
                 let stage = try Self.stage()
                 let after = try await stage.run(["test", "--required"], in: "kit", environment: ["OTHER": "0"])
@@ -246,7 +247,7 @@
 
 #if Command && !os(Windows)
     extension `Fleet.Application.Test Tests` {
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the tests a run's events hold are not missing, and a skipped one is named with its comment`() async throws {
             let stage = try Fleet.Application.Stage()
             try stage.write("let package = Package(name: \"kit\", targets: [.testTarget(name: \"Kit Tests\")])\n", to: "kit/Package.swift")

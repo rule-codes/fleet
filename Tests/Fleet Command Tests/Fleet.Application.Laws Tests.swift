@@ -1,12 +1,13 @@
 #if Command && os(Linux)
     import Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Laws {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             typealias Coverage = `Fleet.Application.Coverage Tests`
 
             static let manifest = """

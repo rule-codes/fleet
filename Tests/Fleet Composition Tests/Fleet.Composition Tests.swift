@@ -5,6 +5,7 @@
     import Package_Manager
     import Package_Manager_Model
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Composition
@@ -784,7 +785,7 @@
             return root
         }
 
-        @Test(.timeLimit(.minutes(1))) func `a member's package links to the checkout and ends its manifest with the addition`() throws {
+        @Test(.hang) func `a member's package links to the checkout and ends its manifest with the addition`() throws {
             let root = try Self.root()
             defer { try? root.delete.recursive() }
             var prisms = `Fleet.Composition Tests`.prisms()

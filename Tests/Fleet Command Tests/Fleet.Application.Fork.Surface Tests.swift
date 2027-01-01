@@ -14,7 +14,7 @@
     extension Fleet.Application.Fork.Surface {
         @Suite struct Test {
             #if os(macOS)
-                @Test(.timeLimit(.minutes(10)))
+                @Test(.hang)
                 func `what the original obsoletes at the fork's version of macOS is not missing, and what it still offers there is`() async throws {
                     typealias Repository = Fleet.Application.Fork.Oracle.Test
                     let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")
@@ -41,7 +41,7 @@
                 }
             #endif
 
-            @Test(.timeLimit(.minutes(10)))
+            @Test(.hang)
             func `a package with a trait that is off by default is compared with it on, and with the default traits alone`() async throws {
                 typealias Repository = Fleet.Application.Fork.Oracle.Test
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")

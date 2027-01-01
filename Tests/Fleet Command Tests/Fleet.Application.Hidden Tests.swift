@@ -2,6 +2,7 @@
     import DWARF
     import Object_Code
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -68,7 +69,7 @@
                     try await stage.run(["hidden"] + options, exit: code, in: "kit", environment: ["ANSWERS": "\(stage.root)/answers"])
                 }
 
-                @Test(.timeLimit(.minutes(2)))
+                @Test(.hang)
                 func `a function that reads global state or calls one below that does is counted, and named where the state comes in`() async throws {
                     let stage = try await Self.stage()
                     let ended = try await Self.run(stage, "--lines")
@@ -95,7 +96,7 @@
                     #expect(try await Self.run(stage, "--build", "built").out == short.out)
                 }
 
-                @Test(.timeLimit(.minutes(2)))
+                @Test(.hang)
                 func `a call to outside brings a source in, one of a closure is not seen, and a package without either is clean`() async throws {
                     let source = """
                         import Glibc
@@ -114,7 +115,7 @@
                     #expect(try await Self.run(clean).out == "kit: 0 of 1 Swift functions read state they are not given; 0 unknown; 1 clean\n")
                 }
 
-                @Test(.timeLimit(.minutes(2)))
+                @Test(.hang)
                 func `without debug lines the entries are in the order of their names, and a name no tool reads stays as it is`() async throws {
                     let stage = try await Self.stage(isTraced: false)
                     try stage.tool("swift", Self.swift.replacing("demangle*)", with: "none*)"))
@@ -124,7 +125,7 @@
                     #expect(lines.elementsEqual(lines.sorted()))
                 }
 
-                @Test(.timeLimit(.minutes(2)))
+                @Test(.hang)
                 func `JSON holds the count of the package and then each entry`() async throws {
                     let stage = try await Self.stage()
                     let ended = try await Self.run(stage, "--json")
@@ -136,7 +137,7 @@
                     #expect(lines.dropFirst().allSatisfy { $0.hasPrefix(#"{"function":""#) && $0.contains(#""sources":["global"]"#) && $0.contains(#""lines":["Sources/Kit/Kit.swift:"#) })
                 }
 
-                @Test(.timeLimit(.minutes(2)))
+                @Test(.hang)
                 func `a build without release objects, and one that is no object file, cannot be read`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write("", to: "kit/Package.swift")

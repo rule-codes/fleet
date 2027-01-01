@@ -4,6 +4,7 @@
     import Process_Current
     import Fleet
     import Synchronization
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -38,7 +39,7 @@
                     return Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a change is committed as its author and stands on the branch of origin, and without one nothing is kept`() async throws {
                     let stage = try Fleet.Application.Stage()
                     _ = try await stage.repository("origin")
@@ -51,7 +52,7 @@
                     #expect(try await stage.run(["sweep", "keep"] + options, environment: stage.redirected).out == "Nothing to keep in work/sweeps.\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a push that another one beat is tried again on top of it, and given up after five tries`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("git", "case \"$*\" in *--cached*) exit 1;; *push*) if [ -e again ]; then exit 0; fi; touch again; exit 1;; esac")
@@ -68,7 +69,7 @@
                     #expect(try await Self.said(stage, waiting: [], isCancelled: true, exit: 1) == "The commit could not be pushed to sweeps after 5 tries.\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `what cannot be added or committed is named, and a commit needs its message`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("git", "exit 1")

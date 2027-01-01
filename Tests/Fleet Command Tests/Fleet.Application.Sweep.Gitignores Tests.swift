@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -21,7 +22,7 @@
             return sha
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the canonical part is written, the lines below it stay, and a hand-written or losing file is left`() async throws {
             let stage = try Fleet.Application.Stage()
             let site = "\(stage.root)/site"
@@ -52,7 +53,7 @@
             #expect(try !stage.exists("work/gitignorecheckouts"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a canon that would ignore a tracked file is not written`() async throws {
             let stage = try Fleet.Application.Stage()
             let site = "\(stage.root)/site"

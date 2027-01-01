@@ -1,12 +1,13 @@
 #if Command
     import Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Reader {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             static let versions = ["d": 21, "c": 21, "b": 20, "a": 20]
 
             @Test

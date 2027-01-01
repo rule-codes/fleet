@@ -2,6 +2,7 @@
     import Command
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -23,7 +24,7 @@
                 #expect([command.grew, command.marks, command.work, command.compared] == ["g", "m", "w", "c"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a fork is compared with its upstream's newest tag and marked, and one that cannot be is a warning`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let manifest =
@@ -54,7 +55,7 @@
                 #expect(try !stage.exists("work/compared/gone"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `no fork that grew leaves an empty list, and a folder that cannot be made or a file that cannot be written ends with the status 2`() async throws {
                 let stage = try Fleet.Application.Stage()
                 #expect(try await stage.run("fork", "upstreams").out.isEmpty)

@@ -2,6 +2,7 @@
     import Command
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -161,7 +162,7 @@
 
             static func line(_ name: Swift.String, _ value: Swift.String) -> Swift.String { "benchmark \(name): \(value) ns per operation, median of 10 runs\n" }
 
-            @Test(.timeLimit(.minutes(5))) func `a slower commit is measured a second time and ends with 1`() async throws {
+            @Test(.hang) func `a slower commit is measured a second time and ends with 1`() async throws {
                 let (scene, before, after) = try await Self.scene(before: Self.line("pause", "100"), after: Self.line("pause", "120"))
                 defer { scene.remove() }
                 let ended = try await Self.ended(scene, with: .exitCode(1))
@@ -181,7 +182,7 @@
                 #expect(try scene.text("taken") == "pins\n")
             }
 
-            @Test(.timeLimit(.minutes(5))) func `a commit that is not slower is measured once and ends with 0`() async throws {
+            @Test(.hang) func `a commit that is not slower is measured once and ends with 0`() async throws {
                 let (scene, before, after) = try await Self.scene(before: Self.line("pause", "100"), after: Self.line("pause", "100") + Self.line("new", "1"))
                 defer { scene.remove() }
                 let ended = try await Self.ended(scene, with: .exitCode(0), json: true)
@@ -196,7 +197,7 @@
                 #expect(try scene.text("asked").split(separator: "\n").count == 12)
             }
 
-            @Test(.timeLimit(.minutes(5)), arguments: ["no tests found\n", "No matching test cases were run\n"])
+            @Test(.hang, arguments: ["no tests found\n", "No matching test cases were run\n"])
             func `a package without a benchmark is empty`(_ said: Swift.String) async throws {
                 let (scene, _, _) = try await Self.scene(before: said, after: said)
                 defer { scene.remove() }
@@ -204,7 +205,7 @@
                 #expect(ended.out == "empty: no test that matches [Bb]enchmark prints a line \"benchmark <name>: <number> ns per operation\"\n")
             }
 
-            @Test(.timeLimit(.minutes(5))) func `what keeps the command from measuring is said, and it ends with 2`() async throws {
+            @Test(.hang) func `what keeps the command from measuring is said, and it ends with 2`() async throws {
                 let (scene, _, _) = try await Self.scene(before: "Test pause() failed\n", after: "")
                 defer { scene.remove() }
                 #expect(try await Self.ended(scene, with: .exitCode(2), against: "").err == "rule codes benchmark: --against names no commit\n")

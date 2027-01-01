@@ -3,6 +3,7 @@
         import Environment
         import Fleet
         import Fleet_Limits
+        import Standard_Library_Extensions_Test_Support
         import Testing
 
         @testable import Fleet_Command
@@ -65,7 +66,7 @@
                 #expect(killed.lines.last == "  dies() (Tests/Kit Tests/Kit Tests.swift:8)")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a run is told by its code, its log and its folder of its own, which is gone after it`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.tool("swift", "echo \"unexpected signal code 6\"; ls \"$TMPDIR\" > \"$TMPDIR/seen\"; exit 3")
@@ -82,7 +83,7 @@
                 #expect(try stage.calls == ["swift test --event-stream-version 6.3 --event-stream-output-path \(stage.calls.first?.split(separator: " ").last ?? "")"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a run whose shell is killed has the signal's code, and what it left is read`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.tool(
@@ -105,7 +106,7 @@
                 #expect(try stage.text("folder").hasPrefix("\(stage.root)/rule-test-"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `without a temporary folder of the environment the run's folder is in tmp`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.tool("swift", "for word; do last=$word; done; echo \"$last\" > '\(stage.root)/file'")

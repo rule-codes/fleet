@@ -2,6 +2,7 @@
     import File_System
     import Fleet
     import Fleet_Composition
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -129,7 +130,7 @@
             #expect(!File.System.Stat.exists(at: File.Path("\(root)/Tests/\(Fleet.Application.Sweep.Pinned.file)")))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the versions of a list stand beside a package and its tests while it is pinned, and its own pin files come back`() async throws {
             let stage = try Fleet.Application.Stage()
             for file in ["Package.swift", "Tests/Package.swift", "Tests/Package.resolved"] { try stage.write("own \(file)\n", to: "top/\(file)") }
@@ -170,7 +171,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a checkout is judged by the mirror it came from, and one that is no repository stands at no commit`() async throws {
             let stage = try Fleet.Application.Stage()
             try stage.write("a\n", to: "checkouts/leaf/file")
@@ -197,7 +198,7 @@
             #expect(try Fleet.Application.Sweep.Pinned.mismatch(in: "\(stage.root)/none", at: heads) == nil)
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a package that is pinned in the release form takes a renamed dependency by its present name`() async throws {
             let stage = try Fleet.Application.Stage()
             try stage.write(Self.manifest("top", target: "Top", dependency: ".package(url: \"https://github.com/rule-codes/old\", branch: \"main\")"), to: "top/Package.swift")

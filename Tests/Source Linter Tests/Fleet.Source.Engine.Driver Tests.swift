@@ -9,10 +9,11 @@
     import Source_Linter
     import Source_Measurement
     import Source_Profile
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     extension Fleet.Source.Engine.Driver {
-        @Suite(.timeLimit(.minutes(1))) struct Test {
+        @Suite(.hang) struct Test {
             static func rule(_ controls: [Lint.Rule.Control]) -> Lint.Rule {
                 Lint.Rule(
                     id: "no b",

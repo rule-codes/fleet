@@ -1,5 +1,6 @@
 #if Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -36,7 +37,7 @@
             }
 
             #if !os(Windows)
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `each log at any depth that names a failure is one group, and a named one is shown whole`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write("a\nFatal error: x\nb", to: "logs/deep/one.log")
@@ -53,7 +54,7 @@
                     #expect(try await stage.run("sweep", "failures", "--whole", "three", "long").out == "::group::long/three\n\(long.dropLast())\n::endgroup::\nLogs with failing tests: 0\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a log that cannot be read ends with the status 2`() async throws {
                     let stage = try Fleet.Application.Stage()
                     let made = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", "mkdir \"$1/logs\" && ln -s none \"$1/logs/a.log\"", "sh", stage.root])

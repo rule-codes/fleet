@@ -1,12 +1,13 @@
 #if Command && !os(Windows)
     import Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Unused {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             static func symbol(_ name: Swift.String, in file: Swift.String) -> Swift.String {
                 """
                 {"kind": {"identifier": "swift.struct", "displayName": "Structure"}, "identifier": {"precise": "s:3Kit\(name.count)\(name)V", "interfaceLanguage": "swift"},

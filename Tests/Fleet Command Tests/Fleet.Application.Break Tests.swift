@@ -105,7 +105,7 @@
                 }
                 """
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `only a real gap is reported: not what the compiler refuses, what only a debug build tests, or what a random failure hides`() async throws {
                 let root = "\(try Fleet.Application.Test.Required.here(json: false).root)/.build/break tests/shapes"
                 Fleet.Application.Sweep.remove(root)

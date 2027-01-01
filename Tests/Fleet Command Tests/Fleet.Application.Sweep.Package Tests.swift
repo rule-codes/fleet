@@ -151,7 +151,7 @@
                 #expect(!File.System.Stat.exists(at: try File.Path(folder)))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `linux-default builds each package with its own default traits: one that names the trait it uses is green, one that does not is red`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-package-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-package-"))"
@@ -311,7 +311,7 @@
                 #expect(run.results.map(\.state) == [.green], "\(run.results.map(\.detail))")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a step the group's deadline stops is notrun, not red`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-package-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-package-late-"))"

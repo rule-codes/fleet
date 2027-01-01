@@ -1,5 +1,6 @@
 #if Command && os(Linux)
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -71,7 +72,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `code that branches on a secret or looks it up in a table fails, at its line`() async throws {
             let stage = try Fleet.Application.Stage()
             try await Self.build("branching(count); looking(count);", in: stage)
@@ -81,7 +82,7 @@
             #expect(ran.out.contains("    address Sources/Kit/kit.c:12 in looking; marked at Sources/Kit/kit.c:11"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `code that only counts in public and calculates with the secret passes`() async throws {
             let stage = try Fleet.Application.Stage()
             try await Self.build("steady(count, count + 9);", in: stage)
@@ -89,14 +90,14 @@
             #expect(ran.out.hasPrefix("kit (Release, a compiler its object files do not name): 1 marks ran; 0 lines depended on a secret (branch 0, address 0); 0 unknown; 0 traps; 1 releases; "))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a mark on a copy that the code does not use does not pass`() async throws {
             let stage = try Fleet.Application.Stage()
             try await Self.build("copied(count);", in: stage)
             #expect(try await stage.run("secrets", "--run", exit: 1, in: "kit").out.contains("not proven: "))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a run without a mark, with a test that fails or without tests ends with the status 2`() async throws {
             let stage = try Fleet.Application.Stage()
             try await Self.build("", in: stage)

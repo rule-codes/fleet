@@ -3,12 +3,13 @@
     import Source_Swift
     import Fleet
     import Fleet_Counted
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet::Fleet.Counted.Baseline {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             @Test
             func `what is kept is sorted by target and call, and read back as it was`() throws {
                 let baseline = Fleet::Fleet.Counted.Baseline(

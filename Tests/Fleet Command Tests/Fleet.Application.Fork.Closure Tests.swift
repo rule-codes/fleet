@@ -4,11 +4,12 @@
     import JSON
     import Fleet
     import Fleet_Fork
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.timeLimit(.minutes(2))) struct `Fleet.Application.Fork.Closure Tests` {
+    @Suite(.hang) struct `Fleet.Application.Fork.Closure Tests` {
         typealias Closure = Fleet.Application.Fork.Closure
 
         static let mit =

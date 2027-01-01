@@ -4,6 +4,7 @@
     import File_System
     import Fleet
     import Fleet_Composition
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -491,7 +492,7 @@
                 try await Fleet.Application.Stage().run(["workspace"] + options, exit: code)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the command names each file it wrote and what it could not read, and looks for Xcode's data in the home folder`() async throws {
                 let root = try Self.fixture()
                 defer { Fleet.Application.Sweep.remove(root) }
@@ -513,7 +514,7 @@
                 #expect(home.err == "rule codes workspace: no resolution of shop in \(root)/Library/Developer/Xcode/DerivedData: only the members' asks for traits are read\n")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a folder that is no workspace, or a member that cannot be read, ends with the status 2`() async throws {
                 let root = try Self.fixture()
                 defer { Fleet.Application.Sweep.remove(root) }
@@ -522,7 +523,7 @@
                 #expect(try await Self.run("\(root)/shop.xcworkspace", exit: 2).err.hasPrefix("rule codes workspace: "))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `without a home folder and a folder for temporary files, the root and /tmp take their place`() async throws {
                 let root = try Self.fixture()
                 defer { Fleet.Application.Sweep.remove(root) }

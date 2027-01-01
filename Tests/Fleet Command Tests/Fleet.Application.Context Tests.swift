@@ -9,6 +9,7 @@
     import JSON
     import Fleet
     import Fleet_Checkout
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -169,7 +170,7 @@
                 #expect(work.line.hasSuffix("Targets: Kit, Kit Tests."))
             }
 
-            @Test(.tested, .timeLimit(.minutes(5))) func `a checkout without a package at this place names the folders that hold one`() async throws {
+            @Test(.tested, .hang) func `a checkout without a package at this place names the folders that hold one`() async throws {
                 let fixture = try Self.checkout(manifests: ["Leaf/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
                 let address = try Self.stand(in: "\(fixture.root.path)")
@@ -181,7 +182,7 @@
                 #expect(answer.text.contains("# Rules a tool checks: `rule codes lint` reports a breach\n\nLint judges a package, and there is none here. Run this command in one of these folders"))
             }
 
-            @Test(.tested, .timeLimit(.minutes(5))) func `a silent host is said first in its part, the rules a tool checks still follow, and the exit status is 1`() async throws {
+            @Test(.tested, .hang) func `a silent host is said first in its part, the rules a tool checks still follow, and the exit status is 1`() async throws {
                 let fixture = try Self.checkout(manifests: ["Leaf/Package.swift": Self.leaf])
                 defer { try? fixture.root.delete.recursive() }
                 let answer = try await Fleet.Application.Context().answer(at: fixture.checkout, asking: "file://\(fixture.root.path)/none.json")
@@ -362,7 +363,7 @@
             )
         }
 
-        @Test(.tested, .timeLimit(.minutes(5))) func `no package in the checkout is said in both parts`() async throws {
+        @Test(.tested, .hang) func `no package in the checkout is said in both parts`() async throws {
             let fixture = try Self.checkout(manifests: ["Notes.md": "a note"])
             defer { try? fixture.root.delete.recursive() }
             let answer = try await Fleet.Application.Context(part: "rules").answer(at: fixture.checkout, asking: "")
@@ -371,7 +372,7 @@
             #expect(!answer.text.contains(Fleet.Application.Context.unchecked))
         }
 
-        @Test(.tested, .timeLimit(.minutes(5))) func `a checkout without a commit has no rules to list`() async throws {
+        @Test(.tested, .hang) func `a checkout without a commit has no rules to list`() async throws {
             let fixture = try Self.checkout(manifests: Self.both)
             defer { try? fixture.root.delete.recursive() }
             let empty = File.Path("\(fixture.root.path)/empty")
@@ -435,7 +436,7 @@
                 */roles.json) echo '{"roles":[]}' ;;
                 """
 
-            @Test(.tested, .timeLimit(.minutes(5))) func `the rules of the package are listed by its class, for the kinds of the work`() async throws {
+            @Test(.tested, .hang) func `the rules of the package are listed by its class, for the kinds of the work`() async throws {
                 let (fixture, scene) = try await Self.served("\(Self.facts)\n*) exit 22 ;;\nesac")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
@@ -451,7 +452,7 @@
                 }
             }
 
-            @Test(.tested, .timeLimit(.minutes(5))) func `a list past the bound is counted, and printed whole when it is asked for alone`() async throws {
+            @Test(.tested, .hang) func `a list past the bound is counted, and printed whole when it is asked for alone`() async throws {
                 let (fixture, scene) = try await Self.served("\(Self.facts.replacing("rule-codes/kit", with: "rule-codes/other"))\n*) cat \"$(dirname \"$0\")/../guidance.json\" ;;\nesac")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
@@ -471,7 +472,7 @@
                 }
             }
 
-            @Test(.tested, .timeLimit(.minutes(5))) func `when the facts of rule.codes are not read the rules are listed all the same, and it is said`() async throws {
+            @Test(.tested, .hang) func `when the facts of rule.codes are not read the rules are listed all the same, and it is said`() async throws {
                 let (fixture, scene) = try await Self.served("echo 'curl: (22) returned error: 404' >&2; exit 22")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
@@ -486,7 +487,7 @@
                 }
             }
 
-            @Test(.tested, .timeLimit(.minutes(5))) func `the command prints the texts of the address in the environment, and says when the rules cannot be listed`() async throws {
+            @Test(.tested, .hang) func `the command prints the texts of the address in the environment, and says when the rules cannot be listed`() async throws {
                 let (fixture, scene) = try await Self.served("case \"$last\" in https:*) echo 'curl: (22) returned error: 404' >&2; exit 22 ;; *) cat \"$(dirname \"$0\")/../guidance.json\" ;; esac")
                 defer { try? fixture.root.delete.recursive() }
                 let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardOutputContent]) { [scene = scene as Scene] in
@@ -503,7 +504,7 @@
                 #expect(try scene.text("asked").contains("\(Fleet.Inventory.location)\n"))
             }
 
-            @Test(.tested, .timeLimit(.minutes(5))) func `curl that says nothing is named by how it ended, and no curl at all is said`() async throws {
+            @Test(.tested, .hang) func `curl that says nothing is named by how it ended, and no curl at all is said`() async throws {
                 let scene = try Scene()
                 defer { scene.remove() }
                 try await scene.program("curl", "echo \"$7\" >> '\(scene.root)/asked'; [ -e '\(scene.root)/said' ] && echo 'curl: (7) nobody is there' >&2; exit 7")
@@ -522,7 +523,7 @@
                 }
             }
 
-            @Test(.tested, .timeLimit(.minutes(5))) func `an address that refuses the facts is asked again without them, and the address in the program is the default`() async throws {
+            @Test(.tested, .hang) func `an address that refuses the facts is asked again without them, and the address in the program is the default`() async throws {
                 let (fixture, scene) = try await Self.served("case \"$last\" in *leaf=*) exit 22 ;; *) cat \"$(dirname \"$0\")/../guidance.json\" ;; esac")
                 defer { try? fixture.root.delete.recursive() }
                 let result = await #expect(processExitsWith: .exitCode(0), observing: [\.standardOutputContent]) { [scene = scene as Scene] in

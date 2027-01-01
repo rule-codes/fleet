@@ -9,7 +9,7 @@
     @testable import Fleet_Command
 
     @Suite struct `Fleet.Application.Sweep.Readmes Tests` {
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a README the generator changed is committed to main and judged by the next sweep, and only a refused or a person's one is red`() async throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-readmes-tests", key: "", suffix: "")
             let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-readmes-"))"
@@ -60,7 +60,7 @@
         }
 
         #if !os(Windows)
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the command says what became of each red README, names its run in the commit and leaves no checkout`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let site = "\(stage.root)/site"
@@ -110,7 +110,7 @@
                 #expect(written == readme(renews ? "€2,000" : price, "Written since."))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `on GitHub the command says for each organization that no token was given`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write("", to: "work/readme-1.jsonl")
@@ -119,7 +119,7 @@
                 #expect(ended.out.split(separator: "\n").count { $0.hasPrefix("::warning::PUSH_TOKEN_RULE_") } == 4)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `without a token for its organization a README is owed and no repository is red`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write("# pair\n", to: "work/readmes/pair.md")
@@ -133,7 +133,7 @@
                 #expect(try stage.text("work/readme-1.jsonl").contains(#""state":"notrun""#))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a folder that is absent and a line that is no README's are errors`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let absent = try await stage.run("sweep", "readmes", "--work", "absent", exit: 2)

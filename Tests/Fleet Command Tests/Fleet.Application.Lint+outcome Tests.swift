@@ -12,13 +12,14 @@
     import Source_Report
     import Synchronization
     import Fleet_Policy
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
     @testable import Fleet_Source
 
     extension Fleet.Application.Lint {
-        @Suite(.tested, .timeLimit(.minutes(5))) struct `Outcome Test` {
+        @Suite(.tested, .hang) struct `Outcome Test` {
             typealias Lint = Fleet.Application.Lint
             typealias Stage = Fleet.Application.Stage
 

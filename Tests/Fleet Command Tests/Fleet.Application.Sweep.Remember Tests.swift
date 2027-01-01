@@ -6,12 +6,13 @@
     import Fleet
     import Fleet_Sweep
     import Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Remember {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             typealias Stage = Fleet.Application.Stage
 
             static func run(_ stage: Stage, _ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Stage.Ended {

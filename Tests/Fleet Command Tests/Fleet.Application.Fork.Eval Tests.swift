@@ -115,7 +115,7 @@
                 product: #".product(name: "Benchmark", package: "package-benchmark")"#
             )
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the original's plain benchmark programs run on both sides, a gap is named, and what gave no count is too`() async throws {
                 let measured = try await Measured(
                     original: ["Benchmarks/Package.swift": Self.benchmarks(), "Benchmarks/Package.resolved": "{}"],
@@ -149,7 +149,7 @@
                 #expect(try !measured.stage.exists("work/rule-forks-a-m/fork/m/Benchmarks/Package.resolved"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `package-benchmark's thresholds are read on both sides, and a benchmark without one in the fork is named`() async throws {
                 let measured = try await Measured(original: ["Benchmarks/Package.swift": Self.package], fork: [:])
                 try measured.stage.write(
@@ -202,7 +202,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the forks that the fork's manifest takes stand in the place of their originals in its benchmarks`() async throws {
                 let taking = Measured.library.replacing(
                     #"name: "m", "#,
@@ -241,7 +241,7 @@
                 #expect(try await measured.eval(exit: 2).contains("swift package edit left no copy of package-benchmark"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `where no load gives a measure, each load's reason is said and the command ends with 2`() async throws {
                 let measured = try await Measured(original: ["Package.swift": Self.package], fork: [:])
                 let said = try await measured.eval(exit: 2)
@@ -253,7 +253,7 @@
                 #expect(try !measured.stage.exists("out.json"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `benchmarks of the original that gave no measure are named by their folder, and their package is not the fork's own load`() async throws {
                 let measured = try await Measured(original: ["Benchmarks/Package.swift": Self.package], fork: [:])
                 let said = try await measured.eval(exit: 2)
@@ -261,7 +261,7 @@
                 #expect(said.contains("the fork's own load: the original has a package in Benchmarks too, and its benchmarks gave no measure"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a package in the fork's Benchmarks that holds no benchmark gives no measure and no reason`() async throws {
                 let measured = try await Measured(original: [:], fork: ["Benchmarks/Package.swift": Measured.library])
                 #expect(try await measured.eval(exit: 2).contains("the fork's own load: it gave no measure and no reason"))
@@ -306,7 +306,7 @@
                 exit 0
                 """
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a collections benchmark is counted for each pass, and its instructions only where its time is worse`() async throws {
                 let measured = try await Measured(original: ["Benchmarks/Package.swift": Self.collections], fork: [:], programs: ["KitBenchmarks": Self.tasks])
                 try measured.stage.tool("valgrind", Self.valgrind)
@@ -324,7 +324,7 @@
                 #expect(try measured.measures() == ["Box add allocations 4 6"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `without valgrind no instructions are counted`() async throws {
                 let measured = try await Measured(original: ["Benchmarks/Package.swift": Self.collections], fork: [:], programs: ["KitBenchmarks": Self.tasks])
                 try measured.stage.tool("valgrind", "exit 1")
@@ -332,7 +332,7 @@
                 #expect(try measured.measures() == ["Box add allocations 4 6", "Box add wall 4 6"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a program that valgrind cannot run on one side has no instructions`() async throws {
                 let measured = try await Measured(original: ["Benchmarks/Package.swift": Self.collections], fork: [:], programs: ["KitBenchmarks": Self.tasks])
                 try measured.stage.tool("valgrind", "case \"$*\" in */fork/*) exit 0 ;; esac\n\(Self.valgrind)")
@@ -340,7 +340,7 @@
                 #expect(try measured.measures() == ["Box add allocations 4 6", "Box add wall 4 6"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a package of benchmarks that only the fork holds runs against the original too`() async throws {
                 let measured = try await Measured(original: [:], fork: ["Benchmarks/Package.swift": Self.benchmarks()], programs: ["KitBenchmarks": Measured.counting])
                 let said = try await measured.eval()
@@ -382,7 +382,7 @@
                 return measured
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `each operation of the fork's input program is counted by itself over the inputs both sides answer alike`() async throws {
                 let measured = try await Self.input()
                 let said = try await measured.eval()
@@ -391,7 +391,7 @@
                 #expect(said.contains(", under the fork's own load: "))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `an input program whose sides answer no input alike measures nothing`() async throws {
                 let measured = try await Self.input()
                 try measured.stage.write(Self.same.replacing(#"0\tgives\ta\t\n"#, with: #"0\tends\t\t1\n"#), to: "programs/Same")
@@ -420,7 +420,7 @@
                 return measured
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `each suite of the original's tests is a process of its own, less what a run of nothing costs`() async throws {
                 let measured = try await Self.tests()
                 let said = try await measured.eval()
@@ -430,7 +430,7 @@
                 #expect(said.contains("not measured: M_Tests.Broken: in the original: "))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a test file that does not compile in the fork is set aside on both sides`() async throws {
                 let files = ["Package.swift": Measured.tested.replacing("Tests/M Tests", with: "Tests"), "Tests/A.swift": "import Testing\n"]
                 let measured = try await Measured(original: files, fork: files, programs: ["M Tests-test-runner": Self.suite])
@@ -450,7 +450,7 @@
                 #expect(try measured.measures().contains("M_Tests.Kit allocations 4 6"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `an original without pins that does not build is not built again`() async throws {
                 let files = ["Package.swift": Measured.tested, "Tests/M Tests/A.swift": "import Testing\n"]
                 let measured = try await Measured(original: files, fork: files)
@@ -460,7 +460,7 @@
                 #expect(!said.contains("Package.resolved"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `an original that does not build with the versions it pins is built once more without them`() async throws {
                 let measured = try await Self.tests()
                 try measured.stage.write(
@@ -482,7 +482,7 @@
                 #expect(try await measured.eval(exit: 2).contains("failed outside the upstream's tests: error: no"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `sides that share no suite, and suites whose runs leave no counts, are said`() async throws {
                 let apart = try await Self.tests(listing: "[ \"$side\" = fork ] || echo 'M_Tests.Kit/a()'\n")
                 #expect(try await apart.eval(exit: 2).contains("the two sides share no test suite"))
@@ -491,7 +491,7 @@
                 #expect(try await silent.eval(exit: 2).contains("a run of no test left no counts"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a fork without a baseline, a counter that does not compile and a build that names no folder are refused by name`() async throws {
                 let measured = try await Measured(original: ["Benchmarks/Package.swift": Self.benchmarks()], fork: [:], programs: ["KitBenchmarks": Measured.counting])
                 try measured.state(baseline: nil)
@@ -514,7 +514,7 @@
                 #expect(try await measured.eval(exit: 2).contains("the counter does not compile: no such header"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the commit asked for is measured, and a comparison that cannot be read stops nothing`() async throws {
                 let measured = try await Measured(original: ["Package.swift": Self.benchmarks()], fork: [:], programs: ["KitBenchmarks": Measured.counting])
                 let first = try await Fleet.Application.Sweep.Lint.run(["git", "-C", "\(measured.stage.root)/checkout", "rev-parse", "HEAD"]).out.filter { !$0.isWhitespace }

@@ -352,7 +352,7 @@
             }
 
             #if os(macOS)
-                @Test(.timeLimit(.minutes(10)))
+                @Test(.hang, .bug("https://github.com/rule-codes/Issues/issues/442"))
                 func `a built test bundle lists a suite that extends the library's type`() async throws {
                     let folder = "/tmp/rule-bundle-\(Swift.Int.random(in: 0..<1_000_000_000))"
                     defer { Fleet.Application.Sweep.remove(folder) }

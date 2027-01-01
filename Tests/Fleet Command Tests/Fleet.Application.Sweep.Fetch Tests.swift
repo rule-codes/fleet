@@ -3,12 +3,13 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Fetch {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             static func manifest(_ name: Swift.String, taking others: Swift.String...) -> Swift.String {
                 let taken = others.map { ".package(url: \"https://github.com/\($0)\", branch: \"main\")" }.joined(separator: ", ")
                 return "// swift-tools-version: 6.4\nimport PackageDescription\nlet package = Package(name: \"\(name)\", dependencies: [\(taken)])\n"

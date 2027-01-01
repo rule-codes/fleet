@@ -4,11 +4,12 @@
     import File_System
     import Fleet
     import Fleet_Counted
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.timeLimit(.minutes(5)))
+    @Suite(.hang)
     struct `Fleet.Application.Allocations+report Tests` {
         typealias Allocations = Fleet.Application.Allocations
         typealias Outer = `Fleet.Application.Allocations+counted Tests`

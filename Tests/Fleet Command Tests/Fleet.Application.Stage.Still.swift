@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Clock_Concurrency
     import Fleet
     import Synchronization
 
@@ -6,9 +7,9 @@
 
     extension Fleet.Application.Stage {
         final class Still: Swift.Clock {
-            typealias Instant = Swift.ContinuousClock.Instant
+            typealias Instant = Clock::Clock.Immediate.Instant
 
-            let now = Swift.ContinuousClock.now
+            let now = Clock::Clock.Immediate().now
             let minimumResolution = Swift.Duration.zero
             let slept = Mutex<[Swift.Duration]>([])
             let isCancelled: Swift.Bool

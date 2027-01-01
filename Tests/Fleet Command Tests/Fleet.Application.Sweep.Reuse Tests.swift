@@ -8,12 +8,13 @@
     import Sweep
     import Fleet_Policy
     import Fleet_Policy_Test_Support
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Reuse {
-        @Suite(.tested, .timeLimit(.minutes(5))) struct Test {
+        @Suite(.tested, .hang) struct Test {
             typealias Stage = Fleet.Application.Stage
             typealias Node = Fleet::Fleet.Composition.Plan.Node
 

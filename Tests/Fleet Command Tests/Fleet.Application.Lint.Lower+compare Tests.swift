@@ -4,12 +4,13 @@
     import Git_Client
     import Fleet
     import Fleet_Compare
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Lint.Lower.Test {
-        @Suite(.timeLimit(.minutes(5))) struct `Compare Test` {
+        @Suite(.hang) struct `Compare Test` {
             typealias Lower = Fleet.Application.Lint.Lower
             typealias Fixture = Fleet.Application.Lint.Comparison.Test.Fixture
 

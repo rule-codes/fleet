@@ -2,12 +2,13 @@
     import JSON
     import Fleet
     import Fleet_Composition
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Graph {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             typealias Fetch = Fleet.Application.Sweep.Fetch.Test
 
             static func stage() throws -> Fleet.Application.Stage {

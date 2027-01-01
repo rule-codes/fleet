@@ -13,6 +13,7 @@
     import Source
     import Source_Swift
     import Tagged
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -261,7 +262,7 @@
             _ = try JSON.parse(line)
         }
 
-        @Test(.timeLimit(.minutes(30)))
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
         func `a count with a call that crashes and one that hangs ends, names both and counts the rest`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
@@ -291,7 +292,7 @@
             #expect(failures.contains("the hand-written counted call \"Gate.kept() waits before it is counted\" timed out"), "\(failures)")
         }
 
-        @Test(.timeLimit(.minutes(30)))
+        @Test(.hang)
         func `what the first instantiation of a generic call allocates is not counted`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
@@ -319,7 +320,7 @@
 
             """
 
-        @Test(.timeLimit(.minutes(30)))
+        @Test(.hang)
         func `two calls that differ only by their result are both counted`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }
@@ -343,7 +344,7 @@
             )
         }
 
-        @Test(.timeLimit(.minutes(30)))
+        @Test(.hang)
         func `a type generated into a Types module since the pushed head is counted, without a checkout given`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }

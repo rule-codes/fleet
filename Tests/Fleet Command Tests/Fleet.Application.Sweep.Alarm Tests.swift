@@ -1,12 +1,13 @@
 #if Command && !os(Windows)
     import Fleet
     import Fleet_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Alarm {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             static let title = "The linux check of the sweep does not measure"
 
             static let issues = """

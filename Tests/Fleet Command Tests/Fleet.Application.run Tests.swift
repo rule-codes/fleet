@@ -48,7 +48,7 @@
             }
         }
 
-        @Test(.hang)
+        @Test(.hang, .bug("https://github.com/rule-codes/Issues/issues/442"))
         func `a change in the engine alone gives an instance's lint rules another id`() async throws {
             let stage = try Fleet.Application.Stage()
             try stage.write("// rules\n", to: "instance/Sources/Rules/Rules.swift")

@@ -4,12 +4,13 @@
     import Git
     import Git_Client
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Lint.Counted {
-        @Suite(.timeLimit(.minutes(5))) struct `Faked Test` {
+        @Suite(.hang) struct `Faked Test` {
             typealias Counted = Fleet.Application.Lint.Counted
             typealias Checkout = Fleet.Application.Lint.Counted.Checkout
             typealias Stage = Fleet.Application.Stage

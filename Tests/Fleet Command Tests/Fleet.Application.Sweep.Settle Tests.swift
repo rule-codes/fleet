@@ -4,12 +4,13 @@
     import JSON
     import Fleet
     import Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Settle {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             @Test
             func `each option is taken under its name`() throws {
                 let options = ["--work", "w", "--sweeps", "s", "--platform", "p", "--aside"]

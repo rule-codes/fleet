@@ -3,6 +3,7 @@
     import Fleet
     import Fleet_Fork
     import Fleet_Source
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -54,7 +55,7 @@
                 return stage
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a fork's own declarations are counted beside those of the version it matches`() async throws {
                 let stage = try await Self.stage()
                 let head = try await stage.repository("fork", origin: "https://github.com/rule-forks/m")

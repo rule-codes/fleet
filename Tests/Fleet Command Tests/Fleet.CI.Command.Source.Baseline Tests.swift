@@ -1,4 +1,5 @@
 #if Command
+    import Clock_Concurrency
     import File_System
     import Process
     import Fleet
@@ -197,12 +198,12 @@
             }
 
             final class Skipping: Swift.Clock {
-                let now = Swift.ContinuousClock.now
+                let now = Clock::Clock.Immediate().now
                 let slept = Mutex<[Swift.Duration]>([])
 
                 var minimumResolution: Swift.Duration { .zero }
 
-                func sleep(until deadline: Swift.ContinuousClock.Instant, tolerance: Swift.Duration?) async throws {
+                func sleep(until deadline: Clock::Clock.Immediate.Instant, tolerance: Swift.Duration?) async throws {
                     slept.withLock { $0.append(now.duration(to: deadline)) }
                 }
             }
@@ -312,11 +313,11 @@
             }
 
             struct Ended: Swift.Clock {
-                let now = Swift.ContinuousClock.now
+                let now = Clock::Clock.Immediate().now
 
                 var minimumResolution: Swift.Duration { .zero }
 
-                func sleep(until deadline: Swift.ContinuousClock.Instant, tolerance: Swift.Duration?) async throws { throw CancellationError() }
+                func sleep(until deadline: Clock::Clock.Immediate.Instant, tolerance: Swift.Duration?) async throws { throw CancellationError() }
             }
 
             @Test(.hang) func `a wait that is cut short goes on to the next attempt`() async throws {

@@ -6,6 +6,7 @@
     import Fleet_Source_Workspace
     import Source_Execution
     import Source_Measurement
+    import Standard_Library_Extensions_Test_Support
     import Testing
     import Version
 
@@ -172,7 +173,7 @@
         }
     }
 
-    @Test(.tested, .timeLimit(.minutes(1)))
+    @Test(.tested, .hang)
     func `a negative control that trips its rule as declared is clean evidence, and its finding is not a Quality finding`() async throws {
         let (measurement, runs) = try await measure(findingsPerFile: 1)
         #expect(runs == [["/repo/Sources/Owned.swift", "/repo/\(compound)"]])
@@ -190,7 +191,7 @@
         }
     }
 
-    @Test(.tested, .timeLimit(.minutes(1)), arguments: [0, 2])
+    @Test(.tested, .hang, arguments: [0, 2])
     func `a negative control that stops tripping its rule, or trips it differently, fails`(
         _ findings: Swift.Int
     ) async throws {

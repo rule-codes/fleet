@@ -8,6 +8,7 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
     import Version
 
@@ -40,7 +41,7 @@
             return lists
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the lists of a change hold every dependent as a row and differ in the changed repository alone, and compare judges their records`() async throws {
             let work = try Listings.folder()
             defer { Fleet.Application.Sweep.remove(work) }
@@ -88,7 +89,7 @@
             #expect(try !command.comparisons()[0].passed)
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a change in two repositories is one pair of lists, and compare answers for each with the whole set`() async throws {
             let work = try Listings.folder()
             defer { Fleet.Application.Sweep.remove(work) }
@@ -132,7 +133,7 @@
             #expect(command.also == ["x 1 2", "y 3 4"])
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the two lists are kept by their digests, with a dependent that cannot be read as a row, and one that takes a package by its former name`() async throws {
             let stage = try Fleet.Application.Stage()
             var heads: [Swift.String] = []
@@ -201,7 +202,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a former name that only the commit before the change writes is asked for, and composed as the present one`() async throws {
             let work = try Listings.folder()
             defer { Fleet.Application.Sweep.remove(work) }
@@ -239,7 +240,7 @@
             #expect(lists.before.versions.isEmpty)
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a dependent that asks for a trait the change adds is a row of both lists, with the versions of what it takes from outside`() async throws {
             let work = try Listings.folder()
             defer { Fleet.Application.Sweep.remove(work) }
@@ -318,7 +319,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `former names no head lists are asked of GitHub, and each that moved is said in order and composed`() async throws {
             let stage = try Fleet.Application.Stage()
             typealias Outside = Fleet.Application.Sweep.Outside.Test
@@ -378,7 +379,7 @@
             #expect(throws: Fleet::Fleet.Error.configuration("\"x\" is no commit of leaf")) { try command.answers() }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `packages that do not resolve, and ask nothing that can be left out, stop with the resolution's words`() async throws {
             let work = try Listings.folder()
             defer { Fleet.Application.Sweep.remove(work) }
@@ -405,7 +406,7 @@
             await #expect { try await command.lists(site: "\(work)/origin") } throws: { "\($0)".contains("the packages do not resolve together: ") }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a head that is no commit is refused by its name`() async throws {
             let work = try Listings.folder()
             defer { Fleet.Application.Sweep.remove(work) }

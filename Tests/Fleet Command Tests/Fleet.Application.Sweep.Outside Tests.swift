@@ -6,6 +6,7 @@
     import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
     import Version
 
@@ -50,7 +51,7 @@
                 #expect(Fleet.Application.Sweep.Outside.end(of: .upToNextMinor(from: greatest)) == "unbounded")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a package from outside that gets a new version is found with both versions and its takers`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-outside-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-outside-"))"
@@ -123,7 +124,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `of the packages that end one from outside at the same version the one with the least beneath it is resolved alone`() throws {
                     func fleet(_ name: Swift.String) -> Swift.String { ".package(url: \"https://github.com/rule-codes/\(name)\", branch: \"main\")" }
                     let (low, high) = (#".package(url: "https://github.com/apple/swift-log.git", from: "1.0.0")"#, #".package(url: "https://github.com/Apple/swift-log", "1.0.0"..<"1.5.0")"#)
@@ -149,7 +150,7 @@
                     #expect(Fleet.Application.Sweep.Outside.takers(of: "apple/swift-log", among: members) == ["app", "core", "side", "kept"])
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a list whose versions still hold gives the status 0, one that moved 1, and one that cannot be read 2`() async throws {
                     let stage = try Fleet.Application.Stage()
                     let sha = try await `Fleet.Application.Sweep.Form Tests`.package("leaf", taking: "", in: "\(stage.root)/origin/rule-codes")

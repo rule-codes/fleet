@@ -3,12 +3,13 @@
     import NIST_FIPS_180
     import Fleet
     import Fleet_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.List {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             static func rows(_ sha: Swift.Character) -> Swift.String {
                 let other = Swift.String(repeating: "b", count: 40)
                 return

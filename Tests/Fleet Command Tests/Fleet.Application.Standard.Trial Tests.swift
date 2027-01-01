@@ -1,12 +1,13 @@
 #if Command && os(Linux)
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Standard.Trial {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             static let swift = """
                 case "$*" in
                   build*)

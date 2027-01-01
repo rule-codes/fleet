@@ -9,13 +9,14 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Synchronization
+    import Standard_Library_Extensions_Test_Support
     import Testing
     import Thread
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Compose {
-        @Suite(.timeLimit(.minutes(5))) struct `Run Test` {
+        @Suite(.hang) struct `Run Test` {
             typealias Compose = Fleet.Application.Compose
             typealias Stage = Fleet.Application.Stage
 

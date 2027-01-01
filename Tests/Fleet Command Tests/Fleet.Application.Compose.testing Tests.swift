@@ -3,12 +3,13 @@
     import Process
     import Fleet
     import Fleet_Composition
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     @Suite struct `Fleet.Application.Compose.testing Tests` {
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a test that needs a newer macOS than its package states compiles in the composition, as SwiftPM compiles it`() async throws {
             let root = "/tmp/rule-compose-testing-\(Swift.UInt64.random(in: .min ... .max))"
             defer {

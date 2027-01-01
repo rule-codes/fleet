@@ -3,6 +3,7 @@
     import Process_Current
     import Fleet
     import Synchronization
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -32,7 +33,7 @@
             #if !os(Windows)
                 static let variables = ["POSTGRES_USER": "u", "POSTGRES_DB": "d", "POSTGRES_PASSWORD": "", "GITHUB_ENV": ""]
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a server that takes TLS gets a key and a certificate, and the next steps get their file`() async throws {
                     let stage = try Fleet.Application.Stage()
                     for tool in ["docker", "openssl", "sudo"] { try stage.tool(tool, "exit 0") }
@@ -55,7 +56,7 @@
                     #expect(try stage.calls.contains { $0.contains("-e POSTGRES_PASSWORD -e POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 -v ") })
                 }
 
-                @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+                @Test(.hang, arguments: [false, true])
                 func `a server is asked once a second for a minute, and its log is shown when it never answers`(isCancelled: Swift.Bool) async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("docker", "case \"$*\" in *pg_isready*) exit 1;; logs*) echo 'no space';; esac")
@@ -73,7 +74,7 @@
                     #expect(try stage.calls.count == 62)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a server that cannot be started, or is not described, ends with the status 2`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("docker", "exit 7")

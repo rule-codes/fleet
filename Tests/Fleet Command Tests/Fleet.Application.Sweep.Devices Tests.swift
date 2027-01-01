@@ -1,5 +1,6 @@
 #if Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -27,7 +28,7 @@
             }
 
             #if !os(Windows)
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the platforms go behind what the output holds, and are shown where there is none`() async throws {
                     let stage = try Fleet.Application.Stage()
                     #expect(try await stage.run("sweep", "devices", "--repositories", "a").out == "platforms=ios,tvos,watchos,visionos\n")

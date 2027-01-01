@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import Clock_Concurrency
     import File_System
     import JSON
     import Package_Manager
@@ -219,12 +220,12 @@
 
     extension `Fleet.Application.Release Tests` {
         final class Immediate: Swift.Clock {
-            let now = Swift.ContinuousClock.now
+            let now = Clock::Clock.Immediate().now
             let slept = Mutex<[Swift.Duration]>([])
 
             var minimumResolution: Swift.Duration { .zero }
 
-            func sleep(until deadline: Swift.ContinuousClock.Instant, tolerance: Swift.Duration?) async throws {
+            func sleep(until deadline: Clock::Clock.Immediate.Instant, tolerance: Swift.Duration?) async throws {
                 slept.withLock { $0.append(now.duration(to: deadline)) }
             }
         }

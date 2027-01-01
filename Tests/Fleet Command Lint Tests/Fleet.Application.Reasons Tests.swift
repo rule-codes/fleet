@@ -8,33 +8,26 @@
     @testable import Fleet_Command
 
     @Suite struct `Fleet.Application.Reasons Tests` {
-        @Test func `a command reads its own claims, and an absent default file holds no reasons`() throws {
+        @Test func `the file of a package is read with every claim, and an absent one holds no reasons`() throws {
             let root = "/tmp/rule-reasons-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Fleet.Application.Sweep.remove(root) }
             try Fleet.Application.Compose.make("\(root)/Tests/Fixtures")
-            #expect(try Fleet.Application.Reasons.read(Fleet::Fleet.Reason.file, in: root, claims: Fleet::Fleet.Reason.Claim.traps).isEmpty)
-            #expect(throws: Fleet::Fleet.Error.self) {
-                try Fleet.Application.Reasons.read("other.json", in: root, claims: Fleet::Fleet.Reason.Claim.traps)
-            }
+            #expect(try Fleet.Application.Reasons.read(in: root).isEmpty)
             let text = """
                 [{"place": "p", "digest": "ab", "claim": "safe", "reason": "r", "writer": 1},
                  {"place": "q", "digest": "cd", "claim": "lock", "reason": "s", "writer": 1}]
                 """
             try Fleet.Application.Compose.write(text, at: "\(root)/\(Fleet::Fleet.Reason.file)")
-            let read = try Fleet.Application.Reasons.read(Fleet::Fleet.Reason.file, in: root, claims: Fleet::Fleet.Reason.Claim.traps)
-            #expect(read.map(\.text) == ["r"])
+            let read = try Fleet.Application.Reasons.read(in: root)
+            #expect(read.map(\.text) == ["r", "s"])
             #expect(
-                Fleet.Application.Reasons.lines(.init(read, at: [.init(name: "p", digest: "ab")]), json: false)
-                    == ["reasons that count: 1; that do not: 0"]
+                Fleet.Application.Reasons.lines(.init(read, at: [.init(name: "p", digest: "ab"), .init(name: "q", digest: "cd")]), json: false)
+                    == ["reasons that count: 2; that do not: 0"]
             )
         }
 
-        @Test func `a file is read by its own path, and a reason whose code changed is printed with its cause`() throws {
-            let root = "/tmp/rule-reasons-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
-            defer { Fleet.Application.Sweep.remove(root) }
-            try Fleet.Application.Compose.make(root)
-            try Fleet.Application.Compose.write(#"[{"place": "p", "digest": "ab", "claim": "safe", "reason": "r", "writer": 1}]"#, at: "\(root)/own.json")
-            let read = try Fleet.Application.Reasons.read("\(root)/own.json", in: "/elsewhere", claims: Fleet::Fleet.Reason.Claim.traps)
+        @Test func `a reason whose code changed is printed with its cause`() throws {
+            let read = try Fleet::Fleet.Reason.list(parsing: #"[{"place": "p", "digest": "ab", "claim": "safe", "reason": "r", "writer": 1}]"#)
             let judged = Fleet::Fleet.Reason.Judged(read, at: [.init(name: "p", digest: "cd")])
             #expect(
                 Fleet.Application.Reasons.lines(judged, json: false) == [

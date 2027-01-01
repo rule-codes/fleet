@@ -81,6 +81,7 @@
             var since = ""
             var build = ".build"
             var exported = false
+            var state = false
             var targets: [Swift.String] = []
             var files: [Swift.String] = []
         }
@@ -93,6 +94,9 @@
                 try scene.enter()
                 var command = Fleet.Application.Break(build: stated.build, unrun: stated.unrun, json: stated.json, since: stated.since, targets: stated.targets, exported: stated.exported)
                 command.files = stated.files
+                command.reasons = "\(scene.root)/none.json"
+                command.state = stated.state
+                command.repository = "rule-codes/kit"
                 try await command.run()
             }
             let result = try #require(ended)
@@ -122,6 +126,8 @@
             #expect(lines.contains { $0.hasPrefix("1 of 3 stretches never ran, 1 of them not inside another, 0 of those with a reason that counts; ") })
             #expect(lines.contains("reasoned\tSources/Kit/Kit.swift:2\t`length > 10` returned false\t10 never comes"))
             #expect(lines.contains("reasons that count: 1; that do not: 0"))
+            let (rows, _) = try await Self.run(.init(state: true), in: scene, exits: 0)
+            #expect(rows.count == 1 && rows[0].hasPrefix(#"{"report":"break","repository":"rule-codes/kit","path":"Sources/Kit/Kit.swift "#), "\(rows)")
             let copy = "\(scene.checkout)/.build/break/kit"
             #expect(try Self.left(in: copy).isEmpty)
             #expect(Fleet.CI.Command.text(atPath: "\(scene.checkout)/Package.swift")?.contains(".treatAllWarnings(as: .error)") == true)

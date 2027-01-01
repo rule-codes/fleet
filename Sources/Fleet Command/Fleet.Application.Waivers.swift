@@ -15,8 +15,10 @@
         package struct Waivers: Sendable, Command::Command.`Protocol` {
             package var reasons: Swift.String
             package var json: Swift.Bool
+            package var repository: Swift.String = ""
+            package var state: Swift.Bool = false
 
-            package init(reasons: Swift.String = Fleet::Fleet.Reason.file, json: Swift.Bool = false) {
+            package init(reasons: Swift.String = "", json: Swift.Bool = false) {
                 self.reasons = reasons
                 self.json = json
             }
@@ -57,7 +59,18 @@
                     \.reasons,
                     name: .long(.literal("reasons")),
                     placeholder: "file",
-                    help: .init(abstract: "The recorded reasons (default: \(Fleet::Fleet.Reason.file), when it is there).")
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.reasons)")
+                )
+                Command::Command.Option(
+                    \.repository,
+                    name: .long(.literal("repository")),
+                    placeholder: "owner/name",
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.repository)")
+                )
+                Command::Command.Flag(
+                    \.state,
+                    name: .long(.literal("state")),
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.state)")
                 )
                 Command::Command.Flag(
                     \.json,
@@ -88,10 +101,20 @@
                 sources.append(.init(path: file, text: try Fleet.Application.Rename.text(at: file)))
             }
             let places = Source::Source.Swift.Safety.Waiver.places(in: sources)
-            let judged = Fleet::Fleet.Reason.Judged(
-                try Fleet.Application.Reasons.read(reasons, in: ".", claims: Fleet::Fleet.Reason.Claim.waivers),
-                at: Swift.Set(places.map(\.identity))
+            let question = Fleet.Application.Reasons.Question(
+                command: "waivers",
+                root: ".",
+                build: ".build",
+                file: reasons,
+                repository: repository,
+                claims: Fleet::Fleet.Reason.Claim.waivers
             )
+            let judged = Fleet::Fleet.Reason.Judged(try await question.own(), at: Swift.Set(places.map(\.identity)))
+            if state {
+                let bare = places.map(\.identity).filter { judged.reason(at: $0) == nil }
+                for row in Fleet.Application.Reasons.rows(bare, report: "waivers", of: try await question.slug()) { print(row) }
+                return
+            }
             for place in places {
                 if json {
                     let reason = judged.reason(at: place.identity)

@@ -7,6 +7,7 @@
     import Process_Current
     package import Fleet
     import Fleet_Composition
+    import Fleet_Reason
     import Fleet_Sweep
     import Sweep
 
@@ -18,6 +19,7 @@
             package var graph: Swift.String = ""
             package var inventory: Swift.String = ""
             package var roles: Swift.String = ""
+            package var reasons: Swift.String = ""
 
             package init(names: [Swift.String] = [], heads: Swift.String = "work/heads.json", into: Swift.String = "fleet") {
                 self.names = names
@@ -41,11 +43,12 @@
                     former name with the head as "former", and every later step reads the manifest as if it named the \
                     present one. --inventory keeps rule.codes' \
                     inventory, read with retries, in a file, and --roles census's roles, so that later jobs read them \
-                    from there. With list.json beside --heads (a sweep of a list), a package of the fleet that the \
+                    from there. --reasons keeps rule.codes' answer with the written reasons of every repository of the heads, asked for once, \
+                    with the identity token of the workflow run where it has one: each shard gives that one file to the commands it runs. With list.json beside --heads (a sweep of a list), a package of the fleet that the \
                     list lacks and one of its packages names is refused, for it would be read at main; a repository of the list \
                     that GitHub no longer shows, such as one made private since, is left out of --heads, and what takes it \
                     is not measured. The exit status is 0 when every other repository was fetched, 1 when one was not (each is \
-                    named on standard error), 2 when the heads, the inventory, the roles or the graph could not be read.
+                    named on standard error), 2 when the heads, the inventory, the roles, the reasons or the graph could not be read.
                     """
             )
         }
@@ -67,6 +70,12 @@
                 Command::Command.Option(\.graph, name: .long(.literal("graph")), placeholder: "file", help: .init(abstract: "Write the graph of the fetched fleet to this file."))
                 Command::Command.Option(\.inventory, name: .long(.literal("inventory")), placeholder: "file", help: .init(abstract: "Keep rule.codes' inventory in this file."))
                 Command::Command.Option(\.roles, name: .long(.literal("roles")), placeholder: "file", help: .init(abstract: "Keep census's roles in this file."))
+                Command::Command.Option(
+                    \.reasons,
+                    name: .long(.literal("reasons")),
+                    placeholder: "file",
+                    help: .init(abstract: "Keep the written reasons of every repository of the heads in this file.")
+                )
                 Command::Command.Positional<Self, Swift.String>.Many(
                     \.names,
                     name: "names",
@@ -111,6 +120,16 @@
             }
             if !roles.isEmpty {
                 try Fleet.Application.Compose.write(try await Fleet::Fleet.Roles.text(""), at: roles)
+            }
+            if !reasons.isEmpty {
+                let slugs = heads.sorted { $0.key < $1.key }.map { Fleet::Fleet.Repository.Slug(owner: $0.value.owner, name: $0.key) }
+                let answer = try await Fleet.Application.Reasons.asked(slugs, bearer: try await Fleet.Application.Reasons.bearer())
+                let listing = try Fleet::Fleet.Reason.Listing(json: try Fleet::Fleet.Reason.json(parsing: answer))
+                let lacking = listing.lacking(slugs)
+                guard lacking.isEmpty else { throw .unmeasured("the answer with the reasons leaves out \(lacking.map(\.description).joined(separator: ", "))") }
+                try Fleet.Application.Compose.write(answer, at: reasons)
+                let unknown = listing.repositories.filter { !$0.isKnown }.map(\.slug.description)
+                print("reasons of \(slugs.count) repositories" + (unknown.isEmpty ? "" : "; rule.codes does not know \(unknown.joined(separator: ", "))"))
             }
             guard !graph.isEmpty, let inventoryText else { return }
             let inventory = try Fleet::Fleet.Inventory(Swift.Array(inventoryText.utf8))

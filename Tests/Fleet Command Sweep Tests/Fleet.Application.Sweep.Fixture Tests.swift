@@ -53,7 +53,7 @@
                         #expect(try stage.text("fixture/\(fleet)/must-fail/\(file.path)") == file.text)
                     }
                     for folder in ["pinned", "reportpinned"] { #expect(try stage.exists("fixture/\(folder)/must-fail/Package.swift") == (folder == pinned)) }
-                    #expect(try stage.exists("fixture/inventory.json") == (check == "allocations" || check == "reports"))
+                    for file in ["inventory.json", "reasons.json"] { #expect(try stage.exists("fixture/\(file)") == (check == "allocations" || check == "reports")) }
                 }
 
                 @Test(.hang)

@@ -29,6 +29,8 @@
             return findings
         }
 
+        static var excusable: Swift.String { "declared and inferred" }
+
         private var said: Swift.String { "\(type) of \(target): \(conformance) is \(finding)" }
 
         var note: Swift.String { "note: [conformances] \(said), at origin/main too" }

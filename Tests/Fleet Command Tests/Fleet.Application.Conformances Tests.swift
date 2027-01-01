@@ -152,12 +152,18 @@
                     try stage.write("0", to: "answers/evaluated")
                     try stage.write("", to: "answers/tested")
                     try stage.write("nothing holds this line\n", to: "answers/untested")
+                    try stage.write("[]", to: "none.json")
                     try stage.write(rules.map { $0 + "\n" }.joined(), to: "answers/rules")
                     return stage
                 }
 
                 private static func run(_ stage: Fleet.Application.Stage, _ options: Swift.String..., exit code: Swift.Int32) async throws -> Fleet.Application.Stage.Ended {
-                    try await stage.run(["conformances"] + options, exit: code, in: "kit", environment: ["ANSWERS": "\(stage.root)/answers"])
+                    try await stage.run(
+                        ["conformances"] + (options.contains("--reasons") ? [] : ["--reasons", "\(stage.root)/none.json"]) + options,
+                        exit: code,
+                        in: "kit",
+                        environment: ["ANSWERS": "\(stage.root)/answers"]
+                    )
                 }
 
                 @Test(.hang)
@@ -175,6 +181,8 @@
 
                             """
                     )
+                    let rows = try await Self.run(stage, "--state", "--repository", "rule-codes/kit", exit: 0).out
+                    #expect(rows == #"{"report":"conformance","repository":"rule-codes/kit","path":"\#(color.name)","digest":"\#(color.digest)","verdict":"stands"}"# + "\n")
                     #expect(ended.err.isEmpty)
                     #expect(try stage.text("kit/Sources/Kit/Kit.swift") == Self.kit)
                     #expect(try stage.text("kit/.build/conformances/added-kit/Sources/Kit/Kit.swift").hasSuffix("\nextension Plain: Swift.Equatable {}\nextension Plain: Swift.Hashable {}\n"))

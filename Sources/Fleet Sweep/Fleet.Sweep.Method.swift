@@ -35,7 +35,9 @@
                     nil
 
                 case .allocations:
-                    counting + [command + "Allocations", command + "Rename", command + "Sweep.Lint.swift", "Sources/Fleet Counted/"]
+                    counting + [
+                        command + "Allocations", command + "Rename", command + "Sweep.Lint.swift", command + "Reasons", command + "Sweep.Reasons", "Sources/Fleet Counted/", "Sources/Fleet Reason/",
+                    ]
 
                 case .validate:
                     counting + ["Sources/Fleet Command/Fleet.CI.Command", "Sources/Fleet CI Validation/", "Sources/Fleet Repository Policy/"]
@@ -63,7 +65,8 @@
 
                 case .conformances:
                     reporting + [
-                        command + "Conformances", command + "Allocations", command + "Sweep.Lint.swift", "Sources/Fleet Counted/",
+                        command + "Conformances", command + "Allocations", command + "Sweep.Lint.swift", command + "Reasons", command + "Sweep.Reasons", "Sources/Fleet Counted/",
+                        "Sources/Fleet Reason/",
                     ]
 
                 case .laws:

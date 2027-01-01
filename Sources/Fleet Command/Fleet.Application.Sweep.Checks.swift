@@ -13,6 +13,7 @@
     package import Fleet
     import Fleet_Composition
     import Fleet_Counted
+    import Fleet_Reason
     import Fleet_Sweep
     import Sweep
 
@@ -42,7 +43,7 @@
                     <work>/checkfleet. For the allocation, hop and hidden-dependency counts its dependencies are taken at their commits of \
                     heads.json, fetched into <work>/pinned and given to SwiftPM as mirrors; a count in which one resolves to \
                     another commit is notrun. These run in it: rule codes allocations --count --json, with one build directory for the \
-                    whole shard at <work>/checkbuild, rule codes ci -- package validate (with <work>/inventory.json when the work holds it; it runs for every repository of the shard \
+                    whole shard at <work>/checkbuild, with the written reasons of <work>/reasons.json when the work holds it, rule codes ci -- package validate (with <work>/inventory.json when the work holds it; it runs for every repository of the shard \
                     before the first count, so the time the others take drops none of its lines), and rule codes unused --json with the repository's dependents of graph.json fetched into \
                     <work>/userfleet. It writes one line for each repository to <work>/allocations-<shard>.jsonl, \
                     <work>/validate-<shard>.jsonl, in the shape census record reads, \
@@ -171,7 +172,11 @@
             let validateFile = "\(work)/validate-\(shard).jsonl"
             var allocations = ""
             var validate = ""
+            let reasons = try Fleet.Application.Sweep.Reasons(in: work)
             let allocationsCheck = Fleet.Application.Sweep.Measuring.check(.allocations, [Fleet.Application.Compose.platformName])
+            func counting(_ name: Swift.String, _ head: Fleet.Application.Sweep.Head) -> Swift.String {
+                Fleet.Application.Sweep.Reasons.check(allocationsCheck, reading: Fleet::Fleet.Reason.Claim.allocations, of: .init(owner: head.owner, name: name), in: reasons)
+            }
             let inventoryFile = "\(work)/inventory.json"
             var inventory: Fleet::Fleet.Inventory?
             if File(try Fleet.Application.Compose.path(inventoryFile)).stat.isFile {
@@ -224,7 +229,7 @@
             for name in names {
                 let head = heads[name] ?? .init(sha: "")
                 let commit = try head.commit(of: name)
-                if let lines = try listed?.lines(of: name, owner: head.owner, checks: [("allocations", allocationsCheck), ("validate", validating(name, head))]),
+                if let lines = try listed?.lines(of: name, owner: head.owner, checks: [("allocations", counting(name, head)), ("validate", validating(name, head))]),
                     let line = lines.last
                 {
                     reused[name] = lines
@@ -319,6 +324,7 @@
                         let ran = try await step(
                             [rule, "codes", "allocations", "--count", "--json", "--build", build, "--baselines", "\(kept)/baselines\(listed.map { "-\($0.listing.list.digest.hex)" } ?? "")"]
                                 + ["--parts", "4"] + (listed == nil ? ["--keep", "\(counts)/\(name)"] : [])
+                                + Fleet.Application.Sweep.Reasons.arguments(reasons, for: name, of: head.owner)
                                 + (inventory ? ["--inventory", "\(kept)/inventory.json"] : []),
                             root,
                             share
@@ -385,7 +391,7 @@
                         counted = Fleet::Fleet.Sweep.Checks.notrun(name: name, owner: head.owner, sha: commit, detail: Self.unpinned + unpinned).allocations
                     }
                     counted.measurement = measured(name, allocationsCheck)
-                    try listed?.keep(try counted.written(), as: "allocations", of: name, owner: head.owner, check: allocationsCheck)
+                    try listed?.keep(try counted.written(), as: "allocations", of: name, owner: head.owner, check: counting(name, head))
                     allocations += try counted.written().serialize() + "\n"
                     unused += kept.owned(by: head.owner).serialize() + "\n"
                     try Fleet.Application.Compose.write(allocations, at: allocationsFile)

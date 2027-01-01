@@ -30,8 +30,9 @@
                     let stage = try Fleet.Application.Stage()
                     try stage.write(text, to: "p/Sources/A/A.swift")
                     try stage.write("let c = 0\n", to: "p/Sources/A/C.swift")
-                    _ = try await stage.repository("p")
+                    _ = try await stage.repository("p", origin: "https://github.com/rule-codes/p")
                     try stage.write(text, to: "p/Untracked.swift")
+                    try stage.tool("curl", #"cat > /dev/null; echo '{"repositories":[{"repository":"rule-codes/p","known":true,"reasons":[]}]}'"#)
                     return (stage, Source::Source.Swift.Safety.Waiver.places(in: [.init(path: "Sources/A/A.swift", text: text)]))
                 }
 
@@ -69,6 +70,15 @@
                     #expect(objects.prefix(2).map { Swift.String($0["reason"]) } == ["one lock", ""])
                     #expect(Swift.String(objects[2]["cause"]) == "its code changed or is gone")
                     #expect(Swift.Int(objects[3]["reasons that count"]) == 1)
+                }
+
+                @Test(.hang)
+                func `the rows of the places without a reason are all that is printed`() async throws {
+                    let (stage, places) = try await Self.stage()
+                    try stage.write(Self.reasons(places[0]), to: "p/reasons.json")
+                    let rows = try await stage.run("waivers", "--state", "--reasons", "reasons.json", in: "p").out
+                    let (name, digest) = (places[1].identity.name, places[1].identity.digest)
+                    #expect(rows == #"{"report":"waivers","repository":"rule-codes/p","path":"\#(name)","digest":"\#(digest)","verdict":"stands"}"# + "\n")
                 }
 
                 @Test(.hang)

@@ -24,7 +24,9 @@
             package var most: Swift.Int = 0
             package var record: Swift.String = ""
             package var exported: Swift.Bool = false
-            package var reasons: Swift.String = Fleet::Fleet.Reason.file
+            package var reasons: Swift.String = ""
+            package var repository: Swift.String = ""
+            package var state: Swift.Bool = false
         }
     }
 
@@ -165,7 +167,18 @@
                     \.reasons,
                     name: .long(.literal("reasons")),
                     placeholder: "file",
-                    help: .init(abstract: "The recorded reasons (default: \(Fleet::Fleet.Reason.file), when it is there).")
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.reasons)")
+                )
+                Command::Command.Option(
+                    \.repository,
+                    name: .long(.literal("repository")),
+                    placeholder: "owner/name",
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.repository)")
+                )
+                Command::Command.Flag(
+                    \.state,
+                    name: .long(.literal("state")),
+                    help: .init(abstract: "\(Fleet.Application.Reasons.options.state)")
                 )
                 Command::Command.Flag(
                     \.json,
@@ -185,11 +198,28 @@
                 trial.files = files
                 trial.most = most
                 if !record.isEmpty { trial.record = record.hasPrefix("/") ? record : "\(root)/\(record)" }
-                trial.reasons = try Fleet.Application.Reasons.read(reasons, in: root, claims: Fleet::Fleet.Reason.Claim.breaks).filter(trial.holds)
+                let question = Fleet.Application.Reasons.Question(
+                    command: "break",
+                    root: root,
+                    build: build,
+                    file: reasons,
+                    repository: repository,
+                    claims: Fleet::Fleet.Reason.Claim.breaks
+                )
+                let slug = try await question.named(stating: state)
+                trial.reasons = try await question.own().filter(trial.holds)
                 if !since.isEmpty { trial.changes = try await trial.changes(since: since) }
                 let regions = try await trial.regions()
                 let stretches = trial.unrun(regions)
                 let unmeasured = try trial.unmeasured(regions)
+                if state, let slug {
+                    var bare = stretches.found.map(\.identity).filter { stretches.judged.reason(at: $0) == nil }
+                    let outcome = unrun ? nil : try await trial.tried(regions.all)
+                    bare += outcome?.unnoticed.map(\.identity) ?? []
+                    for row in Fleet.Application.Reasons.rows(bare, report: "break", of: slug) { print(row) }
+                    if let failure = outcome?.failure { throw failure }
+                    return
+                }
                 trial.show(trial.narrowed(regions), stretches, unmeasured, json: json)
                 if unrun {
                     trial.show(stretches.judged, json: json)

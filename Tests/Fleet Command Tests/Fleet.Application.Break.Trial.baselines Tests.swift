@@ -77,7 +77,7 @@
             trial.apart = 0
             let regions = try await trial.regions()
             let outcome = try await trial.tried(regions.all)
-            #expect(outcome.unnoticed.map(\.change).contains("`height > 40`: > became >="))
+            #expect(outcome.unnoticed.map(\.change).contains("`height > 40`: > became >="), "\(outcome.unnoticed.map(\.change)) \(outcome.refused.map(\.change)) \(outcome.tried) \(outcome.noticed) \(outcome.failure.map { "\($0)" } ?? "")")
             #expect(outcome.unsteady.map { "\($0.0.name) \($0.1)" } == ["broken() release", "cracked() release", "broken() debug", "cracked() debug"])
             #expect(outcome.debug.noticed == 0)
         }

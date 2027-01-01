@@ -132,9 +132,16 @@
 
                 """
 
-            static func compile(_ name: Swift.String, of package: Swift.String, leaks: Swift.Bool, marked: Swift.Bool = true, in stage: Fleet.Application.Stage) async throws {
+            static func compile(
+                _ name: Swift.String,
+                of package: Swift.String,
+                leaks: Swift.Bool,
+                marked: Swift.Bool = true,
+                built: Swift.String = "Release",
+                in stage: Fleet.Application.Stage
+            ) async throws {
                 try stage.write(source, to: "kit.c")
-                let folder = "\(stage.root)/kit/.build/out/Intermediates.noindex/\(package).build/Release/Objects"
+                let folder = "\(stage.root)/kit/.build/out/Intermediates.noindex/\(package).build/\(built)/Objects"
                 try Fleet.Application.Compose.make(folder)
                 let ran = try await Fleet.Application.Sweep.Lint.run(
                     ["clang", "-c", "-O1", "-g", "-DNAME=\(name)"] + (leaks ? ["-DLEAK"] : []) + (marked ? ["-DMARKED"] : []) + ["\(stage.root)/kit.c", "-o", "\(folder)/\(name).o"]
@@ -169,6 +176,21 @@
                     try await stage.run("secrets", in: "kit").out
                         == "\(try #require(Fleet.Application.Secrets.lines("kit", [], from: .init(folder: "Release", compiler: nil), names: [:], json: false).first))\n"
                 )
+            }
+
+            @Test(.timeLimit(.minutes(5)))
+            func `each release build folder of the package is reported, and a run of its tests reads their marked functions`() async throws {
+                let stage = try Fleet.Application.Stage()
+                try stage.write(
+                    "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"Kit\", targets: [.target(name: \"Kit\")])\n",
+                    to: "kit/Package.swift"
+                )
+                try stage.write("", to: "kit/Sources/Kit/Kit.swift")
+                try await Self.compile("seal", of: "Kit", leaks: false, in: stage)
+                try await Self.compile("open", of: "Kit", leaks: false, built: "Release-linux-x86_64", in: stage)
+                let lines = try await stage.run("secrets", in: "kit").out.split(separator: "\n").filter { $0.hasPrefix("kit (") }
+                #expect(lines.map { $0.prefix { $0 != "," } } == ["kit (Release", "kit (Release-linux-x86_64"])
+                #expect(try await stage.run("secrets", "--run", exit: 2, in: "kit").err.contains("0 test runners under "))
             }
 
             @Test(.timeLimit(.minutes(5)))

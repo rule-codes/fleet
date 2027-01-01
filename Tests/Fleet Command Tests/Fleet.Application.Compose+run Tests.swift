@@ -360,7 +360,7 @@
                 try await fleet.swift("exit 0")
                 _ = try await fleet.stage.run("compose", "alpha", "beta", "--build", exit: 0)
                 let built = try fleet.builds
-                #expect(built.contains { $0.contains("--target Alpha Tests") }, "\(built)")
+                #expect(built.contains { $0.contains("--target alpha-composed") }, "\(built)")
             }
 
             @Test

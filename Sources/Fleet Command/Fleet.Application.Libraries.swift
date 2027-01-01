@@ -64,6 +64,7 @@
 
         package static let known: Set<Swift.String> = [
             "uuid-dev", "liburing-dev", "zlib1g-dev", "libssl-dev", "libcurl4-openssl-dev", "libsqlite3-dev", "libxml2-dev",
+            "valgrind",
         ]
 
         static func spans(in text: Swift.String, from opening: Swift.String, to closing: Swift.Character) -> [Swift.String] {

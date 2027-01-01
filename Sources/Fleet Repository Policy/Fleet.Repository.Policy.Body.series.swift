@@ -7,6 +7,8 @@
 
         static let first = 5378
 
+        static let unlicensed: Swift.Set<Swift.Int> = [7748, 8032, 8439, 9923]
+
         public func covers(_ slug: Fleet::Fleet.Repository.Slug) -> Swift.Bool {
             let repository = slug.name
             guard let prefix, repository.hasPrefix(prefix), !Self.series.contains(repository), !repository.hasSuffix("-publications") else { return false }
@@ -27,7 +29,7 @@
         }
 
         static func isLicensed(_ number: Swift.Substring) -> Swift.Bool {
-            Swift.Int(number.prefix { $0.isWholeNumber }).map { $0 >= first } ?? false
+            Swift.Int(number.prefix { $0.isWholeNumber }).map { $0 >= first && !unlicensed.contains($0) } ?? false
         }
     }
 #endif

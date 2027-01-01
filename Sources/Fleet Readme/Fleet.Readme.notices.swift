@@ -6,11 +6,9 @@
         package static let notices: Swift.String = "NOTICE.md"
 
         package static func omitting(
-            file text: Swift.String?,
             excludes: [Fleet.Inventory.Row.Exclusion],
             of document: Swift.String
-        ) throws(Fleet.Error) -> Fleet.Standard? {
-            if let text { return try Fleet.Standard(parsing: text) }
+        ) -> Fleet.Standard? {
             let omissions = Fleet.Standard.omissions(excludes)
             return omissions.isEmpty ? nil : .init(document: document, omissions: omissions)
         }

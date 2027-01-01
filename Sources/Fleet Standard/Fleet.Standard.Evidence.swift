@@ -7,7 +7,6 @@
         @Memberwise
         package struct Evidence {
             package let declared: Swift.Set<Swift.String>
-            package let tests: [Swift.String]
             @Default([])
             package let passed: Swift.Set<Swift.String>
             @Default([:])
@@ -42,28 +41,8 @@
             return next == nil || next == "." || next == "("
         }
 
-        package func named(_ test: Swift.String) -> [Swift.String] {
-            if tests.contains(test) { return [test] }
-            let test = Self.plain(test)
-            return tests.filter { id in
-                let plain = Self.plain(id)
-                var name = Swift.Substring(plain)
-                if plain.hasSuffix(")"), let open = plain.lastIndex(of: "(") { name = plain[..<open] }
-                return name == test || name.hasSuffix("/" + test) || name.hasSuffix("." + test)
-            }
-        }
-
-        package func isDeclared(_ code: Swift.String) -> Swift.Bool {
-            declared.contains { Self.holds($0, Self.plain(code)) }
-        }
-
         package func isReached(by shown: Fleet.Standard.Shown) -> Swift.Bool {
             executed[shown]?.contains { name, count in count > 0 && declared.contains { Self.holds(name, Swift.String($0.prefix { $0 != "(" })) } } == true
-        }
-
-        package func isRun(_ code: Swift.String, by shown: Fleet.Standard.Shown) -> Swift.Bool {
-            let counts = executed[shown]?.filter { Self.holds($0.key, Self.plain(code)) }
-            return counts?.isEmpty != false || counts?.values.contains { $0 > 0 } == true
         }
     }
 #endif

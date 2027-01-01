@@ -31,13 +31,14 @@
                     It writes heads.json, graph.json, plan.json (its part and its group are named fixture) and the \
                     shard 1 of checks.json, lint.json and hidden.json into --into, and the package must-fail \
                     as a git checkout into the folder the check reads it from (fleet/, checkfleet/, reportfleet/ or \
-                    lintfleet/; a copy in pinned/ or reportpinned/ for the checks of checkfleet/ and reportfleet/, and inventory.json for allocations and validate), so that the sweep's \
+                    lintfleet/; a copy in pinned/ or reportpinned/ for the checks of checkfleet/ and reportfleet/, and inventory.json for allocations, validate and reports), so that the sweep's \
                     commands measure it as they measure a repository. It fails for one stated reason per check: a \
                     failing test or a build error (the platforms), a call over its limit (allocations), README-161 \
                     (validate), README-NOTICE (readme), a function no test runs (coverage), a law function no test runs (laws), a conformance not declared \
-                    (conformances), a part of its document neither shown nor left out (standard), an import of Foundation (lint), and, in one package, a function that reads global \
+                    (conformances), an import of Foundation (lint), and, in one package, a function that reads global \
                     storage (hidden) and one that can change executor (hops). The checks interface, readme, coverage, laws, conformances and standard (or \
-                    reports) get a second package, must-not-build, whose manifest states an error, the reason for interface. With \
+                    reports) get a second package, must-not-build, whose manifest states an error, the reason for interface, and a third, \(Fleet::Fleet.Sweep.Fixture.standard), \
+                    which leaves a part of its document neither shown nor left out (standard). With \
                     --passing they do not fail, for a trial of the judgement. rule codes sweep judge reads what was \
                     measured. The exit status is 0, or 2 when the files could not be written.
                     """
@@ -65,11 +66,16 @@
                     }
                 var shas: [(name: Swift.String, sha: Swift.String)] = []
                 for name in kind.packages {
-                    let unbuilt = name == Fleet::Fleet.Sweep.Fixture.unbuilt
+                    let files =
+                        switch name {
+                        case Fleet::Fleet.Sweep.Fixture.unbuilt: kind.unbuildable(broken: !passing)
+                        case Fleet::Fleet.Sweep.Fixture.standard: Fleet::Fleet.Sweep.Fixture.tagged
+                        default: kind.files(broken: !passing)
+                        }
                     let sha = try await Self.repository(
                         "\(into)/\(fleet)/\(name)",
-                        earlier: unbuilt ? [] : kind.earlier,
-                        files: unbuilt ? kind.unbuildable(broken: !passing) : kind.files(broken: !passing)
+                        earlier: name == Fleet::Fleet.Sweep.Fixture.name ? kind.earlier : [],
+                        files: files
                     )
                     shas.append((name, sha))
                 }
@@ -82,8 +88,8 @@
                         guard cloned.code == 0 else { throw .process("git could not copy \(name): \(cloned.err)") }
                     }
                 }
-                if kind == .allocations {
-                    try Fleet.Application.Compose.write(Self.inventory.serialize(), at: "\(into)/inventory.json")
+                if kind == .allocations || kind == .reports {
+                    try Fleet.Application.Compose.write(Self.inventory(broken: !passing).serialize(), at: "\(into)/inventory.json")
                 }
                 for file in Self.work(shas: shas) {
                     try Fleet.Application.Compose.write(file.json.serialize(), at: "\(into)/\(file.name)")
@@ -125,11 +131,24 @@
             return Swift.String(try await git(["rev-parse", "HEAD"]).filter { !$0.isWhitespace })
         }
 
-        static var inventory: JSON {
-            let row = JSON.object([
-                ("repository", .string("\(Fleet.organization)/\(Fleet::Fleet.Sweep.Fixture.name)")), ("readme", .string("E")),
+        static func inventory(broken: Swift.Bool) -> JSON {
+            let excludes = Fleet::Fleet.Sweep.Fixture.excludes(broken: broken).map { exclusion in
+                JSON.object([
+                    ("what", .array(exclusion.what.map { .string($0) })), ("reason", .string(exclusion.reason)), ("detail", .string(exclusion.detail)),
+                ])
+            }
+            return .object([
+                (
+                    "placement",
+                    .array([
+                        .object([("repository", .string("\(Fleet.organization)/\(Fleet::Fleet.Sweep.Fixture.name)")), ("readme", .string("E"))]),
+                        .object([
+                            ("repository", .string("\(Fleet.organization)/\(Fleet::Fleet.Sweep.Fixture.standard)")), ("class", .string("standard")),
+                            ("excludes", .array(excludes)),
+                        ]),
+                    ])
+                )
             ])
-            return .object([("placement", .array([row]))])
         }
 
         static func work(shas: [(name: Swift.String, sha: Swift.String)]) -> [(name: Swift.String, json: JSON)] {

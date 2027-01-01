@@ -55,10 +55,6 @@
                     rfc-editor.org: every numbered section and appendix with text of its own, and every rule of its grammar. \
                     References, thanks and addresses are not counted.
 
-                    Until rule-codes/Issues#407 is closed, the file \(Fleet::Fleet.Standard.file) is read in place of tags and \
-                    inventory where it stands. It names the document, for one that is no RFC a \"list\" of its clauses, under \
-                    \"shown\" the clauses with their code and tests by name, and under \"left out\" those with their reason.
-
                     It builds the tests with coverage and runs the tests of each clause alone. A clause is shown when each of \
                     its tests passed and they ran public code of the package. It cannot say that a test checks what the clause asks: that is read by a person. \
                     Without --json it prints each finding and the totals; with it, one JSON object per finding and one with \
@@ -120,44 +116,28 @@
 
         private func judged() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
             if list { return try await listed() }
-            let file = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
-            let trial: Trial
-            let standard: Fleet::Fleet.Standard
-            if File.System.Stat.exists(at: file) {
-                standard = try Fleet::Fleet.Standard(parsing: Fleet.Application.Rename.text(at: file))
-                trial = try await Trial.built(in: build)
-            } else if try Self.isTagged(in: ".") {
-                let row = try await row()
-                guard let document = Fleet::Fleet.Standard.document(of: row.repository) else {
-                    throw .configuration("the tests name clauses, and \(row.repository) is named after no RFC, whose text would give them")
-                }
-                trial = try await Trial.built(in: build)
-                standard = .init(document: document, tests: trial.tagged, excludes: row.excludes)
-            } else {
+            guard try Self.isTagged(in: ".") else {
                 print(json ? JSON.object([("state", .string("not asked"))]).serialize() : "not asked: no test names a clause")
                 return 0
             }
-            let verdict = Fleet::Fleet.Standard.Verdict(standard, text: try await document(standard), evidence: try await trial.evidence(for: standard))
+            let row = try await row()
+            guard let document = Fleet::Fleet.Standard.document(of: row.repository) else {
+                throw .configuration("the tests name clauses, and \(row.repository) is named after no RFC, whose text would give them")
+            }
+            let trial = try await Trial.built(in: build)
+            let standard = Fleet::Fleet.Standard(document: document, tests: trial.tagged, excludes: row.excludes)
+            let verdict = Fleet::Fleet.Standard.Verdict(standard, text: try await text(of: standard), evidence: try await trial.evidence(for: standard))
             for line in Self.lines(verdict, document: standard.document, json: json) { print(line) }
             return verdict.isGreen ? 0 : 1
         }
 
         private func listed() async throws(Fleet::Fleet.Error) -> Swift.Int32 {
-            let file = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
-            let standard: Fleet::Fleet.Standard
-            if File.System.Stat.exists(at: file) {
-                standard = try Fleet::Fleet.Standard(parsing: Fleet.Application.Rename.text(at: file))
-            } else {
-                let repository = try await row().repository
-                guard let document = Fleet::Fleet.Standard.document(of: repository) else {
-                    throw .configuration("\(repository.name) is named after no RFC, whose text would give the clauses")
-                }
-                standard = .init(document: document)
+            let repository = try await row().repository
+            guard let document = Fleet::Fleet.Standard.document(of: repository) else {
+                throw .configuration("\(repository.name) is named after no RFC, whose text would give the clauses")
             }
-            let text = try await document(standard)
-            let clauses = standard.clauses(in: text)
-            let sentences = standard.asksSentences ? [] : text.map { Fleet::Fleet.Standard.Text($0).sentences } ?? []
-            for line in Self.lines(clauses + sentences, document: standard.document, json: json) { print(line) }
+            let text = Fleet::Fleet.Standard.Text(try await text(of: .init(document: document)))
+            for line in Self.lines(text.clauses + text.sentences, document: document, json: json) { print(line) }
             return 0
         }
 
@@ -209,12 +189,10 @@
             return row
         }
 
-        private func document(_ standard: Fleet::Fleet.Standard) async throws(Fleet::Fleet.Error) -> Swift.String? {
+        private func text(of standard: Fleet::Fleet.Standard) async throws(Fleet::Fleet.Error) -> Swift.String {
             if !text.isEmpty { return try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(text)) }
-            guard let number = standard.number else { return nil }
-            let place = "https://www.rfc-editor.org/rfc/rfc\(number).txt"
-            let read = try await Fleet.Application.Sweep.Lint.run(["curl", "--silent", "--show-error", "--fail", "--location", "--max-time", "60", place])
-            guard read.code == 0 else { throw .process("cannot read \(place): \(read.err)") }
+            let read = try await Fleet.Application.Sweep.Lint.run(["curl", "--silent", "--show-error", "--fail", "--location", "--max-time", "60", standard.place])
+            guard read.code == 0 else { throw .process("cannot read \(standard.place): \(read.err)") }
             return read.out
         }
 

@@ -24,16 +24,6 @@
             #expect(Fleet.Standard.Evidence.holds("Table.Row.read(_:)", "Table.Row.read"))
             #expect(!Fleet.Standard.Evidence.holds("Table.Rows.read(_:)", "Table.Row"))
         }
-
-        @Test
-        func `a test is named by its function, or with its suite`() {
-            let tests = ["Tests.`Row Tests`/`a row (short) is read`(text:)", "Tests.Unit/empty()", "Tests.Edge/empty()"]
-            let evidence = Fleet.Standard.Evidence(declared: [], tests: tests)
-            #expect(evidence.named("a row (short) is read") == [tests[0]])
-            #expect(evidence.named("empty") == [tests[1], tests[2]])
-            #expect(evidence.named("Edge/empty") == [tests[2]])
-            #expect(evidence.named("mpty").isEmpty)
-        }
     }
 
     extension `Fleet.Standard.Evidence Tests` {
@@ -43,22 +33,15 @@
         }
 
         @Test
-        func `a test named without its parameters is found by its whole name`() {
-            let evidence = Fleet.Standard.Evidence(declared: [], tests: ["Tests.Unit/testEmpty", "Tests.Unit/odd)"])
-            #expect(evidence.named("testEmpty") == ["Tests.Unit/testEmpty"])
-            #expect(evidence.named("odd)") == ["Tests.Unit/odd)"])
-        }
-
-        @Test
-        func `code counts as run unless each of its counts is zero`() {
-            let shown = Fleet.Standard.Shown(clauses: [.section("1")], code: ["Row.read"], tests: ["a"])
+        func `a clause is reached by public code of the package that ran, and by nothing else`() {
+            let shown = Fleet.Standard.Shown(clauses: [.section("1")], tests: ["a"])
             func evidence(_ counts: [Swift.String: Swift.Int]) -> Fleet.Standard.Evidence {
-                .init(declared: ["Row.read"], tests: [], executed: [shown: counts])
+                .init(declared: ["Row.read(_:)"], executed: [shown: counts])
             }
-            #expect(!evidence(["Row.read(_:)": 0]).isRun("Row.read", by: shown))
-            #expect(evidence(["Row.read(_:)": 0, "Row.read(_:at:)": 2]).isRun("Row.read", by: shown))
-            #expect(evidence(["Row.write(_:)": 0]).isRun("Row.read", by: shown))
-            #expect(Fleet.Standard.Evidence(declared: [], tests: []).isRun("Row.read", by: shown))
+            #expect(evidence(["Row.read(_:)": 0, "Row.read(_:at:)": 2]).isReached(by: shown))
+            #expect(!evidence(["Row.read(_:)": 0]).isReached(by: shown))
+            #expect(!evidence(["Row.write(_:)": 1]).isReached(by: shown))
+            #expect(!Fleet.Standard.Evidence(declared: ["Row.read(_:)"]).isReached(by: shown))
         }
     }
 #endif

@@ -98,16 +98,16 @@
         }
 
         func evidence(for standard: Fleet::Fleet.Standard) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Standard.Evidence {
-            let asked = Fleet::Fleet.Standard.Evidence(declared: declared, tests: runners.flatMap(\.tests))
             var passed: Swift.Set<Swift.String> = []
             var runs: [Fleet::Fleet.Standard.Shown: [Test::Test.Coverage.Function]] = [:]
             for entry in standard.shown {
-                let run = try await run(Swift.Set(entry.tests.flatMap(asked.named)))
+                let run = try await run(Swift.Set(entry.tests))
                 passed.formUnion(run.passed)
                 runs[entry] = run.functions
             }
             let mangled = Swift.Set(runs.values.joined().map(\.mangled)).sorted()
             let names = try await Fleet.Application.Coverage.demangle(mangled)
+            guard names.isEmpty == mangled.isEmpty else { throw .unmeasured("swift demangle named none of the functions the tests ran") }
             var closed: Swift.Set<Swift.String> = []
             for issue in Swift.Set(standard.omissions.compactMap(\.issue)) {
                 for named in Fleet.Application.Issue.named(in: issue) {
@@ -120,7 +120,6 @@
             }
             return .init(
                 declared: declared,
-                tests: asked.tests,
                 passed: passed,
                 executed: runs.mapValues { functions in
                     Dictionary(

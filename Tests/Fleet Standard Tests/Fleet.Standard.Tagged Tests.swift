@@ -27,19 +27,19 @@
             )
             #expect(
                 standard.shown == [
-                    .init(clauses: [.section("1"), .rule("row")], code: nil, tests: ["T.a()", "T.b()"]), .init(clauses: [.section("2")], code: nil, tests: ["T.b()"]),
+                    .init(clauses: [.section("1"), .rule("row")], tests: ["T.a()", "T.b()"]), .init(clauses: [.section("2")], tests: ["T.b()"]),
                 ]
             )
             #expect(standard.omissions == [.init(clauses: [.section("3")], reason: "advice", detail: "it asks nothing", words: ["reading backwards"])])
         }
 
         @Test func `a named clause is shown when its test passed and ran public code, and is a finding otherwise`() {
-            let entry = Standard.Shown(clauses: [.section("1"), .rule("row")], code: nil, tests: ["T.a()"])
+            let entry = Standard.Shown(clauses: [.section("1"), .rule("row")], tests: ["T.a()"])
             func findings(_ executed: [Swift.String: Swift.Int], passed: Swift.Set<Swift.String> = ["T.a()"]) -> [Standard.Finding] {
                 Standard.Verdict(
-                    .init(document: "Table", list: entry.clauses.map { .init(id: $0, title: "") }, shown: [entry]),
-                    text: nil,
-                    evidence: .init(declared: ["Table.Row.read(_:)", "Table.Row.count"], tests: ["T.a()", "U.T.a()"], passed: passed, executed: [entry: executed])
+                    .init(document: "RFC 1", shown: [entry]),
+                    text: "1.  Rows\n\n   row = cell\n",
+                    evidence: .init(declared: ["Table.Row.read(_:)", "Table.Row.count"], passed: passed, executed: [entry: executed])
                 ).findings
             }
             #expect(findings(["Table.Row.read(_:)": 1]).isEmpty)

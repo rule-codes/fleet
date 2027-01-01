@@ -50,7 +50,7 @@
                     rule codes laws --built --json on the record coverage made, \
                     rule codes conformances --json and rule codes standard --json, each for at most 30 minutes, but census interface and \
                     conformances for what is left until --deadline, from 30 minutes to two hours; the last four with one build directory for the shard at \
-                    <work>/reportbuild. The last runs only for a repository whose tests name a clause, or with \(Fleet::Fleet.Standard.file); any other is empty. Nor does it run where \
+                    <work>/reportbuild. The last runs only for a repository whose tests name a clause, with <work>/inventory.json when the work holds it; any other is empty. Nor does it run where \
                     Package.swift, Sources, Tests, what the inventory says is left out, the compiler and the check's revision are those of the line that <work>/last.json, \
                     the platform's state, keeps under standard: that line counts again at the new head. With --full it runs all the same. It writes one line for each repository to \
                     <work>/interface-<shard>.jsonl, <work>/readme-<shard>.jsonl, <work>/coverage-<shard>.jsonl, \
@@ -170,6 +170,8 @@
             )
             var written = (interface: "", readme: "", coverage: "", laws: "", conformances: "", standard: "")
             let last = full ? JSON.null : try Self.last(in: work)
+            let stated = "\(work)/inventory.json"
+            let inventory = File(try Fleet.Application.Compose.path(stated)).stat.isFile ? stated : ""
             let counted = Self.counted(tests, work: work)
             var graph: [Fleet::Fleet.Composition.Plan.Node] = []
             do throws(Fleet::Fleet.Error) {
@@ -210,6 +212,7 @@
                         pinned: pinned,
                         measuring: measuring,
                         last: last[name],
+                        inventory: inventory,
                         logs: logs,
                         build: build,
                         records: records,
@@ -254,6 +257,7 @@
             pinned: Fleet.Application.Sweep.Pinned,
             measuring: Fleet.Application.Sweep.Measuring,
             last: JSON,
+            inventory: Swift.String,
             logs: Swift.String,
             build: Swift.String,
             records: Swift.String,
@@ -328,7 +332,7 @@
             )
             interface.measurement = Self.measurement(.interface, of: name, by: measuring, roots: [root], checkouts: "\(root)/.build/checkouts")
             readme.check.measurement = Self.measurement(.readme, of: name, by: measuring, roots: [root], checkouts: "\(root)/.build/checkouts")
-            let (known, key) = try await Self.standard(name, owner: head.owner, sha: commit, in: root, last: last, measuring: measuring)
+            let (known, key) = try await Self.standard(name, owner: head.owner, sha: commit, in: root, last: last, inventory: inventory, measuring: measuring)
             if head.isUnreadable {
                 return (interface, readme, unmeasured.coverage, unmeasured.laws, unmeasured.conformances, known ?? unmeasured.standard)
             }
@@ -396,7 +400,10 @@
             }
             var standard = known ?? unmeasured.standard
             if known == nil {
-                let shown = try await Self.run([rule, "codes", "standard", "--json", "--repository", repository, "--build", build], in: root)
+                let shown = try await Self.run(
+                    [rule, "codes", "standard", "--json", "--repository", repository, "--build", build] + (inventory.isEmpty ? [] : ["--inventory", inventory]),
+                    in: root
+                )
                 try Fleet.Application.Compose.write(shown.out, at: "\(logs)/\(name).standard.jsonl")
                 try Fleet.Application.Compose.write(shown.err, at: "\(logs)/\(name).standard.txt")
                 standard = Fleet::Fleet.Sweep.Reports.standard(name: name, owner: head.owner, sha: commit, status: shown.code, output: shown.out, error: shown.err)
@@ -424,16 +431,16 @@
             sha: Git.Object.ID,
             in root: Swift.String,
             last: JSON,
+            inventory: Swift.String,
             measuring: Fleet.Application.Sweep.Measuring
         ) async throws(Fleet::Fleet.Error) -> (known: Sweep::Sweep.Check?, key: Sweep::Sweep.Measurement) {
             let read = try await run(["git", "ls-tree", "HEAD", "--", "Package.swift", "Sources", "Tests"], in: root)
             guard read.code == 0 else { throw .repository("git cannot read the tree of \(name): \(read.err)") }
-            let asks = File(try Fleet.Application.Compose.path("\(root)/\(Fleet::Fleet.Standard.file)")).stat.isFile
-            let names = asks ? false : try Fleet.Application.Standard.isTagged(in: root)
+            let names = try Fleet.Application.Standard.isTagged(in: root)
             var excluded: [Fleet::Fleet.Inventory.Row.Exclusion]? = []
             if names {
                 do throws(Fleet::Fleet.Error) {
-                    excluded = try await Fleet.Inventory.obtain("")["\(owner)/\(name)"]?.excludes
+                    excluded = try await Fleet.Inventory.obtain(inventory)["\(owner)/\(name)"]?.excludes
                 } catch {
                     excluded = nil
                 }
@@ -446,7 +453,7 @@
                 machine: "",
                 check: Fleet.Application.Sweep.Measuring.check(.standard, [Fleet.Application.Compose.platformName])
             )
-            guard asks || names else {
+            guard names else {
                 var none = Fleet::Fleet.Sweep.Reports.notrun(name: name, owner: owner, sha: sha, detail: "no test names a clause")
                 none.state = .empty
                 none.measurement = key

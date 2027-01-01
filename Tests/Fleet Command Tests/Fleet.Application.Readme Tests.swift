@@ -94,16 +94,12 @@
                 }
 
                 @Test(.hang)
-                func `what a package beneath clashes with is said, and what the standard's file leaves out is listed`() async throws {
+                func `what a package beneath clashes with is said, and what the inventory says is left out is listed`() async throws {
                     let stage = try await Self.stage()
                     try stage.write(#"{"entries": [{"repository": "rule-codes/pair", "takes": ["rule-codes/either"]}]}"#, to: "catalogue.json")
                     try stage.write(
-                        #"{"placement": [{"repository": "rule-codes/pair", "class": "atom"}, {"repository": "rule-codes/either", "class": "atom", "clash": "other/swift-either Either Others"}]}"#,
+                        #"{"placement": [{"repository": "rule-codes/pair", "class": "atom", "excludes": [{"what": ["section 1"], "reason": "advice", "detail": "it asks nothing"}]}, {"repository": "rule-codes/either", "class": "atom", "clash": "other/swift-either Either Others"}]}"#,
                         to: "inventory.json"
-                    )
-                    try stage.write(
-                        #"{"document": "RFC 4180", "shown": [], "left out": [{"clauses": ["section 1"], "reason": "advice", "why": "it asks nothing"}]}"#,
-                        to: "pair/Tests/Fixtures/Standard.json"
                     )
                     let ended = try await stage.run(["readme", "--repository", "rule-codes/pair", "--catalogue", "../catalogue.json"] + Self.files, in: "pair")
                     #expect(ended.out.contains("other/swift-either"))

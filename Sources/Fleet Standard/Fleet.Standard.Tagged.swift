@@ -29,7 +29,7 @@
             }
             self.init(
                 document: document,
-                shown: entries.map { .init(clauses: $0.clauses, code: nil, tests: $0.tests.sorted()) },
+                shown: entries.map { .init(clauses: $0.clauses, tests: $0.tests.sorted()) },
                 omissions: Self.omissions(excludes)
             )
         }

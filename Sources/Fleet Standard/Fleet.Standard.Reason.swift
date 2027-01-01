@@ -12,13 +12,5 @@
 
     extension Fleet.Standard.Reason {
         package var spelled: Swift.String { rawValue }
-
-        package var asks: Swift.String {
-            switch self {
-            case .obsolete, .advice: "why"
-            case .elsewhere: "package"
-            case .later: "issue"
-            }
-        }
     }
 #endif

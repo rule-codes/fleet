@@ -73,8 +73,7 @@
                     the package's own words on how a newcomer begins, such as a first file and the command that runs it. \
                     `## Left out` and `## Notice` stand at the end of the generated README, `## Left out` first. `## Left out` \
                     lists what the package leaves out of what it implements, with the reason: written from \
-                    \(Fleet::Fleet.Standard.file) where the package has that file, else from what the inventory states under \
-                    excludes with the signed-in tool census_state. `## Notice` points to \(Fleet::Fleet.Readme.notices) at the \
+                    what the inventory states under excludes with the signed-in tool census_state. `## Notice` points to \(Fleet::Fleet.Readme.notices) at the \
                     package's root, which holds the notices of third-party material in full. Where a package has no such \
                     source for one of the two, the section of README.md stays word for word, and where README.md has it no \
                     more, the section of the newest commit of README.md that held it comes back; a package that never had \
@@ -273,12 +272,7 @@
                     declarations.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
                 }
             }
-            let stated = try Fleet.Application.Compose.path(Fleet::Fleet.Standard.file)
-            let standard = try Fleet::Fleet.Readme.omitting(
-                file: File(stated).stat.isFile ? try Fleet.Application.Rename.text(at: stated) : nil,
-                excludes: row?.excludes ?? [],
-                of: slug.name
-            )
+            let standard = Fleet::Fleet.Readme.omitting(excludes: row?.excludes ?? [], of: slug.name)
             let noticed = File(try Fleet.Application.Compose.path(Fleet::Fleet.Readme.notices)).stat.isFile
             var recovered: [Swift.String] = []
             for kept in Fleet::Fleet.Readme.lacking(in: existing, standard: standard, noticed: noticed) {

@@ -153,7 +153,7 @@
         }
 
         @Test(.hang)
-        func `a package with no Standard file is empty, and one whose code, tests and file did not change keeps its line`() async throws {
+        func `a package whose tests name no clause is empty, and one whose code and tests did not change keeps its line`() async throws {
             let work = try Work()
             defer { work.remove() }
             let none = try Sweep::Sweep.Check(json: try #require(try await work.lines()["standard"]))
@@ -161,22 +161,23 @@
             #expect(none.detail == "no test names a clause")
             #expect(try work.runs() == 0)
 
-            let first = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}")["standard"]))
+            let first = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "section 1")["standard"]))
             #expect(first.state == .green)
             #expect(first.detail == "RFC 1: 2 parts, 1 shown, 1 left out, 0 not done yet")
             #expect(try work.text("reportlogs/app.standard.jsonl").hasPrefix(#"{"document":"RFC 1","#))
             #expect(work.holds("reportlogs/app.standard.txt"))
             #expect(try work.runs() == 1)
+            #expect(try work.text("standard.runs").hasSuffix(" --inventory \(work.root)/inventory.json\n"))
 
-            let kept = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}", last: first, noting: true)["standard"]))
+            let kept = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "section 1", last: first, noting: true)["standard"]))
             #expect(kept.measurement == first.measurement)
             #expect(kept.detail == first.detail)
             #expect(kept.sha != first.sha)
             #expect(try work.runs() == 0)
 
-            _ = try await work.lines(standard: "{ }", last: first)
+            _ = try await work.lines(standard: "section 2", last: first)
             #expect(try work.runs() == 1)
-            _ = try await work.lines(standard: "{}", last: first, full: true)
+            _ = try await work.lines(standard: "section 1", last: first, full: true)
             #expect(try work.runs() == 1)
         }
 
@@ -240,8 +241,12 @@
                     sha = try await `Fleet.Application.Sweep.Pinned Tests`.commit(in: "\(origin)/app")
                 }
                 if name == "app", let standard {
-                    try Fleet.Application.Compose.make("\(origin)/app/Tests/Fixtures")
-                    try Fleet.Application.Compose.write(standard, at: "\(origin)/app/Tests/Fixtures/Standard.json")
+                    try Fleet.Application.Compose.make("\(origin)/app/Tests")
+                    try Fleet.Application.Compose.write("extension Tag { @Tag static var `\(standard)`: Self }\n", at: "\(origin)/app/Tests/Tag.swift")
+                    try Fleet.Application.Compose.write(
+                        #"{"placement":[{"repository":"rule-codes/app","class":"standard"}]}"#,
+                        at: "\(root)/inventory.json"
+                    )
                     if noting { try Fleet.Application.Compose.write("A note.\n", at: "\(origin)/app/NOTES.md") }
                     sha = try await `Fleet.Application.Sweep.Pinned Tests`.commit(in: "\(origin)/app")
                 }
@@ -284,7 +289,7 @@
                 echo '"https://github.com/other/inner"' > "$5/conformances/probe/.build/checkouts/swift-syntax/Package.swift"
                 echo '{"package":"app","state":"green","types":1}' ;;
                 standard)
-                echo run >> '\(root)/standard.runs'
+                echo "$*" >> '\(root)/standard.runs'
                 echo '{"document":"RFC 1","state":"green","clauses":2,"shown":1,"left out":1,"not done yet":0,"findings":0}' ;;
                 esac
                 """
@@ -385,7 +390,7 @@
         func `a package that takes a repository this runner cannot read has only its README checked`() async throws {
             let work = try Work()
             defer { work.remove() }
-            _ = try await work.lines(deadline: 0, standard: "{}")
+            _ = try await work.lines(deadline: 0, standard: "section 1")
             try work.change("app", ["unreadable": true])
             try await work.fetch()
             let lines = try await work.report()
@@ -414,7 +419,7 @@
         func `a checkout from which no release form is made keeps its interface and README`() async throws {
             let work = try Work()
             defer { work.remove() }
-            _ = try await work.lines(deadline: 0, standard: "{}")
+            _ = try await work.lines(deadline: 0, standard: "section 1")
             try await work.program("census", "touch .git/index.lock")
             try await work.fetch()
             let lines = try await work.report()
@@ -600,11 +605,11 @@
             let work = try Work()
             defer { work.remove() }
             #expect(try Reports.last(in: work.root).isNull)
-            let first = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "{}")["standard"]))
+            let first = try Sweep::Sweep.Check(json: try #require(try await work.lines(standard: "section 1")["standard"]))
             let origin = "\(work.root)/origin/rule-codes/app"
             func known(_ last: JSON, owner: Swift.String = "rule-codes") async throws -> Sweep::Sweep.Check? {
                 let measuring = Fleet.Application.Sweep.Measuring(graph: [:], version: first.measurement?.compiler ?? "", machine: "")
-                return try await Reports.standard("app", owner: owner, sha: first.sha, in: origin, last: last, measuring: measuring).known
+                return try await Reports.standard("app", owner: owner, sha: first.sha, in: origin, last: last, inventory: "\(work.root)/inventory.json", measuring: measuring).known
             }
             #expect(try await known(first.json) == first)
             #expect(try await known(first.json, owner: "other") == nil)
@@ -613,7 +618,7 @@
             let bare = "\(work.root)/bare"
             try Fleet.Application.Compose.make(bare)
             let error = await #expect(throws: Fleet.Error.self) {
-                try await Reports.standard("bare", owner: "", sha: first.sha, in: bare, last: .null, measuring: .init(graph: [:], version: "", machine: ""))
+                try await Reports.standard("bare", owner: "", sha: first.sha, in: bare, last: .null, inventory: "", measuring: .init(graph: [:], version: "", machine: ""))
             }
             #expect(error?.description.hasPrefix("git cannot read the tree of bare: ") == true)
         }
@@ -698,6 +703,7 @@
                         sha: identifier,
                         in: "\(root)/app",
                         last: .null,
+                        inventory: "",
                         measuring: .init(graph: [:], version: "", machine: "")
                     ).key
                 }

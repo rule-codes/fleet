@@ -46,12 +46,13 @@
                     #expect(ended.out.hasPrefix("fixture: must-fail at \(shas.first ?? "-")"))
                     #expect(ended.out.hasSuffix(" for the check \(check)\n"))
                     #expect(ended.out.contains(", must-not-build at ") == (check == "reports"))
+                    #expect(ended.out.contains(", ietf-rfc-8174 at ") == (check == "reports"))
                     #expect(try Fleet.Application.Sweep.heads("\(stage.root)/fixture/heads.json")["must-fail"]?.sha == shas.first)
                     for file in Fleet::Fleet.Sweep.Fixture(check: check).files(broken: true) {
                         #expect(try stage.text("fixture/\(fleet)/must-fail/\(file.path)") == file.text)
                     }
                     for folder in ["pinned", "reportpinned"] { #expect(try stage.exists("fixture/\(folder)/must-fail/Package.swift") == (folder == pinned)) }
-                    #expect(try stage.exists("fixture/inventory.json") == (check == "allocations"))
+                    #expect(try stage.exists("fixture/inventory.json") == (check == "allocations" || check == "reports"))
                 }
 
                 @Test(.hang)
@@ -60,7 +61,7 @@
                     _ = try await Self.run(stage, "reports", "--into", "x")
                     _ = try await Self.run(stage, "reports", "--into", "x", "--passing")
                     let kind = Fleet::Fleet.Sweep.Fixture.reports
-                    for (name, files) in [("must-fail", kind.files(broken: false)), ("must-not-build", kind.unbuildable(broken: false))] {
+                    for (name, files) in [("must-fail", kind.files(broken: false)), ("must-not-build", kind.unbuildable(broken: false)), ("ietf-rfc-8174", Fleet::Fleet.Sweep.Fixture.tagged)] {
                         for file in files { #expect(try stage.text("x/reportpinned/\(name)/\(file.path)") == file.text) }
                     }
                 }
@@ -76,8 +77,15 @@
                 }
 
                 @Test
-                func `the inventory of the check that validates holds the package as an executable's`() {
-                    #expect(Fleet.Application.Sweep.Fixture.inventory.serialize() == #"{"placement":[{"repository":"rule-codes/must-fail","readme":"E"}]}"#)
+                func `the inventory holds the package that is validated as an executable's, and what the package named after an RFC leaves out`() throws {
+                    let inventory = Fleet.Application.Sweep.Fixture.inventory(broken: true)
+                    let (validated, tagged) = (inventory["placement"][0], inventory["placement"][1])
+                    #expect(validated.serialize() == #"{"repository":"rule-codes/must-fail","readme":"E"}"#)
+                    let row = try #require(try Fleet.Inventory(Swift.Array(inventory.serialize().utf8))["rule-codes/ietf-rfc-8174"])
+                    #expect(row.excludes == Fleet::Fleet.Sweep.Fixture.excludes(broken: true))
+                    #expect(Swift.String(tagged["class"]) == "standard")
+                    let whole = try Fleet.Inventory(Swift.Array(Fleet.Application.Sweep.Fixture.inventory(broken: false).serialize().utf8))
+                    #expect(whole["rule-codes/ietf-rfc-8174"]?.excludes == Fleet::Fleet.Sweep.Fixture.excludes(broken: false))
                 }
             #endif
         }

@@ -52,8 +52,8 @@
         }
 
         @Test
-        func `what the inventory states is the source of the Left out section of a package without the file`() throws {
-            let standard = try Fleet.Readme.omitting(file: nil, excludes: Self.excludes, of: "clock")
+        func `what the inventory states is the source of the Left out section of a package`() {
+            let standard = Fleet.Readme.omitting(excludes: Self.excludes, of: "clock")
             let readme = Self.rendered(standard: standard, noticed: false, existing: Self.old)
 
             #expect(Fleet.Readme.Kept.leftOut.section(in: readme) == Self.stated)
@@ -61,16 +61,8 @@
         }
 
         @Test
-        func `the file of a package is read instead of what the inventory states`() throws {
-            let file = #"{"document":"RFC 1","left out":[{"clauses":["section 1"],"reason":"advice","why":"It asks nothing."}]}"#
-            let standard = try Fleet.Readme.omitting(file: file, excludes: Self.excludes, of: "clock")
-
-            #expect(standard?.omissions.map(\.clauses) == [[.section("1")]])
-        }
-
-        @Test
-        func `a package with neither source and no old section has neither section`() throws {
-            let standard = try Fleet.Readme.omitting(file: nil, excludes: [], of: "clock")
+        func `a package with neither source and no old section has neither section`() {
+            let standard = Fleet.Readme.omitting(excludes: [], of: "clock")
             let readme = Self.rendered(standard: standard, noticed: false, existing: nil)
 
             #expect(standard == nil)
@@ -88,8 +80,8 @@
         }
 
         @Test
-        func `an earlier commit is asked only for a section that has no source and that README_md lacks`() throws {
-            let standard = try Fleet.Readme.omitting(file: nil, excludes: Self.excludes, of: "clock")
+        func `an earlier commit is asked only for a section that has no source and that README_md lacks`() {
+            let standard = Fleet.Readme.omitting(excludes: Self.excludes, of: "clock")
 
             #expect(Fleet.Readme.lacking(in: nil, standard: nil, noticed: false) == [.start, .leftOut, .notice])
             #expect(Fleet.Readme.lacking(in: nil, standard: standard, noticed: true) == [.start])

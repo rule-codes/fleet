@@ -23,10 +23,9 @@
             return Swift.Int(clamping: left.reduce(Cardinal.zero) { $0.add.saturating(Cardinal(UInt(clamping: $1))) }.underlying)
         }
 
-        package init(_ standard: Fleet.Standard, text: Swift.String?, evidence: Fleet.Standard.Evidence) {
+        package init(_ standard: Fleet.Standard, text: Swift.String, evidence: Fleet.Standard.Evidence) {
             let clauses = standard.clauses(in: text)
             var findings: [Fleet.Standard.Finding] = clauses.isEmpty ? [.empty(standard.document)] : []
-            if !standard.list.isEmpty, clauses != standard.list { findings.append(.handmade(standard.document)) }
             let known = Swift.Set(clauses.map(\.id))
             var stated: Swift.Set<Fleet.Standard.Clause.ID> = []
             for id in standard.shown.flatMap(\.clauses) + standard.omissions.flatMap(\.clauses) {
@@ -69,22 +68,9 @@
 
         private static func findings(_ entry: Fleet.Standard.Shown, _ evidence: Fleet.Standard.Evidence) -> [Fleet.Standard.Finding] {
             guard let id = entry.clauses.first else { return [] }
-            var findings: [Fleet.Standard.Finding] = []
-            if entry.code?.isEmpty == true { findings += entry.clauses.map { .codeless($0) } }
-            if entry.tests.isEmpty { findings += entry.clauses.map { .testless($0) } }
-            let tests = entry.tests.compactMap { test -> Fleet.Standard.Finding? in
-                let named = evidence.named(test)
-                guard let only = named.first else { return .untested(test, clause: id) }
-                guard named.count == 1 else { return .ambiguous(test, clause: id) }
-                return evidence.passed.contains(only) ? nil : .unpassed(test, clause: id)
-            }
-            let isMeasured = tests.isEmpty && !entry.tests.isEmpty
-            if entry.code == nil, isMeasured, !evidence.isReached(by: entry) { findings += entry.clauses.map { .unreached($0) } }
-            let code = (entry.code ?? []).compactMap { code -> Fleet.Standard.Finding? in
-                guard evidence.isDeclared(code) else { return .undeclared(code, clause: id) }
-                return isMeasured && !evidence.isRun(code, by: entry) ? .unrun(code, clause: id) : nil
-            }
-            return findings + tests + code
+            let unpassed = entry.tests.filter { !evidence.passed.contains($0) }.map { Fleet.Standard.Finding.unpassed($0, clause: id) }
+            guard unpassed.isEmpty else { return unpassed }
+            return evidence.isReached(by: entry) ? [] : entry.clauses.map { .unreached($0) }
         }
     }
 #endif

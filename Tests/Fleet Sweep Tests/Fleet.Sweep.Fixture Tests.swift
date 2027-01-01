@@ -64,9 +64,9 @@
                     #"[{"name":"must-fail","state":"green"}]"#
                 ),
                 (
-                    "standard", #"[{"name":"must-fail","state":"red","detail":"Must Fail: 2 parts, 1 shown, 0 left out, 0 not done yet: section 2 (what nobody shows): neither shown nor left out"}]"#,
+                    "standard", #"[{"name":"ietf-rfc-8174","state":"red","detail":"RFC 8174: 4 parts, 1 shown, 2 left out, 0 not done yet: section 1 (Introduction): neither shown nor left out"}]"#,
                     "",
-                    #"[{"name":"must-fail","state":"red","detail":"Must Fail: 2 parts, 0 shown, 0 left out, 0 not done yet: section 2 (what nobody shows): neither shown nor left out"}]"#
+                    #"[{"name":"ietf-rfc-8174","state":"red","detail":"RFC 8174: 4 parts, 0 shown, 2 left out, 0 not done yet: section 1 (Introduction): neither shown nor left out"}]"#
                 ),
                 ("interface", #"[{"name":"must-not-build","state":"notrun","detail":"the package that must fail"}]"#, "", #"[{"name":"must-not-build","state":"green"}]"#),
                 ("lint", #"[{"name":"must-fail","rules":[{"rule":"foundation import","findings":1}]}]"#, "", #"[{"name":"must-fail","rules":[]}]"#),
@@ -106,10 +106,10 @@
             let test = "Tests/Must Fail Tests/Must Fail Tests.swift"
             #expect(
                 Self.all.map { $0.files(broken: true).map(\.path) } == [
-                    own + [test], own, own + ["README.md"], own + [test, "Tests/Support/MustFail.Laws.swift", "Tests/Fixtures/Standard.json", "README.md"], own, own,
+                    own + [test], own, own + ["README.md"], own + [test, "Tests/Support/MustFail.Laws.swift", "README.md"], own, own,
                 ]
             )
-            #expect(Self.all.map(\.packages) == [["must-fail"], ["must-fail"], ["must-fail"], ["must-fail", "must-not-build"], ["must-fail"], ["must-fail"]])
+            #expect(Self.all.map(\.packages) == [["must-fail"], ["must-fail"], ["must-fail"], ["must-fail", "must-not-build", "ietf-rfc-8174"], ["must-fail"], ["must-fail"]])
             #expect(Self.all.map { $0.earlier.map(\.text) } == [[], [], [], ["# must-fail\n\n## Notice\n\nA notice.\n"], ["# must-fail\n"], []])
             #expect(Self.all.flatMap(\.earlier).allSatisfy { $0.path == "README.md" })
         }
@@ -142,7 +142,6 @@
                 (.allocations, "README.md", "# Must Fail\n", "# must-fail\n"),
                 (.reports, "Sources/Must Fail/Must Fail.swift", "public struct MustFail {", "public struct MustFail: Swift.Sendable, Swift.Hashable {"),
                 (.reports, "Tests/Must Fail Tests/Must Fail Tests.swift", "kept(MustFail(value: 1)))\n}", "#expect(MustFail.never() == 1)\n    #expect(MustFail.Laws.idle(MustFail(value: 1)))"),
-                (.reports, "Tests/Fixtures/Standard.json", #""left out": []"#, #""left out": [{"clauses": ["section 2"], "reason": "advice", "why": "It asks nothing."}]"#),
                 (.lint, "Sources/Must Fail/Must Fail.swift", "import Foundation\n", "public enum MustFail {}\n"),
                 (.hidden, "Sources/Must Fail/Must Fail.swift", "nonisolated(unsafe) var total = 0", "read(_ total: Swift.Int) -> Swift.Int { total + 1 }"),
             ]
@@ -156,6 +155,15 @@
             #expect(try Self.text("Tests/Support/MustFail.Laws.swift", of: .reports, broken: true).contains("public static func kept("))
             #expect(try Self.text("Tests/Must Fail Tests/Must Fail Tests.swift", of: .tests, broken: true).contains("#expect(!MustFail.broken, \"the package that must fail\")"))
             #expect(try Self.text("Tests/Must Fail Tests/Must Fail Tests.swift", of: .reports, broken: true).contains("import Must_Fail_Test_Support"))
+        }
+
+        @Test func `the package named after an RFC tags one clause, and only the broken inventory leaves another open`() throws {
+            let paths = ["Package.swift", "Sources/Must Show/Must Show.swift", "Tests/Must Show Tests/Must Show Tests.swift"]
+            #expect(Fleet.Sweep.Fixture.tagged.map(\.path) == paths)
+            #expect(Fleet.Sweep.Fixture.tagged[0].text.contains("name: \"ietf-rfc-8174\""))
+            #expect(Fleet.Sweep.Fixture.tagged[2].text.contains("@Tag static var `section 2`: Self"))
+            #expect(Fleet.Sweep.Fixture.excludes(broken: true).flatMap(\.what) == ["section 3", "section 4"])
+            #expect(Fleet.Sweep.Fixture.excludes(broken: false).flatMap(\.what) == ["section 1", "section 3", "section 4"])
         }
 
         @Test func `the results of a check that runs on one machine are in its own file`() {
@@ -184,9 +192,9 @@
                 ("conformances", red, "\"MustFail\"\npossible and missing", "no conformance of MustFail is named as possible and missing: red d"),
                 ("laws", red, #""law" MustFail.Laws.idle(_:) "executed""#, "MustFail.Laws.idle(_:) is not named as a law no test runs: red d"),
                 ("laws", red, #""law" MustFail.Laws.idle(_:) "never executed""#, "MustFail.Laws.kept(_:), which a test runs, is not named as executed: red d"),
-                ("standard", red, "", "it is red without the part that nothing shows: red d"),
+                ("standard", #"[{"name":"ietf-rfc-8174","state":"red","detail":"d"}]"#, "", "it is red without the part that nothing shows: red d"),
                 (
-                    "standard", #"[{"name":"must-fail","state":"red","detail":"section 2 (what nobody shows): neither shown nor left out"}]"#, "",
+                    "standard", #"[{"name":"ietf-rfc-8174","state":"red","detail":"section 1 (Introduction): neither shown nor left out"}]"#, "",
                     "the part that a test shows is not shown: red "
                 ),
             ]

@@ -79,7 +79,7 @@
                     "Tests/Core Tests/Fixtures/LICENSE",
                     "Tests/Core Tests/__Snapshots__/Core Tests/value.1.txt",
                     "Tests/Core Tests/fixtures/input.json",
-                    "Tests/Fixtures/Standard.json",
+                    "Tests/Fixtures/Reasons.json",
                     "Tests/Fuzz/Fixtures/Fuzz Value/plain",
                 ]
                 #expect(Fleet.Repository.Policy.Tracked.findings(in: admitted, class: "standard").isEmpty)

@@ -1,6 +1,6 @@
 #if Command
     package import JSON
-    internal import Fleet
+    package import Fleet
     internal import Fleet_Policy
 
     extension Fleet.Sweep {
@@ -44,10 +44,12 @@
 
         package static let kept = "MustFail.Laws.kept(_:)"
 
-        package static let open = "section 2 (what nobody shows): neither shown nor left out"
+        package static let standard = "ietf-rfc-8174"
+
+        package static let open = "section 1 (Introduction): neither shown nor left out"
 
         package var packages: [Swift.String] {
-            self == .reports ? [Self.name, Self.unbuilt] : [Self.name]
+            self == .reports ? [Self.name, Self.unbuilt, Self.standard] : [Self.name]
         }
 
         package func files(broken: Swift.Bool) -> [(path: Swift.String, text: Swift.String)] {
@@ -57,7 +59,6 @@
                 files.append((path: "Tests/Must Fail Tests/Must Fail Tests.swift", text: test(broken: broken)))
             }
             if self == .reports { files.append((path: "Tests/Support/MustFail.Laws.swift", text: Self.laws)) }
-            if self == .reports { files.append((path: "Tests/Fixtures/Standard.json", text: Self.standard(broken: broken))) }
             switch self {
             case .allocations:
                 files.append((path: "README.md", text: broken ? "# Must Fail\n" : "# \(Self.name)\n"))
@@ -112,18 +113,61 @@
                 """
         }
 
-        private static func standard(broken: Swift.Bool) -> Swift.String {
-            let omissions = broken ? "" : #"{"clauses": ["section 2"], "reason": "advice", "why": "It asks nothing."}"#
-            return """
-                {
-                  "document": "Must Fail",
-                  "list": [{"clause": "section 1", "says": "a value"}, {"clause": "section 2", "says": "what nobody shows"}],
-                  "shown": [{"clauses": ["section 1"], "code": ["MustFail.init"], "tests": ["the package that must fail"]}],
-                  "left out": [\(omissions)]
+        package static func excludes(broken: Swift.Bool) -> [Fleet.Inventory.Row.Exclusion] {
+            (broken ? [] : [.init(what: ["section 1"], reason: "advice", detail: "It says why the document exists.")]) + [
+                .init(what: ["section 3", "section 4"], reason: "advice", detail: "They ask nothing of a program.")
+            ]
+        }
+
+        package static let tagged: [(path: Swift.String, text: Swift.String)] = [
+            (
+                path: "Package.swift",
+                text: """
+                // swift-tools-version: 6.4
+
+                import PackageDescription
+
+                let package = Package(
+                    name: "\(standard)",
+                    platforms: [.macOS(.v27)],
+                    products: [.library(name: "Must Show", targets: ["Must Show"])],
+                    targets: [
+                        .target(name: "Must Show"),
+                        .testTarget(name: "Must Show Tests", dependencies: ["Must Show"]),
+                    ],
+                    swiftLanguageModes: [.v6]
+                )
+
+                """
+            ),
+            (
+                path: "Sources/Must Show/Must Show.swift",
+                text: """
+                public enum MustShow {
+                    public static func isKeyword(_ word: Swift.String) -> Swift.Bool { word == "MUST" }
                 }
 
                 """
-        }
+            ),
+            (
+                path: "Tests/Must Show Tests/Must Show Tests.swift",
+                text: """
+                import Must_Show
+                import Testing
+
+                extension Tag {
+                    @Tag static var `section 2`: Self
+                }
+
+                @Test(.tags(.`section 2`))
+                func `a word has the meaning of the document only in capitals`() {
+                    #expect(MustShow.isKeyword("MUST"))
+                    #expect(!MustShow.isKeyword("must"))
+                }
+
+                """
+            ),
+        ]
 
         private static let laws = """
             public import Must_Fail
@@ -273,7 +317,12 @@
         }
 
         package func judge(check: Swift.String, results: [JSON], logs: Swift.String) -> (failed: Swift.Bool, detail: Swift.String) {
-            let name = check == "interface" ? Self.unbuilt : Self.name
+            let name =
+                switch check {
+                case "interface": Self.unbuilt
+                case "standard": Self.standard
+                default: Self.name
+                }
             guard let result = results.first(where: { Swift.String($0["name"]) == name }) else {
                 return (false, "it has no result")
             }

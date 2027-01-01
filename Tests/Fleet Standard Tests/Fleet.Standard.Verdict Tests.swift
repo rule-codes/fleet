@@ -20,19 +20,18 @@
 
         static let row = Standard.Clause.ID.section("1")
         static let other = Standard.Clause.ID.section("2")
-        static let shown = Standard.Shown(clauses: [row], code: ["Table.Row.read"], tests: ["a row is read"])
+        static let test = "Tests.`Row Tests`/`a row is read`()"
+        static let shown = Standard.Shown(clauses: [row], tests: [test])
         static let omission = Standard.Omission(clauses: [other], reason: "advice", detail: "it asks nothing")
 
         static func evidence(
-            tests: [Swift.String] = ["Tests.`Row Tests`/`a row is read`()"],
-            passed: Swift.Set<Swift.String> = ["Tests.`Row Tests`/`a row is read`()"],
+            passed: Swift.Set<Swift.String> = [test],
             count: Swift.Int = 1,
             entry: Standard.Shown = shown,
             closed: Swift.Set<Swift.String> = []
         ) -> Standard.Evidence {
             .init(
                 declared: ["Table.Row.read(_:)", "Table.Row.empty"],
-                tests: tests,
                 passed: passed,
                 executed: [entry: ["Table.Row.read(_:)": count]],
                 closed: closed
@@ -42,15 +41,14 @@
         static func verdict(
             shown: [Standard.Shown] = [shown],
             omissions: [Standard.Omission] = [omission],
-            list: [Standard.Clause] = [],
-            text: Swift.String? = text,
+            text: Swift.String = text,
             evidence: Standard.Evidence = evidence()
         ) -> Standard.Verdict {
-            .init(.init(document: "RFC 1", list: list, shown: shown, omissions: omissions), text: text, evidence: evidence)
+            .init(.init(document: "RFC 1", shown: shown, omissions: omissions), text: text, evidence: evidence)
         }
 
         @Test
-        func `a clause with code that its passing test runs is shown, and one with a reason is left out`() {
+        func `a clause whose passing test runs public code is shown, and one with a reason is left out`() {
             #expect(Self.verdict() == .init(clauses: 2, shown: 1, omitted: [.advice: 1], findings: []))
         }
 
@@ -59,14 +57,6 @@
             let verdict = Self.verdict(omissions: [])
             #expect(verdict.findings == [.open(.init(id: Self.other, title: "Thanks to nobody"))])
             #expect(!verdict.isGreen)
-        }
-
-        @Test
-        func `a clause without code or without a test is not shown`() {
-            let codeless = Standard.Shown(clauses: [Self.row], code: [], tests: ["a row is read"])
-            let testless = Standard.Shown(clauses: [Self.row], code: ["Table.Row.read"], tests: [])
-            #expect(Self.verdict(shown: [codeless]) == .init(clauses: 2, shown: 0, omitted: [.advice: 1], findings: [.codeless(Self.row)]))
-            #expect(Self.verdict(shown: [testless]) == .init(clauses: 2, shown: 0, omitted: [.advice: 1], findings: [.testless(Self.row)]))
         }
 
         @Test(arguments: [("obsolete", "RFC 2 ends it"), ("another package", "owner/other"), ("advice", "it asks nothing"), ("not done yet", "owner/Issues#7")])
@@ -101,18 +91,9 @@
         }
 
         @Test
-        func `an empty list is a finding, with a text and without one`() {
+        func `a text without a clause is a finding`() {
             let empty = Standard.Verdict(clauses: 0, shown: 0, omitted: [:], findings: [.empty("RFC 1")])
             #expect(Self.verdict(shown: [], omissions: [], text: "No section is numbered here.") == empty)
-            #expect(Self.verdict(shown: [], omissions: [], text: nil) == empty)
-        }
-
-        @Test
-        func `a list by hand counts where no text gives one, and is a finding where the text does`() {
-            let list = [Standard.Clause(id: Self.row, title: "rows"), .init(id: Self.other, title: "empty rows")]
-            #expect(Self.verdict(list: list, text: nil).isGreen)
-            #expect(Self.verdict(list: list, text: "No section is numbered here.").isGreen)
-            #expect(Self.verdict(list: list).findings == [.handmade("RFC 1")])
         }
 
         @Test
@@ -124,21 +105,9 @@
         }
 
         @Test
-        func `a cited test exists once, passed, and ran the cited code`() {
-            let (code, test) = ("Table.Row.read", "a row is read")
-            #expect(Self.verdict(evidence: Self.evidence(tests: [])).findings == [.untested(test, clause: Self.row)])
-            let two = Self.evidence(tests: ["Tests.One/`a row is read`()", "Tests.Two/`a row is read`()"])
-            #expect(Self.verdict(evidence: two).findings == [.ambiguous(test, clause: Self.row)])
-            #expect(Self.verdict(evidence: Self.evidence(passed: [])).findings == [.unpassed(test, clause: Self.row)])
-            #expect(Self.verdict(evidence: Self.evidence(count: 0)).findings == [.unrun(code, clause: Self.row)])
-        }
-
-        @Test
-        func `code that no longer exists is a finding, and an enum case only has to exist`() {
-            let gone = Standard.Shown(clauses: [Self.row], code: ["Table.Row.rea"], tests: ["a row is read"])
-            #expect(Self.verdict(shown: [gone], evidence: Self.evidence(entry: gone)).findings == [.undeclared("Table.Row.rea", clause: Self.row)])
-            let constant = Standard.Shown(clauses: [Self.row], code: ["Table.Row.empty"], tests: ["a row is read"])
-            #expect(Self.verdict(shown: [constant], evidence: Self.evidence(entry: constant)).isGreen)
+        func `a test that did not pass, or ran no public code, shows nothing`() {
+            #expect(Self.verdict(evidence: Self.evidence(passed: [])).findings == [.unpassed(Self.test, clause: Self.row)])
+            #expect(Self.verdict(evidence: Self.evidence(count: 0)).findings == [.unreached(Self.row)])
         }
     }
 
@@ -152,25 +121,18 @@
 
         @Test
         func `an entry that names no clause shows none`() {
-            let entry = Standard.Shown(clauses: [], code: ["Gone"], tests: ["gone"])
+            let entry = Standard.Shown(clauses: [], tests: ["gone"])
             #expect(Self.verdict(shown: [Self.shown, entry]) == .init(clauses: 2, shown: 1, omitted: [.advice: 1], findings: []))
         }
 
         @Test(
             arguments: [
-                (.empty("RFC 1"), "the list of RFC 1 holds no clause, so nothing is shown: write one by hand under \"list\""),
-                (.handmade("RFC 1"), "the list of RFC 1 is read from the document itself: delete \"list\""),
+                (.empty("RFC 1"), "no clause is read from the text of RFC 1, so nothing is shown"),
                 (.open(.init(id: row, title: "Rows")), "section 1 (Rows): neither shown nor left out"),
                 (.unknown(.rule("row")), "rule row: the document has no such clause"),
                 (.repeated(row), "section 1: stated more than once"),
-                (.codeless(row), "section 1: shown without code"),
-                (.testless(row), "section 1: shown without a test"),
                 (.unreached(row), "section 1: its tests run no public code of the package"),
-                (.undeclared("A.b", clause: row), "section 1: no public type, function, computed property or case A.b"),
-                (.untested("a", clause: row), "section 1: no test \"a\""),
-                (.ambiguous("a", clause: row), "section 1: more than one test \"a\"; write its suite and a slash before it"),
                 (.unpassed("a", clause: row), "section 1: the test \"a\" did not pass"),
-                (.unrun("A.b", clause: row), "section 1: its tests do not run A.b"),
                 (
                     .unreasoned(row, reason: ""),
                     "section 1: left out without a reason; the reasons are \"obsolete\", \"another package\", \"advice\", \"not done yet\""
@@ -179,8 +141,8 @@
                     .unreasoned(row, reason: "no"),
                     "section 1: \"no\" is no reason; the reasons are \"obsolete\", \"another package\", \"advice\", \"not done yet\""
                 ),
-                (.unexplained(row, reason: .later), "section 1: \"not done yet\" needs \"issue\", such as \"rule-codes/Issues#303\""),
-                (.unexplained(row, reason: .elsewhere), "section 1: \"another package\" needs \"package\""),
+                (.unexplained(row, reason: .later), "section 1: \"not done yet\" needs its open issue as the detail, such as \"rule-codes/Issues#303\""),
+                (.unexplained(row, reason: .elsewhere), "section 1: \"another package\" needs a detail"),
                 (.closed(row, issue: "a/b#1"), "section 1: \"not done yet\", but a/b#1 is closed"),
             ] as [(Finding, Swift.String)]
         )

@@ -6,6 +6,7 @@
 
         mutating func state(_ differences: [Swift.String]) {
             guard let index = blocks.firstIndex(where: { $0.hasPrefix(Self.differs) }) else {
+                guard !differences.isEmpty else { return }
                 blocks.append("\(Self.differs)the original\n\n" + differences.map { "- \($0)" }.joined(separator: "\n"))
                 return
             }
@@ -47,7 +48,8 @@
                 }
             }
             let added = missing.map { "- \($0)" }
-            let kept = hasItem ? head + added + rest : added.isEmpty ? rest : rest + [""] + added
+            let isJoined = added.isEmpty || rest.first?.allSatisfy(\.isWhitespace) != false
+            let kept = hasItem ? head + added + (isJoined ? [] : [""]) + rest : added.isEmpty ? rest : rest + [""] + added
             return kept.trimmingSuffix { $0.allSatisfy(\.isWhitespace) }.joined(separator: "\n")
         }
 

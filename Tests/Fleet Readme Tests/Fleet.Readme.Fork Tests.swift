@@ -96,8 +96,10 @@
 
             """
 
+        static let stating = fork(differing: ["missing `CYaml.*`: the C library is not here."])
+
         @Test func `a README written by hand gets the opening and the licence section, and keeps all else byte for byte`() throws {
-            let (fork, offer) = (Self.fork(), try Self.offer(selling: false))
+            let (fork, offer) = (Self.stating, try Self.offer(selling: false))
             let written = fork.render(offer: offer, existing: Self.byHand)
             #expect(written == Self.generated)
             #expect(fork.findings(existing: Self.byHand, generated: written) == [.differs])
@@ -106,13 +108,13 @@
         }
 
         @Test func `the commercial licence is worded from the offer`() throws {
-            let sold = Self.fork().render(offer: try Self.offer(selling: true), existing: Self.generated)
+            let sold = Self.stating.render(offer: try Self.offer(selling: true), existing: Self.generated)
             #expect(sold == Self.generated.replacing(", which is not on sale yet", with: ", from €2,000 a year"))
             let unstated = try Fleet.Readme.Offer(json: #"{"currency":"EUR","tiers":[]}"#)
-            #expect(Self.fork().render(offer: unstated, existing: sold) == Self.generated)
+            #expect(Self.stating.render(offer: unstated, existing: sold) == Self.generated)
             let priceless = try Fleet.Readme.Offer(json: #"{"currency":"EUR","selling":true,"tiers":[]}"#)
-            #expect(Self.fork().render(offer: priceless, existing: sold) == Self.fork().render(offer: nil, existing: sold))
-            #expect(Self.fork().render(offer: nil, existing: sold) == Self.generated.replacing(", which is not on sale yet", with: ""))
+            #expect(Self.stating.render(offer: priceless, existing: sold) == Self.stating.render(offer: nil, existing: sold))
+            #expect(Self.stating.render(offer: nil, existing: sold) == Self.generated.replacing(", which is not on sale yet", with: ""))
         }
 
         @Test func `an Apache fork names its notice, a part under another licence, and the lines to change where the README has none`() throws {
@@ -289,7 +291,13 @@
             let written = fork.render(offer: nil, existing: held)
             #expect(written.contains("A table.\n\n- missing `A.b`: gone\n  for good\n- test `A.d`: as RFC 1 says\n\n```\n- no item\n```\n\nMore words.\n\n## Notice\n\nBy A.\n\n## License"))
             #expect(fork.render(offer: nil, existing: written) == written)
-            #expect(Self.fork().render(offer: nil, existing: held).contains("- added `A.c`: new"))
+            #expect(!Self.fork().render(offer: nil, existing: held).contains("- added `A.c`: new"))
+        }
+
+        @Test func `the words after a list stay a paragraph of their own when every item is replaced`() {
+            let existing = "# jpsim-Yams\n\n## What differs from Yams 6.4.1\n\n- By hand.\n- Also by hand.\n\nMore words.\n"
+            let written = Self.fork(differing: ["missing `A.b`: gone"]).render(offer: nil, existing: existing)
+            #expect(written.contains("## What differs from Yams 6.4.1\n\n- missing `A.b`: gone\n\nMore words.\n\n## License"))
         }
 
         @Test func `a README without a section on what differs gets one from the inventory`() {

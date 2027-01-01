@@ -1,6 +1,7 @@
 #if Command
     import Fleet
     import Fleet_Fork
+    import JSON
     import Testing
 
     @testable import Fleet_Command
@@ -16,6 +17,31 @@
             #expect(found.measures == [.init(suite: "a", metric: .allocations, before: 4, after: 6)])
             #expect(found.unmeasured.map(\.suite) == ["b", "c"])
             #expect(found.unmeasured.map(\.reason).allSatisfy { $0.contains("the time was up") })
+        }
+
+        @Test
+        func `a count above the limit is counted again, and is a measure only where it is steady`() async {
+            typealias Found = Fleet.Application.Fork.Eval.Found
+            func pair(_ suite: Swift.String, _ before: Swift.Int, _ after: Swift.Int) -> Found.Pair {
+                (suite, .success(.init([.instructions: before])), .success(.init([.instructions: after])))
+            }
+            var found = Found([pair("spreads", 400, 1_600), pair("gap", 101, 201), pair("near", 100, 100), pair("late", 100, 200)])
+            var rounds: [[Swift.String]] = []
+            await found.recount(reached: .init(comparison: .null, on: "linux", under: .tests)) { named in
+                rounds.append(named)
+                return [
+                    pair("spreads", rounds.count == 1 ? 1_500 : 500, 500), pair("gap", 100, 200),
+                    ("late", .success(.init()), .failure(.process("the time was up"))),
+                ]
+            }
+            #expect(rounds.first == ["gap", "late", "spreads"])
+            #expect(rounds.dropFirst().allSatisfy { $0 == ["gap", "spreads"] })
+            #expect(rounds.count == Found.recounts)
+            #expect(found.measures.map(\.suite) == ["gap", "near"])
+            #expect(found.measures.map(\.before) == [100, 100])
+            #expect(found.measures.map(\.after) == [200, 100])
+            #expect(found.unsteady.map(\.suite) == ["spreads"])
+            #expect(found.unmeasured.map(\.suite) == ["late"])
         }
 
         @Test

@@ -44,7 +44,11 @@
                     valgrind where it is installed; a program that valgrind cannot run has none. A task of \
                     swift-collections-benchmark has its instructions counted only where its time is worse than \
                     the original's by a fifth or census holds a count of it. A gap is a count of \
-                    allocations or instructions more than 5% above the original's; time is shown and never judged. \
+                    allocations or instructions more than 5% above the original's; time is shown and never judged. A suite, \
+                    program, operation or task with a count above that limit, or worse than reached, is counted five \
+                    times more on each side. Where the spread of either side's counts is more than 5% and reaches the \
+                    difference, the count is named as not steady, with both spreads, and is neither a gap nor a \
+                    measure; else each side's least count stands. \
                     A count whose ratio to the original is more than 5% above the lowest one that census holds \
                     (--comparison) is named as worse than reached. --output takes the measures as one JSON object. \
                     The exit status is 0 when something was measured, with or without gaps, and 2 when nothing was.
@@ -123,9 +127,10 @@
                 "rule codes fork eval: \(eval.subject.repository)@\(eval.subject.revision.description.prefix(12)) beside \(eval.subject.upstream) "
                 + "\(eval.subject.matches) on \(eval.platform), under \(eval.load.said): \(judged.count) counts of "
                 + "\(Swift.Set(eval.measures.map(\.suite)).count) benchmarks, \(eval.gaps.count) gaps, \(worse.count) worse than reached, "
-                + "\(eval.unmeasured.count) not measured, in \(eval.seconds) s"
+                + "\(eval.unsteady.count) not steady, \(eval.unmeasured.count) not measured, in \(eval.seconds) s"
             return worse.map { "worse than reached (\(Fleet::Fleet.Fork.Eval.Measure.times($0.reached))): \($0.measure.said)" }
                 + eval.gaps.map { "gap: \($0.said)" }
+                + eval.unsteady.map { "not steady: \($0.said)" }
                 + eval.unmeasured.map { "not measured: \($0.suite): \($0.reason)" }
                 + [head]
         }
@@ -174,7 +179,7 @@
                     switch load {
                     case .benchmarks: found = try await sides.benchmarks(counter, reached: reached)
                     case .package: found = try await sides.package(counter, reached: reached)
-                    case .tests: found = try await sides.tests(subject, counter)
+                    case .tests: found = try await sides.tests(subject, counter, reached: reached)
                     }
                 } catch {
                     unmeasured.append(.init(suite: load.said, reason: "\(error)"))
@@ -182,7 +187,7 @@
                 }
                 unmeasured += found.unmeasured
                 absent += [found.reason(under: load)].compactMap { $0 }
-                guard !found.measures.isEmpty else { continue }
+                guard !found.measures.isEmpty || !found.unsteady.isEmpty else { continue }
                 let seconds = Swift.Int((clock.now - started).components.seconds)
                 let eval = Fleet::Fleet.Fork.Eval(
                     subject: subject,
@@ -191,7 +196,8 @@
                     load: load,
                     seconds: seconds,
                     measures: found.measures,
-                    unmeasured: unmeasured
+                    unmeasured: unmeasured,
+                    unsteady: found.unsteady
                 )
                 return (eval, reached.worse(in: found.measures))
             }

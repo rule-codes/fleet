@@ -139,7 +139,7 @@
                     let counts = 1
                 #endif
                 #expect(last.hasPrefix("rule codes fork eval: rule-forks/a-m@"))
-                #expect(last.contains(", under the original's own benchmarks: \(counts) counts of 1 benchmarks, 1 gaps, 1 worse than reached, 1 not measured, in "))
+                #expect(last.contains(", under the original's own benchmarks: \(counts) counts of 1 benchmarks, 1 gaps, 1 worse than reached, 0 not steady, 1 not measured, in "))
                 #expect(try measured.measures().subtracting(["KitBenchmarks instructions 1030 1050"]) == ["KitBenchmarks allocations 4 6", "KitBenchmarks cpu 5 5", "KitBenchmarks wall 7 7"])
                 #expect(try measured.measures().count == counts + 2)
                 let json = try JSON.parse(measured.stage.text("out.json"))

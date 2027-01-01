@@ -27,7 +27,7 @@
         }
 
         func package(_ counter: Counter, reached: Reached) async throws(Fleet::Fleet.Error) -> Found {
-            if Fleet.CI.Command.text(atPath: "\(fork)/Benchmarks/Package.swift") == nil { return try await input(counter) }
+            if Fleet.CI.Command.text(atPath: "\(fork)/Benchmarks/Package.swift") == nil { return try await input(counter, reached: reached) }
             guard Fleet.CI.Command.text(atPath: "\(original)/Benchmarks/Package.swift") == nil else {
                 return Found(absent: "the original has a package in Benchmarks too, and its benchmarks gave no measure")
             }
@@ -47,9 +47,9 @@
                         try await raise(below, counter)
                     }
                     switch harness {
-                    case .benchmark: found.add(try await timed(below, counter))
+                    case .benchmark: found.add(try await timed(below, counter, reached: reached))
                     case .collections: found.add(try await tasks(below, targets, counter, reached: reached))
-                    case .plain: found.add(try await executables(below, targets, counter))
+                    case .plain: found.add(try await executables(below, targets, counter, reached: reached))
                     }
                 } catch {
                     found.unmeasured.append(.init(suite: folder.isEmpty ? targets.joined(separator: ", ") : folder, reason: "\(error)"))
@@ -128,14 +128,23 @@
     }
 
     extension Fleet.Application.Fork.Eval.Sides {
-        private func timed(_ below: Swift.String, _ counter: Counter) async throws(Fleet::Fleet.Error) -> Found {
-            let before = try await Self.thresholds(of: original + below, into: "\(work)/thresholds-original", counter)
-            let after = try await Self.thresholds(of: fork + below, into: "\(work)/thresholds-fork", counter)
-            return Found(
-                before.sorted { $0.key < $1.key }.map { suite, amounts in
+        private func timed(_ below: Swift.String, _ counter: Counter, reached: Reached) async throws(Fleet::Fleet.Error) -> Found {
+            func counted() async throws(Fleet::Fleet.Error) -> [Found.Pair] {
+                let before = try await Self.thresholds(of: original + below, into: "\(work)/thresholds-original", counter)
+                let after = try await Self.thresholds(of: fork + below, into: "\(work)/thresholds-fork", counter)
+                return before.sorted { $0.key < $1.key }.map { suite, amounts in
                     (suite, .success(amounts), after[suite].map(Found.Outcome.success) ?? .failure(.process("the benchmark gave no measure")))
                 }
-            )
+            }
+            var found = Found(try await counted())
+            await found.recount(reached: reached) { named in
+                do throws(Fleet::Fleet.Error) {
+                    return try await counted()
+                } catch {
+                    return named.map { ($0, .failure(error), .failure(error)) }
+                }
+            }
+            return found
         }
 
         private static func thresholds(
@@ -191,7 +200,38 @@
                 (task, await Self.passed(task, "original", before, counter), await Self.passed(task, "fork", after, counter))
             }
             var found = Found(outcomes)
-            guard counter.valgrind else { return found }
+            if counter.valgrind { await Self.instruct(&found, before: before, after: after, counter, reached: reached) }
+            await found.recount(reached: reached) { named in
+                await Async.Fanout().map(named) { task in
+                    (
+                        task, await Self.sample(task, "original", before, counter),
+                        await Self.sample(task, "fork", after, counter)
+                    )
+                }
+            }
+            return found
+        }
+
+        private static func sample(
+            _ task: Swift.String,
+            _ side: Swift.String,
+            _ program: Swift.String,
+            _ counter: Counter
+        ) async -> Found.Outcome {
+            var outcome = await Self.passed(task, side, program, counter)
+            guard counter.valgrind, case .success(var amounts) = outcome else { return outcome }
+            amounts.values[.instructions] = await Self.instructions(task, program, counter)
+            outcome = .success(amounts)
+            return outcome
+        }
+
+        private static func instruct(
+            _ found: inout Found,
+            before: Swift.String,
+            after: Swift.String,
+            _ counter: Counter,
+            reached: Reached
+        ) async {
             let instructions = await Async.Fanout().map(Fleet::Fleet.Fork.Eval.Measure.slower(found.measures, known: reached)) { task in
                 (task, await Self.instructions(task, before, counter), await Self.instructions(task, after, counter))
             }
@@ -199,7 +239,6 @@
                 guard let first, let last else { continue }
                 found.measures.append(.init(suite: task, metric: .instructions, before: first, after: last))
             }
-            return found
         }
 
         private static func instructions(_ task: Swift.String, _ program: Swift.String, _ counter: Counter) async -> Swift.Int? {
@@ -250,13 +289,23 @@
     }
 
     extension Fleet.Application.Fork.Eval.Sides {
-        private func executables(_ below: Swift.String, _ targets: [Swift.String], _ counter: Counter) async throws(Fleet::Fleet.Error) -> Found {
-            var outcomes: [(suite: Swift.String, before: Found.Outcome, after: Found.Outcome)] = []
-            for target in targets {
-                let before = await Self.executable(target, "original", in: original + below, counter)
-                outcomes.append((target, before, await Self.executable(target, "fork", in: fork + below, counter)))
+        private func executables(
+            _ below: Swift.String,
+            _ targets: [Swift.String],
+            _ counter: Counter,
+            reached: Reached
+        ) async throws(Fleet::Fleet.Error) -> Found {
+            func counted(_ chosen: [Swift.String]) async -> [Found.Pair] {
+                var pairs: [Found.Pair] = []
+                for target in chosen {
+                    let before = await Self.executable(target, "original", in: original + below, counter)
+                    pairs.append((target, before, await Self.executable(target, "fork", in: fork + below, counter)))
+                }
+                return pairs
             }
-            return Found(outcomes)
+            var found = Found(await counted(targets))
+            await found.recount(reached: reached, counted)
+            return found
         }
 
         private static func executable(_ target: Swift.String, _ side: Swift.String, in package: Swift.String, _ counter: Counter) async -> Found.Outcome {

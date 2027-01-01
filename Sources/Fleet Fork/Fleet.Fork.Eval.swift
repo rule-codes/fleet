@@ -14,6 +14,7 @@
             package var seconds: Swift.Int
             package var measures: [Fleet.Fork.Eval.Measure]
             package var unmeasured: [Fleet.Fork.Eval.Unmeasured]
+            package var unsteady: [Fleet.Fork.Eval.Unsteady] = []
         }
     }
 
@@ -34,7 +35,7 @@
                 ("load", .string(load.rawValue)),
                 ("seconds", .number(seconds)),
                 ("measures", .array(measures.map(\.json))),
-                ("unmeasured", .array(unmeasured.map(\.json))),
+                ("unmeasured", .array((unmeasured + unsteady.map(\.unmeasured)).map(\.json))),
             ])
         }
 

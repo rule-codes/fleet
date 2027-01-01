@@ -40,6 +40,28 @@
         }
 
         @Test
+        func `a count whose own spread reaches the difference is not steady, and its spread is said`() throws {
+            let measure = Self.measure("keys", .instructions, from: 410, to: 1_274)
+            let unsteady = try #require(Fleet.Fork.Eval.Unsteady(measure, before: [1_298, 700], after: [482, 900]))
+            #expect(unsteady.before == 410...1_298)
+            #expect(unsteady.after == 482...1_274)
+            #expect(unsteady.said == "keys: instructions 482 to 1274, 410 to 1298 in the original")
+            var eval = Self.eval([])
+            eval.unsteady = [unsteady]
+            #expect(eval.gaps.isEmpty)
+            #expect(eval.json["measures"].array?.isEmpty == true)
+            #expect(eval.json["unmeasured"][1]["suite"] == "keys")
+        }
+
+        @Test
+        func `a count that stands above the spread of both sides, or spreads within the limit, is steady`() {
+            #expect(Fleet.Fork.Eval.Unsteady(Self.measure(from: 100, to: 250), before: [101, 100], after: [252, 250]) == nil)
+            #expect(Fleet.Fork.Eval.Unsteady(Self.measure(from: 100, to: 105), before: [100, 101], after: [100, 101]) == nil)
+            #expect(Fleet.Fork.Eval.Unsteady(Self.measure(from: 1_000, to: 1_040), before: [1_000, 1_040], after: [1_000, 1_040]) == nil)
+            #expect(Fleet.Fork.Eval.Unsteady(Self.measure(from: 100, to: 100), before: [100], after: [100]) == nil)
+        }
+
+        @Test
         func `a gap is a count more than a twentieth above the original's, and time is never one`() {
             let eval = Self.eval([
                 Self.measure("near", from: 100, to: 105), Self.measure("far", from: 100, to: 250), Self.measure("none", .instructions, from: 0, to: 3), Self.measure("slow", .wall, from: 1, to: 900),

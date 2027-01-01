@@ -8,7 +8,7 @@
 
         static let inputs = 300
 
-        func input(_ counter: Counter) async throws(Fleet::Fleet.Error) -> Found {
+        func input(_ counter: Counter, reached: Reached) async throws(Fleet::Fleet.Error) -> Found {
             let folder = "\(fork)/\(Fleet::Fleet.Fork.Input.folder)"
             guard Fleet.CI.Command.text(atPath: "\(folder)/main.swift") != nil else {
                 return Found(absent: "the fork has no package in Benchmarks and no \(Fleet::Fleet.Fork.Input.folder)/main.swift")
@@ -25,13 +25,18 @@
                 before: try Fleet.Application.given(await Self.measured("", of: before, "original", cases, nil, counter)),
                 after: try Fleet.Application.given(await Self.measured("", of: after, "fork", cases, nil, counter))
             )
-            var outcomes: [(suite: Swift.String, before: Found.Outcome, after: Found.Outcome)] = []
-            for operation in after.operations {
-                let first = await Self.measured(operation, of: before, "original", cases, floors.before, counter)
-                let last = await Self.measured(operation, of: after, "fork", cases, floors.after, counter)
-                outcomes.append((operation, first, last))
+            func counted(_ operations: [Swift.String]) async -> [Found.Pair] {
+                var pairs: [Found.Pair] = []
+                for operation in operations {
+                    let first = await Self.measured(operation, of: before, "original", cases, floors.before, counter)
+                    let last = await Self.measured(operation, of: after, "fork", cases, floors.after, counter)
+                    pairs.append((operation, first, last))
+                }
+                return pairs
             }
-            return Found(outcomes)
+            var found = Found(await counted(after.operations))
+            await found.recount(reached: reached, counted)
+            return found
         }
 
         private func built(_ package: Swift.String, _ folder: Swift.String, _ side: Swift.String, _ counter: Counter) async throws(Fleet::Fleet.Error) -> Side {

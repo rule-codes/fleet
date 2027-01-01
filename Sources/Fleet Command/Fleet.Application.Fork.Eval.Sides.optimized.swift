@@ -13,7 +13,7 @@
 
         static let optimized = ["-c", "release", "-Xswiftc", "-enable-testing"]
 
-        func tests(_ subject: Fleet::Fleet.Fork.Oracle.Subject, _ counter: Counter) async throws(Fleet::Fleet.Error) -> Found {
+        func tests(_ subject: Fleet::Fleet.Fork.Oracle.Subject, _ counter: Counter, reached: Reached) async throws(Fleet::Fleet.Error) -> Found {
             let name = Fleet.Application.Fork.Eval.name(of: subject.upstream)
             let package = "\(work)/tests/fork/\(name)"
             let clone = "\(work)/tests/original/\(name)"
@@ -39,14 +39,17 @@
             let floors = await Self.floors(of: suites, before, after, counter)
             let labels = Suite.labels(suites)
             let labelled = suites.compactMap { suite in labels[suite].map { (label: $0, suite: suite) } }
-            return Found(
-                await Async.Fanout().map(labelled) { label, suite in
+            func counted(_ chosen: [(label: Swift.String, suite: Suite)]) async -> [Found.Pair] {
+                await Async.Fanout().map(chosen) { label, suite in
                     (
                         label, await before.count(suite, less: floors["original \(suite.floor)"], counter),
                         await after.count(suite, less: floors["fork \(suite.floor)"], counter)
                     )
                 }
-            )
+            }
+            var found = Found(await counted(labelled))
+            await found.recount(reached: reached) { named in await counted(labelled.filter { named.contains($0.label) }) }
+            return found
         }
 
         func build(

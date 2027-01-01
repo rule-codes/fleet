@@ -39,6 +39,12 @@
             #expect(!Standard.outside("s:SS3count"))
         }
 
+        @Test func `a function of the system that takes only numbers is known by its whole name, and not one of a header of the package`() {
+            #expect(Standard.outside("c:@F@close"))
+            #expect(!Standard.outside("c:own.h@F@close"))
+            #expect(!Standard.outside("c:@F@close_range"))
+        }
+
         @Test func `bytes take a value added to them, and not a count that may be negative`() {
             #expect(Standard.data("s:10Foundation4DataV", "append", [""]))
             #expect(Standard.data("s:20FoundationEssentials4DataV", "init", [""]))

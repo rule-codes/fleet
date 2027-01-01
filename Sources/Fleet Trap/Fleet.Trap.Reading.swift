@@ -74,7 +74,7 @@
 
         func passes(_ node: Fleet.Trap.Node) -> Swift.Bool {
             let bare = Self.bare(node)
-            if bare.kind == "declref_expr", let name = bare.reference?.name, parameters.contains(name), !changing.contains(name) {
+            if bare.kind == "declref_expr", let named = bare.reference, named.usr.isEmpty, parameters.contains(named.name), !changing.contains(named.name) {
                 return true
             }
             if bare.kind == "closure_expr" { return false }

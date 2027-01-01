@@ -38,6 +38,37 @@
             #expect(lists.open == ["base[position]"])
         }
 
+        @Test func `a method that has the name of a parameter hands nothing over`() throws {
+            let lists = try Self.lists(
+                """
+                public struct Part<Base: Collection> {
+                    var base: Base
+                    var last: Base.Index
+                    @unsafe public func moved(by distance: Int) -> Int { base.distance(from: last, to: base.startIndex) }
+                    @unsafe public func moved(to distance: Base.Index) -> Int { base.distance(from: last, to: distance) }
+                }
+                """
+            )
+            #expect(lists.stated == ["base.distance(from: last, to: distance)"])
+            #expect(lists.open == ["base.distance(from: last, to: base.startIndex)"])
+        }
+
+        @Test func `a sum states nothing, for its protocol names no condition`() throws {
+            let lists = try Self.lists(
+                """
+                func first(_ a: Int) -> Int { precondition(a > 0); return a }
+                public struct Step: AdditiveArithmetic {
+                    var a: Int
+                    public static var zero: Step { Step(a: 0) }
+                    public static func + (l: Step, r: Step) -> Step { Step(a: first(l.a)) }
+                    public static func - (l: Step, r: Step) -> Step { l }
+                }
+                """
+            )
+            #expect(lists.stated.isEmpty)
+            #expect(lists.open == ["precondition(a > 0)", "first(l.a)"])
+        }
+
         static let unsafe = """
             @unsafe public func at(_ a: [Int], _ i: Int) -> Int { a[i] }
             public func through(_ a: [Int], _ i: Int) -> Int { unsafe at(a, i) }

@@ -24,13 +24,14 @@
                 "isStrictSubset", "isDisjoint", "updateValue", "removeValue", "merge", "merging", "combine", "hash", "shuffled",
                 "randomElement", "lowercased", "uppercased", "print", "debugPrint", "swap", "isMultiple", "signum", "mapValues",
                 "compactMapValues", "withUnsafeBufferPointer", "withUnsafeMutableBufferPointer", "withUnsafeBytes",
-                "withUnsafeMutableBytes", "withContiguousStorageIfAvailable", "withUTF8", "withLock", "drop", "addingReportingOverflow",
+                "withUnsafeMutableBytes", "withContiguousStorageIfAvailable", "withUTF8", "withUTF8Buffer", "withCString", "withLock", "drop", "addingReportingOverflow",
                 "subtractingReportingOverflow", "multipliedReportingOverflow", "dividedReportingOverflow", "multipliedFullWidth",
-                "partitioningIndex", "partition", "difference", "distance", "readLine", "rounded", "squareRoot",
+                "partitioningIndex", "partition", "difference", "distance", "readLine", "rounded", "squareRoot", "truncatingRemainder",
                 "isEqual", "makeIterator", "next", "appendInterpolation", "appendLiteral", "success", "failure", "some", "none",
                 "assumingMemoryBound", "withCheckedContinuation", "withCheckedThrowingContinuation", "withUnsafeContinuation",
                 "withTaskCancellationHandler", "withThrowingTaskGroup", "withTaskGroup", "withDiscardingTaskGroup", "addTask", "cancelAll",
-                "waitForAll", "yield", "finish", "now", "<<=", ">>=", "encode", "decode", "container", "dataCorruptedError", "asUnownedSerialExecutor", "isCancelled", "take", "deallocate", "duration",
+                "waitForAll", "yield", "finish", "now", "<<=", ">>=", "encode", "decode", "encodeIfPresent", "decodeIfPresent", "container", "dataCorruptedError", "asUnownedSerialExecutor",
+                "isCancelled", "take", "deallocate", "duration",
                 "cancel",
                 "checkCancellation", "_overrideLifetime", "encodeAtomicRepresentation", "decodeAtomicRepresentation",
             ]
@@ -153,17 +154,32 @@
                 "s:16SwiftDiagnostics10DiagnosticV4node8position7message", "s:17SwiftSyntaxMacros21MacroExpansionContextP8diagnose",
                 "s:12_Concurrency9TaskLocalC9withValue", "s:17SwiftSyntaxMacros26MacroExpansionErrorMessageVyACSScfc",
             ]
-            if library.contains(where: usr.hasPrefix) { return true }
+            if library.contains(where: usr.hasPrefix) || numeric.contains(usr) { return true }
             guard let module = ["s:20FoundationEssentials", "s:10Foundation"].first(where: usr.hasPrefix) else {
                 return usr.hasPrefix("s:SS20FoundationEssentialsE4data5using") || usr.hasPrefix("s:SS10FoundationE4data5using")
             }
             let members = [
                 "8CalendarV10identifier", "8CalendarV15isDateInWeekend", "8CalendarV10startOfDay3for", "8CalendarV6isDate_11inSameDayAs",
                 "8CalendarV9component_4from", "8CalendarV12dateInterval2of3for", "14DateComponentsV8calendar8timeZone",
-                "14DateComponentsV8setValue_3for", "14DateComponentsV5value3for", "4DateV1loi", "10CocoaErrorV_8userInfo",
+                "14DateComponentsV8setValue_3for", "14DateComponentsV5value3for", "4DateV1loi", "10CocoaErrorV_8userInfo", "11JSONEncoderCACycfc",
+                "11JSONDecoderCACycfc", "8NSNumberC5valueAC", "6NSNullCACycfc", "14NSMutableArrayCACycfc", "19NSMutableDictionaryCACycfc",
+                "12UserDefaultsC6object6forKey",
             ]
             return members.contains { usr.dropFirst(module.count).hasPrefix($0) }
         }
+
+        private static let numeric: Swift.Set<Swift.String> = {
+            let functions = [
+                "getpid", "getppid", "getuid", "geteuid", "getgid", "getegid", "getpgid", "getpgrp", "setpgid", "getsid", "setsid", "gettid",
+                "close", "dup", "dup2", "lseek", "fsync", "fdatasync", "syncfs", "ftruncate", "fchmod", "fchown", "fchdir", "umask", "flock",
+                "sysconf", "fpathconf", "isatty", "listen", "shutdown", "socket", "tcgetpgrp", "tcsetpgrp", "tcdrain", "tcflush", "tcflow",
+                "tcsendbreak", "posix_fallocate", "posix_fadvise", "epoll_create1", "eventfd", "inotify_init1", "inotify_rm_watch",
+                "timerfd_create", "sched_yield", "sched_get_priority_max", "sched_get_priority_min", "mlockall", "munlockall", "getpagesize",
+                "gai_strerror", "pthread_self",
+            ]
+            let control = ["5Glibc", "4Musl"].flatMap { library in ["ADtF", "A2DtF"].map { "s:\(library)5fcntlys5Int32VAD_\($0)" } }
+            return .init(functions.map { "c:@F@\($0)" } + control)
+        }()
 
         static func declares(_ usr: Swift.String) -> Swift.Bool {
             usr.hasPrefix("s:s") || usr.hasPrefix("s:S") || usr.hasPrefix("s:12_Concurrency")

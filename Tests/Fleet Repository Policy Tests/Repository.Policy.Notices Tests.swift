@@ -74,6 +74,13 @@
                 #expect(Self.codes(name).isEmpty)
             }
 
+            @Test(arguments: [7748, 8032, 8439, 9923])
+            func `an RFC outside the IETF stream asks for none, by its package name or by a source that cites it`(number: Swift.Int) {
+                #expect(Self.codes("ietf-rfc-\(number)").isEmpty)
+                #expect(Self.codes("core", source: "// SOURCE: RFC \(number), section 5").isEmpty)
+                #expect(Self.codes("core", source: "// SOURCE: RFC \(number) and RFC 9110") == ["NOTICE-001"])
+            }
+
             @Test(arguments: [
                 "// SOURCE: the Unicode Character Database 17.0.0 (Scripts.txt)",
                 "// SOURCE: RFC 9110, the table of section 18",

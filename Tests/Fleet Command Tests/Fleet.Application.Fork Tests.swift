@@ -1,9 +1,11 @@
 #if Command
     import Command
+    import Diagnostic
     import Environment
     import File_System
     import Git
     import JSON
+    import Source_Measurement
     import Fleet
     import Fleet_Policy
     import Fleet_Fork
@@ -360,6 +362,66 @@
                         #expect(!page.passes(rule: "raw concept", line: 4, column: 9, in: surface))
                     }
                     #expect(try Fleet.Application.Fork.Own.sources(of: "\(root)/fork").map(\.path) == ["Kit/Code/K.swift"])
+                }
+            }
+
+            @Test(.hang)
+            func `a fork's unchanged upstream tests give no real clock and no test run trait finding, and its own tests do`() async throws {
+                let manifest = """
+                    // swift-tools-version: 6.2
+                    import PackageDescription
+                    let package = Package(name: "m", targets: [
+                        .target(name: "Kit", path: "Kit/Sources"),
+                        .testTarget(name: "Kit Tests", dependencies: ["Kit"], path: "Kit/Tests"),
+                    ])
+                    """
+                let stage = try Fleet.Application.Stage()
+                for side in ["upstream", "fork"] {
+                    try stage.write(manifest, to: "\(side)/Package.swift")
+                    try stage.write("public struct Kit {}\n", to: "\(side)/Kit/Sources/K.swift")
+                    try stage.write("struct Unchanged {}\n", to: "\(side)/Kit/Tests/Unchanged.swift")
+                }
+                try stage.write("struct Changed {}\n", to: "upstream/Kit/Tests/Changed.swift")
+                try stage.write("struct Changed {} \n", to: "fork/Kit/Tests/Changed.swift")
+                try stage.write("struct Added {}\n", to: "fork/Kit/Tests/Added.swift")
+                let head = try await stage.repository("upstream")
+                await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, head = head as Swift.String] in
+                    try Fleet.Application.Stage.enter(root)
+                    let row = Fleet::Fleet.Inventory.Row(
+                        repository: .init(owner: "rule-forks", name: "a-m"),
+                        upstream: "file://\(root)/upstream",
+                        baseline: head
+                    )
+                    let found = Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: "\(root)/fork")
+                    #expect(found.standing.upstream?.kept == ["Kit/Tests/Unchanged.swift"])
+
+                    let files = ["Kit/Tests/Unchanged.swift", "Kit/Tests/Changed.swift", "Kit/Tests/Added.swift"]
+                    let findings = ["real clock", "test run trait"].flatMap { rule in
+                        files.map { file in
+                            Fleet::Fleet.Source.Finding(
+                                rule: .init(engine: .init("swift-linter"), token: rule),
+                                diagnostic: .init(
+                                    location: .init(fileID: file, filePath: "\(root)/fork/\(file)", line: 1, column: 1),
+                                    severity: .warning,
+                                    identifier: rule,
+                                    message: rule
+                                ),
+                                repair: .unavailable(.init(code: "unavailable", detail: file))
+                            )
+                        }
+                    }
+                    let revision = Swift.String(repeating: "a", count: 40)
+                    let measurement = Fleet::Fleet.Source.Measurement(
+                        engine: .init("swift-linter"),
+                        subject: .init(identity: "rule-forks/a-m@\(revision)", root: "\(root)/fork", artifacts: []),
+                        rules: .init(active: [], applicable: []),
+                        files: files.map { "\(root)/fork/\($0)" },
+                        verdict: .findings(findings)
+                    )
+                    let application = Fleet::Fleet.Source.Application(standing: found.standing)
+                    let passed = application.passing([measurement], root: "\(root)/fork/").flatMap(\.suppressions)
+                    #expect(passed.map(\.rule.token) == ["real clock", "test run trait"])
+                    #expect(passed.allSatisfy { $0.diagnostic.location.file.path?.string.hasSuffix("/Unchanged.swift") == true })
                 }
             }
 

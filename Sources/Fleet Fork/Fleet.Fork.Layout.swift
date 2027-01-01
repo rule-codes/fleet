@@ -43,12 +43,19 @@
             Swift.Dictionary(targets.filter(\.isRead).map { ($0.folder?.description ?? "", "\($0.manifest.name)") }) { first, _ in first }
         }
 
+        private func target(holding path: Git.Path) -> Fleet.Fork.Layout.Target? {
+            targets.filter { target in target.folder.map(path.isWithin) ?? true }.max { $0.depth < $1.depth }
+        }
+
+        package func tests(_ path: Git.Path) -> Swift.Bool {
+            target(holding: path)?.manifest.kind == .test
+        }
+
         package func reads(_ path: Git.Path) -> Swift.Bool {
             guard !path.components.contains(where: { $0.first == "." }),
                 path.components.count > 1 || !path.description.hasPrefix("Package")
             else { return false }
-            let holding = targets.filter { target in target.folder.map(path.isWithin) ?? true }
-            guard let target = holding.max(by: { $0.depth < $1.depth }), target.isRead else { return false }
+            guard let target = target(holding: path), target.isRead else { return false }
             let folder = target.folder.map { "\($0)" } ?? ""
             let inner = Self.path("\(path)".dropFirst(folder.count))
             func covers(_ stated: Swift.String) -> Swift.Bool {

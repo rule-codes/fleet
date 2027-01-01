@@ -175,8 +175,8 @@
             return Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
         }
 
-        static func clock(from start: Swift.ContinuousClock.Instant, spent file: Swift.String) -> @Sendable () -> Swift.ContinuousClock.Instant {
-            { start + .seconds(Fleet.Application.Fork.Surface.text(file).flatMap { Swift.Int($0.filter(\.isNumber)) } ?? 0) }
+        static func clock<Instant: Swift.InstantProtocol>(from start: Instant, spent file: Swift.String) -> @Sendable () -> Instant where Instant.Duration == Swift.Duration {
+            { start.advanced(by: .seconds(Fleet.Application.Fork.Surface.text(file).flatMap { Swift.Int($0.filter(\.isNumber)) } ?? 0)) }
         }
 
         func results(_ file: Swift.String = "results-p.jsonl") throws -> [Swift.String: Sweep::Sweep.Result] {

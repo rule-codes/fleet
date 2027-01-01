@@ -1,6 +1,7 @@
 #if Command
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -23,7 +24,7 @@
             }
 
             #if !os(Windows)
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a sweep of census waits for an earlier run of its workflow, and any other goes on`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write(#"{"workflow_runs":[{"id":3,"html_url":"u3"},{"id":9,"html_url":"u9"}]}"#, to: "runs")

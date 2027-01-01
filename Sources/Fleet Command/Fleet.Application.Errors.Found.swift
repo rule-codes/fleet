@@ -112,7 +112,7 @@
             let whole = try await build(nil)
             dependencies = Self.dependencies(in: whole.text, targets: targets)
             guard whole.code != 0 else { return }
-            let deadline = bound.map { $0.deadline(failed: $0.now()) }
+            let deadline = bound.map { $0.deadline(failed: $0.elapsed()) }
             errors = Self.errors(in: whole.text, root: root)
             let named = errors
             var broken: Swift.Set<Swift.String> = []
@@ -126,7 +126,7 @@
                     unjudged.append("\(target.name): not judged, because \(below) below it does not compile")
                     continue
                 }
-                if let bound, let deadline, bound.now() >= deadline {
+                if let bound, let deadline, bound.elapsed() >= deadline {
                     unjudged.append("\(target.name): not looked at, because the time to name further errors ended")
                     continue
                 }

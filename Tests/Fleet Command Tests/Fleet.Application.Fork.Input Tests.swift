@@ -10,7 +10,7 @@
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Fork.Input Tests` {
+    @Suite(.hang, .bug("https://github.com/rule-codes/Issues/issues/442")) struct `Fleet.Application.Fork.Input Tests` {
         typealias Input = Fleet.Application.Fork.Input
         typealias Side = Fleet.Application.Fork.Input.Side
 

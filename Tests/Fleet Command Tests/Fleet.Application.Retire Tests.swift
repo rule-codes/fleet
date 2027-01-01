@@ -1,5 +1,6 @@
 #if Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -16,7 +17,7 @@
         }
 
         #if !os(Windows)
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `each forwarder no log uses is deleted, with a file it leaves empty, and what rename wrote again keeps none`() async throws {
                 let stage = try Fleet.Application.Stage()
                 func forwarder(_ old: Swift.String, _ new: Swift.String) -> Swift.String { "@available(*, deprecated, renamed: \"\(new)\")\npublic typealias \(old) = \(new)\n" }

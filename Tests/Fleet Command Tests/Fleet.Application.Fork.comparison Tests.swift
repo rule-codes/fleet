@@ -1,12 +1,13 @@
 #if Command && !os(Windows)
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             typealias Fork = Fleet.Application.Fork
 
             static func said(_ body: () async throws(Fleet.Error) -> JSON) async -> Swift.String {

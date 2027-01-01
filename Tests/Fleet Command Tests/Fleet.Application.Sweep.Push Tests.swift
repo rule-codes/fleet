@@ -40,7 +40,7 @@
                 return try await git(["rev-parse", "HEAD"], at: source)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a kept change is pushed where main stands at its head, and left where main moved`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-push-tests", key: "", suffix: "")
                 let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-push-"))"
@@ -102,7 +102,7 @@
             #if !os(Windows)
                 static let patch = "diff --git a/Fixture.txt b/Fixture.txt\n--- a/Fixture.txt\n+++ b/Fixture.txt\n@@ -1 +1 @@\n-first\n+fixed\n"
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a change that has no patch, does not apply, cannot be read or is refused is left with its reason`() async throws {
                     let stage = try Fleet.Application.Stage()
                     let site = "\(stage.root)/site"
@@ -127,7 +127,7 @@
                     #expect(try await Self.git(["rev-parse", "main"], at: "\(site)/rule-codes/a") == proven)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a README that git does not take is left with git's reason`() async throws {
                     let stage = try Fleet.Application.Stage()
                     let root = stage.root
@@ -142,7 +142,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `git gets the token of each organization that has one, and the others are named`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write("[]", to: "work/heads.json")
@@ -171,7 +171,7 @@
                     #expect(said.contains("::warning::git could not take the token of rule-works\n"))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the table names each change with its owner, and the message and author asked for are used`() async throws {
                     let stage = try Fleet.Application.Stage()
                     let site = "\(stage.root)/site"
@@ -205,7 +205,7 @@
                     #expect(again.out.contains("left\trule-codes/b\t"))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a line of results that cannot be read ends with the status 2`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write("no json\n", to: "work/harness-1.jsonl")

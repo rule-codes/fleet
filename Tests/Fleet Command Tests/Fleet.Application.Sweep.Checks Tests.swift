@@ -94,7 +94,7 @@
 
             static let owner = "no\u{0}owner"
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a repository is counted, validated and read for unused names, each by its command in its checkout`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -127,7 +127,7 @@
                 #expect(!fleet.holds("checkfleet/core"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the inventory of the work goes to both commands, and its facts of the repository into the key of validate`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -142,7 +142,7 @@
                 #expect(!check(without, "validate").contains("class:"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a repository that is not for this platform is not counted, and is validated all the same`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -152,7 +152,7 @@
                 #expect(fleet.asked.map { $0[2] } == ["ci", "unused"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a package that takes a repository this runner cannot read is only validated`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -164,7 +164,7 @@
                 #expect(fleet.asked.map { $0[2] } == ["ci"])
             }
 
-            @Test(.timeLimit(.minutes(5)), arguments: ["allocations", "unused", "report"])
+            @Test(.hang, arguments: ["allocations", "unused", "report"])
             func `an allocation count that the shard's time stops is notrun, and a finished one stays when a later step is stopped`(_ stopped: Swift.String) async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -177,7 +177,7 @@
                 #expect(!fleet.holds("checkfleet/core"))
             }
 
-            @Test(.timeLimit(.minutes(5)), arguments: [true, false])
+            @Test(.hang, arguments: [true, false])
             func `the parts of a count are kept while the shard's time stops it, and removed when it ends`(stopped: Swift.Bool) async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -192,7 +192,7 @@
                 #expect(try fleet.text("parts-names-2.txt") == "core\n")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `every repository of the shard is validated before any is counted`() async throws {
                 let fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -209,7 +209,7 @@
                 #expect(lines.map(Repositories.said) == ["green: valid", "green: valid"])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang, .bug("https://github.com/rule-codes/Issues/issues/442"))
             func `a slow repository leaves the others their share of the shard's time, and is counted again after them`() async throws {
                 let fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -231,7 +231,7 @@
                 #expect(lines.allSatisfy { Swift.String($0["state"]) == "green" })
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a validate that the shard's time stops is notrun`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -240,7 +240,7 @@
                 #expect(Repositories.said(lines["validate"]) == "notrun: \(Checks.cut)")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `what census says when it writes no record, and each dependent that is not fetched, is kept in a log`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -255,7 +255,7 @@
                 #expect(!fleet.asked.contains { $0[1] == "report" })
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a repository or a dependency that cannot be fetched is notrun, and the reason is kept in a log`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -274,7 +274,7 @@
                 #expect(fleet.asked.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a count in which a dependency resolved to another commit is notrun`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -296,7 +296,7 @@
                 #expect(counted.values.allSatisfy { Repositories.said($0).hasPrefix("notrun: \(Checks.unpinned)leaf is at ") })
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the hidden-dependency count, the secrets and the hop count run on one release build`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -328,7 +328,7 @@
             }
 
             @Test(
-                .timeLimit(.minutes(5)),
+                .hang,
                 arguments: [
                     ("build", 1, false, "notrun: not built in release", "notrun: not built in release"),
                     ("build", 124, true, "notrun: \(Checks.cut)", "notrun: \(Checks.cut)"),
@@ -405,7 +405,7 @@
                 #expect(!fleet.asked.contains { $0[2] == "hops" })
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `secrets that the time stops, an unreadable repository and one not fetched are notrun in the counts`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -420,7 +420,7 @@
                 #expect(fleet.asked.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a line that a frozen list keeps is used again, and a list without what the count is made with counts nothing`() async throws {
                 let measuring = ["benchmark", "kernel"]
                 var fleet = try await Repositories(with: measuring)
@@ -467,7 +467,7 @@
                 #expect(Checks.configuration.name == "checks")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a count reads the release form with its dependencies pinned, and validate the checkout as it was fetched`() async throws {
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -492,7 +492,7 @@
                 #expect(built.pinned && built.released && built.head != sha)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a repository that is not there yet is fetched from GitHub`() async throws {
                 await #expect(processExitsWith: .success) {
                     var fleet = try await Repositories()
@@ -507,7 +507,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `each repository and the shard are told in the output`() async throws {
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
                     let measuring = ["benchmark", "kernel"]
@@ -540,7 +540,7 @@
                 )
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a repository that the graph does not name is counted without a key`() async throws {
                 let fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -552,7 +552,7 @@
                 #expect(line["measurement"].isNull)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a shard without repositories writes empty counts`() async throws {
                 let fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -567,7 +567,7 @@
                 #expect(Checks.nodes(of: graph).mapValues(\.files) == ["a": 1, "b": 2])
             }
 
-            @Test(.timeLimit(.minutes(5)), arguments: [false, true])
+            @Test(.hang, arguments: [false, true])
             func `a repository without a head is refused, and a shard file without shards holds none`(_ hidden: Swift.Bool) async throws {
                 let kind = hidden ? "hidden" : "checks"
                 var fleet = try await Repositories()
@@ -585,7 +585,7 @@
                 #expect(shardless == .configuration("\(kind).json has no shard 1"))
             }
 
-            @Test(.timeLimit(.minutes(5)), arguments: [0, 3])
+            @Test(.hang, arguments: [0, 3])
             func `a shard that the work does not hold is refused`(_ shard: Swift.Int) async throws {
                 let fleet = try await Repositories()
                 defer { fleet.remove() }
@@ -594,7 +594,7 @@
                 #expect(error == .configuration("checks.json has no shard \(shard)"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the command ends with 2 and says why when the work cannot be read`() async throws {
                 let result = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) {
                     var checks = Checks(shard: 1, work: "/no such work")
@@ -609,7 +609,7 @@
 
 #if Command && !os(Windows)
     extension Fleet.Application.Sweep.Checks.Test {
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang, .bug("https://github.com/rule-codes/Issues/issues/442"))
         func `a repository whose turn comes again after the time is spent is said to have been cut, in its line and in the output`() async throws {
             let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
                 let fleet = try await Repositories()
@@ -634,7 +634,7 @@
         }
 
         @Test(
-            .timeLimit(.minutes(5)),
+            .hang,
             arguments: [
                 "",
                 "// swift-tools-version: 6.2\nimport PackageDescription\nlet package = Package(name: \"core\", targets: [.executableTarget(name: \"tool\")])\n",

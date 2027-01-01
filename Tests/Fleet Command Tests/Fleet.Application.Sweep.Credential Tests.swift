@@ -2,6 +2,7 @@
     import Command
     import Environment
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     #if canImport(Glibc)
@@ -52,7 +53,7 @@
                     return Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the token is answered to the request that git writes, read up to its empty line`() async throws {
                     let request = "protocol=https\nhost=github.com\npath=rule-codes/json.git\n\nhost=example.com\n"
                     #expect(try await Self.answer("get", to: request, token: "secret") == "username=x-access-token\npassword=secret\n")

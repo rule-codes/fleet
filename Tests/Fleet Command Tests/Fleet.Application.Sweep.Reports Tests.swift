@@ -17,7 +17,7 @@
     @Suite struct `Fleet.Application.Sweep.Reports Tests` {
         static let checks = ["interface", "readme", "coverage", "laws", "conformances"]
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the line of a check holds a key, which the same inputs give twice and a change in the package or beneath it changes`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -46,7 +46,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `each check has a key of its own, and a repository reached after the deadline has one for each`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -60,7 +60,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the key of each check holds the package from outside at the revision that check resolved`() async throws {
             let work = try Work(outside: "swiftlang/swift-syntax")
             defer { work.remove() }
@@ -77,7 +77,7 @@
             #expect(Swift.String(unprobed?["measurement"]["outside"] ?? .null) == "swiftlang/swift-syntax@\(Swift.String(repeating: "b", count: 40))")
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `SwiftPM gives the interface, read on main, and the coverage, read on the release form, what is beneath at the sweep's heads`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -90,7 +90,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a README that is not the generated one is made anew, and one that holds a person's text or is generated is not`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -152,7 +152,7 @@
             #expect(!work.holds("readmes/licence/app.md"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a package with no Standard file is empty, and one whose code, tests and file did not change keeps its line`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -364,7 +364,7 @@
 
         static func said(_ line: JSON?) -> Swift.String { "\(Swift.String(line?["state"] ?? .null)): \(Swift.String(line?["detail"] ?? .null))" }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a repository that cannot be fetched, and one with such a dependency, is notrun with the reason in a log`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -381,7 +381,7 @@
             #expect(own.values.allSatisfy { !Self.key($0).isEmpty })
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a package that takes a repository this runner cannot read has only its README checked`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -396,7 +396,7 @@
             #expect(!work.holds("reportlogs/app.coverage.txt"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `without census the interface is not read, and a red README is not judged`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -410,7 +410,7 @@
             #expect(!work.holds("reports/coverage/app.json"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a checkout from which no release form is made keeps its interface and README`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -424,7 +424,7 @@
             #expect(try work.text("reportlogs/app.fetch.txt").contains("cannot derive the release form"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `each command's output is kept in a log, and a README the generator fails on is not written`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -457,7 +457,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `with a run the records of the coverage, the conformances and the tests asked for are written by census`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -487,7 +487,7 @@
             #expect(!work.holds("reportfleet/tags/app"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a record that census does not write is told in a log, and a tag that cannot be read in the output`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -499,7 +499,7 @@
             #expect(try work.text("reportlogs/app.tag.txt") == "no rule-codes/app\n")
         }
 
-        @Test(.timeLimit(.minutes(5)), arguments: [true, false])
+        @Test(.hang, arguments: [true, false])
         func `a tag that census holds is not read again, and tags that cannot be listed are named`(_ held: Swift.Bool) async throws {
             let work = try Work()
             defer { work.remove() }
@@ -515,7 +515,7 @@
             #expect(!work.holds("reportlogs/app.tests.txt"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `when the tests cannot be counted the line of the repository stands`() async throws {
             let work = try Work()
             defer { work.remove() }
@@ -537,7 +537,7 @@
             #expect(!work.holds("reportlogs/app.tests.jsonl"))
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the lines a frozen list keeps are used again at the list's commit`() async throws {
             let work = try Work()
             defer { work.remove() }

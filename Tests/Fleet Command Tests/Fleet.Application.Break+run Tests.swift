@@ -14,7 +14,7 @@
 
     @testable import Fleet_Command
 
-    @Suite(.timeLimit(.minutes(10)))
+    @Suite(.hang)
     struct `Fleet.Application.Break+run Tests` {
         typealias Scene = Fleet.Application.Allocations.Scene
         typealias Trial = Fleet.Application.Break.Trial

@@ -4,11 +4,12 @@
     import Git
     import Fleet
     import Fleet_Composition
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.timeLimit(.minutes(5))) struct `Fleet.Application.Fork.Follow Tests` {
+    @Suite(.hang) struct `Fleet.Application.Fork.Follow Tests` {
         struct Fixture {
             let root: File.Directory
             let upstream: Swift.String

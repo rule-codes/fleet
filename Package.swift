@@ -77,6 +77,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ascii", branch: "main"),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
+        .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-codes/text", branch: "main", traits: ["Byte"]),
         .package(url: "https://github.com/rule-codes/tagged", branch: "main"),
         .package(
@@ -357,6 +358,7 @@ let package = Package(
                 .target(name: "Fleet"),
                 .target(name: "Fleet Shell"),
                 .target(name: "Fleet Shell Test Support"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
@@ -636,6 +638,7 @@ let package = Package(
                 .target(name: "Source Linter"),
                 .target(name: "Source Measurement"),
                 .target(name: "Source Profile"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
@@ -647,6 +650,7 @@ let package = Package(
                 .target(name: "Source Execution"),
                 .target(name: "Source Measurement"),
                 .target(name: "Source Profile"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
@@ -665,6 +669,7 @@ let package = Package(
                 .target(name: "Fleet"),
                 .product(name: "Package Manager", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
@@ -674,6 +679,7 @@ let package = Package(
                 .target(name: "Source Measurement"),
                 .target(name: "Source Profile"),
                 .target(name: "Source Swift Format"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
             ]
         ),
         .testTarget(
@@ -752,6 +758,7 @@ let package = Package(
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .product(name: "Package Manager", package: "package-manager", condition: .when(traits: ["Command"])),
                 .product(name: "Package Manager Model", package: "package-manager", condition: .when(traits: ["Command"])),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions", condition: .when(traits: ["Command"])),
             ]
         ),
         .target(
@@ -1243,6 +1250,7 @@ let package = Package(
             name: "Fleet Command Tests",
             dependencies: [
                 .target(name: "Fleet Valgrind Shims", condition: .when(platforms: [.linux], traits: ["Command"])),
+                .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Command"])),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark Suite", package: "benchmark", condition: .when(traits: ["Command"])),

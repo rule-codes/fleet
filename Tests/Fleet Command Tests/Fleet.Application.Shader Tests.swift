@@ -4,12 +4,13 @@
     import IETF_RFC_3986
     import NIST_FIPS_180
     import Fleet_Shader
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Shader {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             static func stage() async throws -> Fleet.Application.Stage {
                 let stage = try Fleet.Application.Stage()
                 try stage.tool(

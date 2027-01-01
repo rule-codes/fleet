@@ -1,11 +1,12 @@
 #if Command && !os(Windows)
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Judge {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             static let failing = #"{"name":"must-fail","state":"red","detail":"a test failed"}"#
 
             static func run(

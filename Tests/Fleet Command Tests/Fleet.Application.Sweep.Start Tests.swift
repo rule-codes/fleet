@@ -1,6 +1,7 @@
 #if Command
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -68,7 +69,7 @@
                     return starts
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a sweep with an earlier run still going is left, every other one is started`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("gh", Self.gh)
@@ -85,7 +86,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the server's workflow starts when a pin of it moved, or when its pins cannot be read`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("gh", Self.gh)
@@ -101,7 +102,7 @@
                     #expect(unread.out == "server: the server's pins could not be read; started\nstarted server\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a sweep that cannot be started is named, the next one is started, and the command ends with 2`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("gh", Self.gh)

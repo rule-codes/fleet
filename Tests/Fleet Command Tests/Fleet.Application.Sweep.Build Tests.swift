@@ -2,6 +2,7 @@
     import Command
     import File_System
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -19,7 +20,7 @@
                 #expect(owned.hasSuffix("chown -R 1001:118 '/o/census' '/s/census-server'"))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the destination makes the folder and leaves the file to the copy`() throws {
                 let root = "/tmp/rule-sweep-build-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
                 defer { Fleet.Application.Sweep.remove(root) }
@@ -63,7 +64,7 @@
                     try await stage.run(["sweep", "build", "--repository", "o/tool", "--product", "serve"] + options, exit: code, environment: stage.redirected)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the product of a commit is built and copied, and its checkout is removed`() async throws {
                     let (stage, commit) = try await Self.stage()
                     let ended = try await Self.run(stage, ["--commit", commit, "--path", "server", "--into", "out/serve"])
@@ -78,7 +79,7 @@
                     #expect(try stage.calls.last?.contains("--package-path \(checkout) --scratch-path \(checkout)/.build -c debug") == true)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a build that fails, is ended by a signal or has no place for its file ends with the status 1`() async throws {
                     let (stage, commit) = try await Self.stage()
                     try stage.write("", to: "file")
@@ -92,7 +93,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a build without a repository, a commit or a known configuration is refused, and so is a commit that is none`() async throws {
                     let stage = try Fleet.Application.Stage()
                     let refused = "rule codes sweep build: --repository owner/name, --commit and --configuration debug or release are needed\n"
@@ -104,7 +105,7 @@
                 }
 
                 #if os(Linux)
-                    @Test(.timeLimit(.minutes(5)))
+                    @Test(.hang)
                     func `with an image the build runs in it, with the checkout and the file's folder, and gives the file to the user`() async throws {
                         let (stage, commit) = try await Self.stage()
                         try stage.tool("docker", "")
@@ -118,7 +119,7 @@
                     }
                 #endif
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a program that cannot be started is named by its first three words`() async {
                     let long = Swift.String(repeating: "x", count: 4_000_000)
                     await #expect {

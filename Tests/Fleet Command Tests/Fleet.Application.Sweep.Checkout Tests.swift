@@ -1,5 +1,6 @@
 #if Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -19,7 +20,7 @@
             }
 
             #if !os(Windows)
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the branch is checked out where origin has it, and starts without history where it has not`() async throws {
                     let stage = try Fleet.Application.Stage()
                     _ = try await stage.repository("origin/records")
@@ -36,7 +37,7 @@
                     #expect(held.out == "records checked out at held\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a branch whose name no program takes ends with the status 1 and the reason`() async throws {
                     let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardErrorContent]) {
                         var checkout = Fleet.Application.Sweep.Checkout(branch: "a\0b")

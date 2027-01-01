@@ -193,7 +193,7 @@
             #expect(counting.plan.calls.contains { $0.declaration == "Kit.read(_:)" })
         }
 
-        @Test(.timeLimit(.minutes(30)))
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
         func `a count run of a package with a call that blocks until stopped ends, and reports that call as timed out`() async throws {
             let root = "/tmp/rule-allocations-timeout-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Fleet.Application.Sweep.remove(root) }

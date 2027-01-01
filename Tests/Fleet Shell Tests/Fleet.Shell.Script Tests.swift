@@ -3,6 +3,7 @@
     import Fleet
     @testable import Fleet_Shell
     import Fleet_Shell_Test_Support
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     extension Fleet.Shell.Script {
@@ -49,7 +50,7 @@
                 #expect(try Fleet.Shell.Scratch().writes(command).isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(1))) func `a long script takes no longer than its length`() throws {
+            @Test(.hang, .bug("https://github.com/rule-codes/Issues/issues/442")) func `a long script takes no longer than its length`() throws {
                 let line = "s=s.replace(\"  a.b # c: \\n  x  y\\n\", \"  'a.b.swift # \") ; " + Swift.String(repeating: " ", count: 300)
                 let command = "python3 - <<'E'\n" + Swift.String(repeating: line, count: 200) + "\nopen(p,'w').write(s)\nE"
                 let scratch = try Fleet.Shell.Scratch()

@@ -2,6 +2,7 @@
     import Source_Measurement
     import Source_Profile
     import Source_Swift_Format
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     extension `Source Swift Format Tests` {
@@ -53,7 +54,7 @@
             diagnostics: "/w/p/Sources/B.swift:1:1: error: [Spacing] x\n/w/p/Sources/A.swift:1:1: error: [Spacing] x\n/w/p/Sources/A.swift:2:1: error: [Spacing] x"
         )
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `measuring lints every file once, strictly, with the profile's tool, configuration and environment`() async throws {
             let calls = Support.Calls()
             let driver = Self.driver(calls, lint: Self.found)
@@ -73,7 +74,7 @@
             )
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `a repair formats each file with a finding once and replaces what the subject held`() async throws {
             let calls = Support.Calls()
             let driver = Self.driver(calls, lint: Self.found) { .init(status: 0, output: "formatted \($0)", diagnostics: "") }
@@ -97,7 +98,7 @@
             #expect(made.allSatisfy { $0.directory == "/w/p" && $0.environment == ["LANG": "C"] })
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `a file the formatter fails on is refused with what it said, and the others are repaired`() async throws {
             let driver = Self.driver(.init(), lint: Self.found) { file in
                 file.hasSuffix("A.swift") ? .init(status: 1, output: "half", diagnostics: "") : .init(status: 0, output: "whole", diagnostics: "")
@@ -112,7 +113,7 @@
             #expect(warned.refusals.map(\.description) == ["status 0; stderr: odd: /w/p/Sources/A.swift", "status 0; stderr: odd: /w/p/Sources/B.swift"])
         }
 
-        @Test(.timeLimit(.minutes(1)), arguments: [Swift::Int32(0), 3])
+        @Test(.hang, arguments: [Swift::Int32(0), 3])
         func `a clean run and a failed run ask for no repair`(status: Swift::Int32) async throws {
             let calls = Support.Calls()
             let proposal = await Self.driver(calls, lint: .init(status: status, output: "", diagnostics: "")).repair(try Support.subject(), Self.profile)

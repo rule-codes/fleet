@@ -1,5 +1,6 @@
 #if Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -34,7 +35,7 @@
                     try await stage.run("sweep", "expiry", "--secret", "TOKEN", "--expires", expires, exit: code, environment: ["GITHUB_STEP_SUMMARY": summary])
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the day is held against GitHub's, and a warning or an error also goes to the summary`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write("HTTP/2.0 200 OK\r\nDate: Mon, 02 Mar 2026 23:59:59 GMT\r\n\r\n{}", to: "answer")
@@ -47,7 +48,7 @@
                     #expect(try await Self.run(stage, expires: "2026-03-03").out == "::warning::The secret TOKEN expires on 2026-03-03, in 1 days: renew it\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a day or a clock that cannot be read ends with the status 2`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("gh", "exit 1")

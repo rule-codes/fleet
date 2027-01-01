@@ -1,5 +1,6 @@
 #if Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -95,7 +96,7 @@
             }
 
             #if !os(Windows)
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a program runs in the container on the machine's files, whose mounted folders are made first`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("docker", "case \"$*\" in *inspect*) echo 'swift@sha256:1';; run*) exit 3;; esac")
@@ -112,7 +113,7 @@
                 }
 
                 #if os(Linux)
-                    @Test(.timeLimit(.minutes(5)), arguments: [(true, true, " --image swift@sha256:1"), (false, true, " --image swift:6.4"), (true, false, "")])
+                    @Test(.hang, arguments: [(true, true, " --image swift@sha256:1"), (false, true, " --image swift:6.4"), (true, false, "")])
                     func `the command runs again inside, which is told the image's digest, or else its name`(isRead: Swift.Bool, isNamed: Swift.Bool, image: Swift.String) async throws {
                         let stage = try Fleet.Application.Stage()
                         try stage.tool("docker", "case \"$*\" in *inspect*) echo 'swift@sha256:1'; exit \(isRead ? 0 : 1);; esac")

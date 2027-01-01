@@ -1,11 +1,12 @@
 #if Command && !os(Windows)
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Last {
-        @Suite(.timeLimit(.minutes(5))) struct Test {
+        @Suite(.hang) struct Test {
             @Test
             func `the state of the last sweep is written as the branch holds it, from the repository that is named`() async throws {
                 let stage = try Fleet.Application.Stage()

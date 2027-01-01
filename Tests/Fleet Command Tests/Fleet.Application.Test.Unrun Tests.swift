@@ -58,7 +58,7 @@
             #expect(output.status == .exited(code: 0), "git \(arguments)")
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a changed file's tests that did not run are named, and each skipped one with its comment`() async throws {
             let made = "/tmp/rule-test-unrun-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Fleet.Application.Sweep.remove(made) }

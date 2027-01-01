@@ -106,7 +106,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a scratch folder whose removal fails is passed over`() throws {
                     let stage = try Fleet.Application.Stage()
                     try Fleet.Application.Compose.make("\(stage.root)/s")
@@ -132,7 +132,7 @@
                     #expect(mirrors.map { Swift.String($0["mirror"]) } == ["/f/c", "/f/c", "/f/d", "/f/d"])
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `on Windows and with default traits, each way a package can end has its own state and reason`() async throws {
                     var fleet = try Repositories()
                     try await fleet.add("passes", answers: ["test": Repositories.passed])
@@ -227,7 +227,7 @@
 
                 private func stage(_ fleet: Repositories, holds file: Swift.String) throws { try fleet.stage.write("", to: file) }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a package of tests beside the package is measured too, and its tests are added`() async throws {
                     var fleet = try Repositories()
                     let nested = ["Sources/P/P.swift": "", "Tests/Package.swift": Repositories.tested, "Tests/Sources/Q/Q.swift": ""]
@@ -244,7 +244,7 @@
                     #expect(try fleet.stage.calls.contains { $0.hasPrefix("swift test -v --scratch-path ") })
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a fork's tests are read from its event stream or its reports, and those that did not pass are named`() async throws {
                     var fleet = try Repositories()
                     let report = #"<testsuite><testcase classname="P.A" name="b()"><failure message="no"/></testcase></testsuite>"#
@@ -300,7 +300,7 @@
                     #expect(try fleet.stage.calls.contains { $0.contains("swift test --xunit-output ") && $0.contains(" --event-stream-version 6.3 --event-stream-output-path ") })
                 }
 
-                @Test(.timeLimit(.minutes(5)), arguments: ["", #"{"paths": {"runtimeResourcePath": "/a\u0000b"}, "target": {"triple": "t"}}"#])
+                @Test(.hang, arguments: ["", #"{"paths": {"runtimeResourcePath": "/a\u0000b"}, "target": {"triple": "t"}}"#])
                 func `a compiler that names no usable folder of libraries links none`(info: Swift.String) async throws {
                     var fleet = try Repositories()
                     try await fleet.add("library", answers: ["dump": Self.dump((name: "P", type: "regular"))])
@@ -317,7 +317,7 @@
                     return "echo 'warning: x'; echo '{\"targets\": [\(targets.joined(separator: ", "))]}'"
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a library that only the released toolchain cannot build is red and names it`() async throws {
                     var fleet = try Repositories()
                     try await fleet.add("old", answers: ["dump": Self.dump((name: "P", type: "regular")), "build-1": "echo 'error: no'; exit 1"])
@@ -329,7 +329,7 @@
                     #expect(try fleet.calls(of: "old", "build") == 1)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a released toolchain that cannot be installed leaves the package notrun`() async throws {
                     var fleet = try Repositories()
                     try await fleet.add("library", answers: ["dump": Self.dump((name: "P", type: "regular"))])
@@ -340,7 +340,7 @@
                     #expect(result?.detail.hasPrefix("the released toolchain could not be installed: ") == true)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `for Embedded Swift each library target is built by itself and each Embedded test program is run`() async throws {
                     var fleet = try Repositories()
                     let library = Self.dump((name: "P", type: "regular"))
@@ -386,7 +386,7 @@
                     #expect(toolset.contains(#""-enable-experimental-feature","Embedded","-L","\#(fleet.stage.root)/r/embedded/t","-lswiftEmbeddedPlatformPOSIX""#))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `for a device each package's scheme is built by Xcode, on every platform its row admits`() async throws {
                     var fleet = try Repositories()
                     let listed = #"echo '{"workspace": {"schemes": ["P", "p-Package"]}}'"#
@@ -417,7 +417,7 @@
                     #expect(try fleet.stage.calls.contains { $0.hasPrefix("xcodebuild build -scheme p-Package -destination generic/platform=iOS ") && $0.hasSuffix(" CODE_SIGNING_ALLOWED=NO -quiet") })
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a list's result is kept, taken again for the same commit, and each build has the list's versions`() async throws {
                     var fleet = try Repositories()
                     try await fleet.add("built", answers: ["list": #"echo '{"project": {"schemes": ["P"]}}'"#])
@@ -443,7 +443,7 @@
                     #expect(try fleet.stage.text("work/keyed-ios--g.jsonl").split(separator: "\n").count == 4)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a repository this runner cannot read, and one the time did not reach, are not run`() async throws {
                     var fleet = try Repositories()
                     try await fleet.add("late")
@@ -460,7 +460,7 @@
                     #expect(try fleet.results()["closed"]?.attempts?.map(\.kind) == [.failed])
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a folder that cannot be written stops the group, and each package without a result says so`() async throws {
                     var fleet = try Repositories()
                     try await fleet.add("first", answers: ["test": Repositories.passed])
@@ -473,14 +473,14 @@
                     #expect(ended.err.hasPrefix("rule codes sweep package: "))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a group without a package writes no result`() async throws {
                     let fleet = try Repositories()
                     #expect(try await fleet.sweep("windows").out == "results: \n")
                     #expect(try fleet.stage.text("work/results-g.jsonl").isEmpty)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a platform or a group that does not exist is refused before anything is written`() async throws {
                     let fleet = try Repositories()
                     let platform = try await fleet.sweep("ios,windows", exit: 2)
@@ -490,7 +490,7 @@
                     #expect(try !fleet.stage.exists("work/logs"))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `with --container the group runs in that image and ends with its code`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("docker", #"case "$1" in image) echo 'i@sha256:1' ;; run) exit 7 ;; esac"#)
@@ -510,7 +510,7 @@
 
 #if Command && !os(Windows)
     extension Fleet.Application.Sweep.Package.Run.Test {
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a library that only the Embedded build cannot build is red with its error`() async throws {
             var fleet = try Fleet.Application.Stage.Repositories()
             try await fleet.add("embedded", answers: ["dump": Self.dump((name: "P", type: "regular")), "build-2": "echo 'error: no'; exit 1"])
@@ -522,7 +522,7 @@
         }
 
         @Test(
-            .timeLimit(.minutes(5)),
+            .hang,
             arguments: [
                 (file: "answers/checksum", answer: "exit 1", said: "swift package compute-checksum"),
                 (file: "answers/checksum", answer: "echo 0000; exit 0", said: "0000"),

@@ -1,6 +1,7 @@
 #if Command
     import Command
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -64,7 +65,7 @@
                     return try await stage.run(["sweep", "server", "--repository"] + options + Self.options, exit: code, environment: variables)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the server is built without its pins, with the packages at the commits that are named`() async throws {
                     let (stage, head) = try await Self.stage()
                     try stage.write("stale", to: "work/server/stale")
@@ -90,7 +91,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a build that fails names the packages of its errors, and an SDK that is kept is not installed again`() async throws {
                     let (stage, head) = try await Self.stage()
                     try stage.write("", to: "broken")
@@ -103,7 +104,7 @@
                     #expect(try !stage.calls.contains { $0.hasPrefix("swift sdk") })
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `what a build lacks ends with the status 2`() async throws {
                     let (stage, _) = try await Self.stage()
                     #expect(try await Self.run(stage, "o/host", "--at", "json", exit: 2).err == "rule codes sweep server: --at json is not package@commit\n")
@@ -120,7 +121,7 @@
 
 #if Command && os(Linux)
     extension Fleet.Application.Sweep.Server.Test {
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `an SDK whose checksum is not the named one is not installed`() async throws {
             let (stage, _) = try await Self.stage()
             try stage.write("d\n", to: "checksum")

@@ -377,7 +377,8 @@
 
 #if Command && !os(Windows)
     extension Fleet.Application.Version.Test {
-        @Test(.hang) func `the listing of a rule whose engine is a package of its own holds the engine's tree, at the revision its pin states`() async throws {
+        @Test(.hang, .bug("https://github.com/rule-codes/Issues/issues/442"))
+        func `the listing of a rule whose engine is a package of its own holds the engine's tree, at the revision its pin states`() async throws {
             let stage = try Fleet.Application.Stage()
             try stage.tool("git", Fleet.Application.Stage.engine)
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in

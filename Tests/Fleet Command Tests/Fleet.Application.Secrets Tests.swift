@@ -3,6 +3,7 @@
     import DWARF
     import Object_Code
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -149,7 +150,7 @@
                 try #require(ran.code == 0, "\(ran.err)")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the package's marked functions decide the status, and --all adds those of the packages below it`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write(
@@ -178,7 +179,7 @@
                 )
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `each release build folder of the package is reported, and a run of its tests reads their marked functions`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.write(
@@ -193,7 +194,7 @@
                 #expect(try await stage.run("secrets", "--run", exit: 2, in: "kit").err.contains("0 test runners under "))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a package without a release build, or with an object that is none, ends with the status 2`() async throws {
                 let stage = try Fleet.Application.Stage()
                 #expect(try await stage.run("secrets", exit: 2).err.contains("no release object files under .build/out/Intermediates.noindex: run swift build -c release first"))

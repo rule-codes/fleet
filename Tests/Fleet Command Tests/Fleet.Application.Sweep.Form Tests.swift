@@ -7,6 +7,7 @@
     import Fleet_Readme
     import Fleet_Sweep
     import Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
     import Version
 
@@ -88,7 +89,7 @@
             #expect(try Fleet.Application.Sweep.Pinned.mismatch(in: "\(root)/.build/checkouts", at: heads, mirrors: pinned.directory) == nil)
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a package that takes a dependency by its former name builds with the renamed one at the sweep's head`() async throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-form-tests", key: "", suffix: "")
             let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-form-"))"
@@ -180,7 +181,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(5)), arguments: ["rule-codes", "rule-works"])
+        @Test(.hang, arguments: ["rule-codes", "rule-works"])
         func `the install lines of a README name the release, whichever organization holds the package`(owner: Swift.String) async throws {
             let (stage, root, _) = try await Self.stage()
             let manifest = Fleet::Fleet.Readme.Manifest(try stage.text("app/Package.swift"))
@@ -199,7 +200,7 @@
             #expect(try Fleet.Application.Sweep.Form.apply(to: root).description == released)
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a README without install lines stays as it is, and a package goes back to a commit with its branch`() async throws {
             let (stage, root, sha) = try await Self.stage()
             try stage.write("# app\n", to: "app/README.md")
@@ -212,7 +213,7 @@
             for reference in ["HEAD", "refs/heads/main"] { #expect(try await Self.run(["git", "rev-parse", reference], in: root) == sha.description) }
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a package that names nothing of the fleet is its own release form`() async throws {
             let stage = try Fleet.Application.Stage()
             _ = try await Self.package("leaf", taking: "", in: stage.root)
@@ -234,7 +235,7 @@
             #expect(try stage.text("Other.swift") == taken)
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `the content of a commit counts only the manifests it holds`() async throws {
             let (stage, root, sha) = try await Self.stage()
             let content = try Fleet.Application.Sweep.Form.content(of: sha, in: root)
@@ -242,7 +243,7 @@
             #expect(try Fleet.Application.Sweep.Form.content(of: sha, in: root) == content)
         }
 
-        @Test(.timeLimit(.minutes(5)))
+        @Test(.hang)
         func `a folder without a commit has no release form, and says so`() async throws {
             let (stage, root, sha) = try await Self.stage()
             try stage.write("let package = 1", to: "bare/Package.swift")

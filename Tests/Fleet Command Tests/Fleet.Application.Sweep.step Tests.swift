@@ -7,7 +7,7 @@
     @testable import Fleet_Command
 
     #if !os(Windows)
-        @Suite struct `Fleet.Application.Sweep.step Tests` {
+        @Suite(.bug("https://github.com/rule-codes/Issues/issues/442")) struct `Fleet.Application.Sweep.step Tests` {
             static func step(
                 _ script: Swift.String,
                 in folder: Swift.String? = nil,

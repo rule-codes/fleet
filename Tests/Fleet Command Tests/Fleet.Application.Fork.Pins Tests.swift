@@ -4,12 +4,13 @@
     import Git_Client
     import Fleet
     import Fleet_Fork
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Pins {
-        @Suite(.serialized, .timeLimit(.minutes(10))) struct Test {
+        @Suite(.serialized, .hang) struct Test {
             typealias Fork = Fleet.Application.Fork
             typealias Repository = Fork.Oracle.Test
 

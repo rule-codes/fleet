@@ -120,7 +120,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a page is fetched with curl, and how curl ended is said`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("curl", "case \"$*\" in *good*) printf page;; *refused*) printf 'one\\ntwo\\n' >&2; exit 7;; *' mute') exit 3;; *) kill -KILL $$;; esac")
@@ -151,7 +151,7 @@
                     )
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the inventory is fetched with the classes census computed, and a copy is read as it is`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write(#"{"placement":[{"repository":"rule-codes/a","class":"atom"}]}"#, to: "placement")

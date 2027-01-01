@@ -8,6 +8,7 @@
         import Object_Code
         import Fleet
         import Fleet_Limits
+        import Standard_Library_Extensions_Test_Support
         import Testing
 
         @testable import Fleet_Command
@@ -58,7 +59,7 @@
                 #expect(!Fleet.Application.Test.Limits.isRunaway(code: 1, processor: .seconds(8), runaway: 3))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a slow, a waiting and a runaway test and a sleep behind an alias are each found, and a live target is let be`() async throws {
                 let root = "\(try Fleet.Application.Test.Required.here(json: false).root)/.build/limits tests"
                 Fleet.Application.Sweep.remove(root)
@@ -152,7 +153,7 @@
                 #expect(limits.place(.init(file: "/rest/a.swift", line: 1, column: 1)) == nil)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a test program's code is its own, or 128 and the signal that ended it`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -165,7 +166,7 @@
                 #expect(gone.contains("cannot run \(runner.path): "))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a test is judged by its runs alone: at once when one is quick, after three when all are long, and an absent one is refused`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -191,7 +192,7 @@
                 #expect(try await limits.run(silent, in: ".", filter: "x").stream.ended.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the first code that is a failure is the code of the measurement, and a runner without tests is none`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -201,7 +202,7 @@
                 #expect(measured.findings.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a run whose shell is killed is not measured`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -210,7 +211,7 @@
                 #expect(said.contains("bash gave no processor time for \(runner.path): "))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a forbidden function that is handed on and not called is found too, in a judged target only`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let limits = Limits(root: stage.root, json: false, runaway: 60)
@@ -228,7 +229,7 @@
                 #expect(found.first?.place?.source == "Tests/Nap.swift")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `tests whose compiled objects cannot be read are not measured`() async throws {
                 let stage = try Fleet.Application.Stage()
                 _ = try await Self.runner("", in: stage)
@@ -238,7 +239,7 @@
                 #expect(said.contains("cannot read the compiled tests: "))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a finding is printed as a line, or with --json as an object that names its rule, subject, place and advice`() async throws {
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
                     let test = Test::Test.Apple.Stream.Function(id: "a", name: "a()", place: .init(source: "Tests/a.swift", line: 7))
@@ -260,7 +261,7 @@
                 #expect(!Swift.String(slow["advice"]).isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `rule codes test --limits prints what it found and ends with the code of the tests that failed`() async throws {
                 let stage = try Fleet.Application.Stage()
                 try stage.tool("swift", "echo '{\"targets\": []}'")

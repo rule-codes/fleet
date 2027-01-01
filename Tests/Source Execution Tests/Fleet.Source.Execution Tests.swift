@@ -4,6 +4,7 @@
     import Source_Execution
     import Source_Measurement
     import Source_Profile
+    import Standard_Library_Extensions_Test_Support
     import Testing
     import Version
 
@@ -140,7 +141,7 @@
                 }
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `each engine that was asked is measured, in order, and one without a driver says so`() async throws {
                 let execution = try Fleet::Fleet.Source.Execution(drivers: [Self.driver { Self.measurement($0, verdict: .clean) }])
                 let profile = Self.profile(Self.engine(Self.lint, rules: [Self.length]), Self.engine(Self.format, [.configuration, .swift], rules: [Self.indent]))
@@ -158,7 +159,7 @@
                 #expect(await execution.measure(subject, profile: profile, engines: [Self.lint]).map(\.engine) == [Self.lint])
             }
 
-            @Test(.timeLimit(.minutes(1)), arguments: ["/shop", "/shop/"])
+            @Test(.hang, arguments: ["/shop", "/shop/"])
             func `what an engine says of a control file is evidence, and never of the source`(root: Swift.String) async throws {
                 let coverage = Fleet::Fleet.Source.Check.Coverage.measured
                 let execution = try Fleet::Fleet.Source.Execution(drivers: [
@@ -192,7 +193,7 @@
                 #expect(measured.controls.map { Self.reasons($0.verdict) } == [[], []])
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a measurement without observations keeps the rules it applied, and only control findings leave it clean`() async throws {
                 let execution = try Fleet::Fleet.Source.Execution(drivers: [
                     Self.driver { Self.measurement($0, verdict: .findings([Self.finding(Self.long), Self.finding(Self.long)])) }
@@ -209,7 +210,7 @@
                 #expect(Self.findings(plain)?.count == 2 && plain.controls.isEmpty && plain.files == [Self.a, Self.long])
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a clean engine finds nothing in its controls either`() async throws {
                 let execution = try Fleet::Fleet.Source.Execution(drivers: [Self.driver { Self.measurement($0, verdict: .clean) }])
                 let profile = Self.profile(Self.engine(Self.lint, rules: [Self.length]))
@@ -221,7 +222,7 @@
                 )
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `an engine that did not measure leaves its controls unmeasured, with its reasons`() async throws {
                 let profile = Self.profile(Self.engine(Self.lint, rules: [Self.length]))
                 let subject = Self.subject(Self.controls)
@@ -256,7 +257,7 @@
                 return try #require(await execution.plan(subject, profile: profile(engine(lint, rules: rules))).first)
             }
 
-            @Test(.timeLimit(.minutes(1)), arguments: ["/shop", "/shop/"])
+            @Test(.hang, arguments: ["/shop", "/shop/"])
             func `a proposed edit becomes a repair where the file is still the one that was read`(root: Swift.String) async throws {
                 let measured = try await Self.planned(
                     .init(
@@ -285,7 +286,7 @@
                 #expect(measured.files == [Self.a] && measured.rules.active == [Self.length] && measured.controls.count == 2)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `an engine is asked for repairs only for findings of its one rule that have none`() async throws {
                 let proposal = Fleet::Fleet.Source.Repair.Proposal(edits: [Self.edit(Self.a)])
                 #expect(try await Self.planned(proposal, rules: [Self.length, Self.order]).repairs.isEmpty)
@@ -295,7 +296,7 @@
                 #expect(kept.repairs == [held])
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `only the engines that were asked are planned`() async throws {
                 let execution = try Fleet::Fleet.Source.Execution(drivers: [])
                 let profile = Self.profile(Self.engine(Self.lint, rules: [Self.length]), Self.engine(Self.format, rules: [Self.indent]))
@@ -303,7 +304,7 @@
                 #expect(await execution.plan(Self.subject(Self.sources), profile: profile).map(\.engine) == [Self.format, Self.lint])
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `an engine without a driver names only the kinds of file that are there`() async throws {
                 let execution = try Fleet::Fleet.Source.Execution(drivers: [])
                 let profile = Self.profile(Self.engine(Self.format, [.configuration, .swift], rules: [Self.indent]))

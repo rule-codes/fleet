@@ -1,6 +1,7 @@
 #if Command
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -42,7 +43,7 @@
                     ]}
                     """
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a run is started for the forks not measured at their baseline, and each gets its mark`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("gh", "")
@@ -58,7 +59,7 @@
                     #expect(try stage.calls.count == 1)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a run that cannot be started leaves no mark and ends with the status 2, after the runs behind it`() async throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("gh", "case \"$*\" in *r0@*) exit 1;; esac")
@@ -86,7 +87,7 @@
                     #expect(try stage.calls.last?.hasPrefix("gh api -X POST repos/o/n/actions/workflows/w.yml/dispatches -f ref=b ") == true)
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a placement that cannot be read ends with the status 2`() async throws {
                     let ended = try await Fleet.Application.Stage().run("fork", "baselines", exit: 2)
                     #expect(ended.err.hasPrefix("rule codes fork baselines: "))

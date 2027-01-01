@@ -2,6 +2,7 @@
     import Fleet
     import Fleet_Manifest
     import Tagged
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -102,7 +103,7 @@
                 return stage
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the manifest here is written once, and one in a folder of the checkout by its own rows`() async throws {
                 let stage = try await Self.stage()
                 let first = try await stage.run("traits", "--census", "../census.json", in: "film")
@@ -116,7 +117,7 @@
                 #expect(try stage.text("film/Examples/Package.swift").contains(#"traits: ["Coder"]),"#))
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the derivation is asked of census by the repository's name`() async throws {
                 let stage = try await Self.stage()
                 try stage.tool("curl", "cat '\(stage.root)/census.json'")
@@ -124,7 +125,7 @@
                 #expect(try stage.calls.last?.hasSuffix(" https://rule.codes/repositories/traits.json?repository=rule-codes/film") == true)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a folder that is no package, and a package that is no checkout, are refused`() async throws {
                 let stage = try Fleet.Application.Stage()
                 #expect(try await stage.run("traits", exit: 1, in: "none").err.contains("run it in a package directory; \(stage.root)/none has no Package.swift"))

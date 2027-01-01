@@ -5,6 +5,7 @@
     import Package_Manager_Model
     import Fleet
     import Fleet_Composition
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -73,9 +74,8 @@
         }
 
         @Test func `when the time to name further errors ends, the errors found so far and each target not looked at are named`() async throws {
-            let start = Swift.ContinuousClock.now
             var minutes = 0
-            let bound = Found.Bound(started: start) { start + .seconds(minutes * 60) }
+            let bound = Found.Bound { .seconds(minutes * 60) }
             var asked: [Swift.String?] = []
             let found = try await Found(try Self.targets(), root: "/p", bound: bound) { target throws(Fleet::Fleet.Error) in
                 asked.append(target)
@@ -92,10 +92,9 @@
         }
 
         @Test func `naming further errors ends ten minutes after the failed build, and not later than 25 after the start`() {
-            let start = Swift.ContinuousClock.now
-            let bound = Found.Bound(started: start)
-            #expect(bound.deadline(failed: start + .seconds(480)) == start + .seconds(1080))
-            #expect(bound.deadline(failed: start + .seconds(1200)) == start + .seconds(1500))
+            let bound = Found.Bound { .zero }
+            #expect(bound.deadline(failed: .seconds(480)) == .seconds(1080))
+            #expect(bound.deadline(failed: .seconds(1200)) == .seconds(1500))
         }
 
         static func member(
@@ -208,9 +207,8 @@
         }
 
         @Test func `a target below a broken one that only the time kept from judging leaves no clean build`() async throws {
-            let start = Swift.ContinuousClock.now
             var minutes = 0
-            let bound = Found.Bound(started: start) { start + .seconds(minutes * 60) }
+            let bound = Found.Bound { .seconds(minutes * 60) }
             let found = try await Found(try Self.targets(), root: "/p", bound: bound) { target throws(Fleet::Fleet.Error) in
                 minutes += target == nil ? 0 : 10
                 return (target == nil ? 7 : 0, "")
@@ -251,9 +249,8 @@
             #expect(!Found(unjudged: ["a"]).isClean)
         }
 
-        @Test func `the bound reads the clock of the machine when none is given`() {
-            let start = Swift.ContinuousClock.now
-            #expect(Found.Bound(started: start).now() >= start)
+        @Test(.bug("https://github.com/rule-codes/Issues/issues/442")) func `a bound made from a start reads the clock of the machine`() {
+            #expect(Found.Bound(started: Swift.ContinuousClock.now).elapsed() >= .zero)
         }
     }
 
@@ -301,7 +298,7 @@
                 out.split(separator: "\n").map { Swift.String($0).replacing(/in [0-9]+ s$/, with: "in some s") }
             }
 
-            @Test(.timeLimit(.minutes(5))) func `the package and its package of tests are both judged, and an error ends with 1`() async throws {
+            @Test(.hang) func `the package and its package of tests are both judged, and an error ends with 1`() async throws {
                 let scene = try await Self.scene()
                 defer { scene.remove() }
                 for folder in ["kit", "kit/Tests"] {
@@ -324,7 +321,7 @@
                 #expect(ended.err.contains("rule codes errors: swift \(whole) in .\n"))
             }
 
-            @Test(.timeLimit(.minutes(5))) func `a target is built by itself with the arguments of the whole build`() async throws {
+            @Test(.hang) func `a target is built by itself with the arguments of the whole build`() async throws {
                 let scene = try await Self.scene()
                 defer { scene.remove() }
                 try scene.write("", at: "kit/Package.swift")
@@ -337,7 +334,7 @@
                 #expect(try scene.text("asked").split(separator: "\n").dropFirst().first == "kit: \(alone)")
             }
 
-            @Test(.timeLimit(.minutes(5))) func `a manifest that cannot be read, a folder that is not there and --among alone are refused`() async throws {
+            @Test(.hang) func `a manifest that cannot be read, a folder that is not there and --among alone are refused`() async throws {
                 let scene = try await Self.scene()
                 defer { scene.remove() }
                 try scene.write("", at: "kit/Package.swift")
@@ -360,7 +357,7 @@
                 #expect(unknown == .configuration("./none is neither a directory nor the name of a repository"))
             }
 
-            @Test(.timeLimit(.minutes(2))) func `a changed package and those in a folder that name it are judged in one composition`() async throws {
+            @Test(.hang) func `a changed package and those in a folder that name it are judged in one composition`() async throws {
                 let scene = try await Self.scene()
                 defer { scene.remove() }
                 let swift = try await scene.run(["sh", "-c", "command -v swift"])
@@ -400,7 +397,7 @@
                 #expect(try scene.text("composition/Package.swift").contains("PackageDescription"))
             }
 
-            @Test(.timeLimit(.minutes(5))) func `a build that a signal ends has its number after 128, and one that cannot start is an error`() async throws {
+            @Test(.hang) func `a build that a signal ends has its number after 128, and one that cannot start is an error`() async throws {
                 let scene = try Scene()
                 defer { scene.remove() }
                 try await scene.program("swift", "echo \"$*\"; kill -9 $$")

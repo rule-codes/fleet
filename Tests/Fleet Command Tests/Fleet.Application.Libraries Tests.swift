@@ -2,6 +2,7 @@
     import File_System
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -54,7 +55,7 @@
     }
 
     #if !os(Windows)
-        @Suite(.timeLimit(.minutes(5))) struct `Fleet.Application.Libraries.run Tests` {
+        @Suite(.hang) struct `Fleet.Application.Libraries.run Tests` {
             static let manifest = """
                 .linkedLibrary("uuid"), .linkedLibrary("sqlite3"), .linkedLibrary("m"), .linkedLibrary("odd"),
                 .apt(["libssl-dev", "strange-dev"])

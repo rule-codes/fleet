@@ -1,6 +1,7 @@
 #if Command
     import JSON
     import Fleet
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -44,7 +45,7 @@
                 return stage
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a fork that grew is named, one compared already or that matches is not, and the count goes to the output`() async throws {
                 let stage = try Self.stage()
                 try stage.write("before=1\n", to: "output")
@@ -59,7 +60,7 @@
                 #expect(try stage.text("output") == "before=1\ncount=1\n")
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `without marks each fork that grew is named, and the one asked for whatever it matches`() async throws {
                 let stage = try Self.stage()
                 _ = try await stage.run("fork", "grew", "--into", "out/all.txt", "--output", "new")
@@ -72,7 +73,7 @@
                 #expect(try await stage.run("fork", "grew", "--placement", "other.json").out.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a placement that cannot be read ends with exit status 2`() async throws {
                 let stage = try Fleet.Application.Stage()
                 let ended = try await stage.run("fork", "grew", exit: 2)

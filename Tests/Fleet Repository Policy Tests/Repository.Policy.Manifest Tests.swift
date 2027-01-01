@@ -5,6 +5,7 @@
     import Package_Manager_Model
     import Fleet
     import Fleet_Repository_Policy
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     extension Fleet.Repository.Policy.Manifest {
@@ -33,7 +34,7 @@
                 return root
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `reading collects root manifests in name order and Package.resolved`() throws {
                 let root = try Self.checkout([
                     "Package@swift-6.0.swift": Self.manifest(depending: "https://github.com/a/swift-y.git"),
@@ -50,7 +51,7 @@
                 #expect(manifest.dependencies.count == 2)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `one identity at two addresses anywhere in the graph is fatal`() throws {
                 let root = try Self.checkout(["Package.swift": Self.manifest(depending: "https://github.com/rule-codes/geometry")])
                 defer { try? FileManager.default.removeItem(at: root) }
@@ -73,7 +74,7 @@
                 #expect(findings.first?.entries.map(\.document).sorted() == [".build/checkouts/performer/Package.swift", "Package.swift"])
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `a path dependency's manifest is followed`() throws {
                 let root = try Self.checkout([
                     "Package.swift": """
@@ -100,7 +101,7 @@
                 #expect(try manifest.findings(identityOf: .init(owner: "rule-codes", name: "fixture")).isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `an unreadable root is refused`() {
                 let missing = FileManager.default.temporaryDirectory
                     .appending(path: "manifest-missing-\(UUID().uuidString)").path
@@ -156,7 +157,7 @@
                 try Data(text.utf8).write(to: directory.appending(path: "Package.swift"))
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `path dependencies are followed through each folder, once, from the manifest that names them`() throws {
                 let root = try Self.checkout(["Package.swift": Self.app(at: ["./One", "Missing", "/One"])])
                 defer { try? FileManager.default.removeItem(at: root) }
@@ -169,7 +170,7 @@
                 #expect(graph == ["\(outside)/One/Package.swift", "\(outside)/Two/Deep/Package.swift", "One/Package.swift", "Two/Deep/Package.swift"])
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `of the checkouts only the folders are read, in the order of their names`() throws {
                 let root = try Self.checkout(["Package.swift": Self.app(at: [])])
                 defer { try? FileManager.default.removeItem(at: root) }
@@ -184,7 +185,7 @@
                 #expect(graph == [".build/checkouts/a/Package.swift", ".build/checkouts/b/Package.swift"])
             }
 
-            @Test(.timeLimit(.minutes(1)))
+            @Test(.hang)
             func `no more than the stated number of folders is read, the root among them`() throws {
                 let root = try Self.checkout(["Package.swift": Self.app(at: [])])
                 defer { try? FileManager.default.removeItem(at: root) }

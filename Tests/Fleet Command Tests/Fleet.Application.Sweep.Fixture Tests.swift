@@ -2,6 +2,7 @@
     import JSON
     import Fleet
     import Fleet_Sweep
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -23,7 +24,7 @@
                 }
 
                 @Test(
-                    .timeLimit(.minutes(5)),
+                    .hang,
                     arguments: [
                         ("linux", "fleet", "", 1), ("ios", "fleet", "", 1), ("lint", "lintfleet", "", 2), ("hidden", "checkfleet", "pinned", 1),
                         ("allocations", "checkfleet", "pinned", 1), ("reports", "reportfleet", "reportpinned", 2),
@@ -53,7 +54,7 @@
                     #expect(try stage.exists("fixture/inventory.json") == (check == "allocations"))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the package that passes takes the place of the one that fails`() async throws {
                     let stage = try Fleet.Application.Stage()
                     _ = try await Self.run(stage, "reports", "--into", "x")
@@ -64,7 +65,7 @@
                     }
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `no check, and a git that cannot write or copy, end with the status 2`() async throws {
                     let stage = try Fleet.Application.Stage()
                     #expect(try await stage.run("sweep", "fixture", exit: 2).err == "rule codes sweep fixture: --check names no check\n")

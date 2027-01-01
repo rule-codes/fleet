@@ -9,11 +9,12 @@
     import Fleet_Counted
     import Benchmark
     import Benchmark_Suite
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.timeLimit(.minutes(5)))
+    @Suite(.hang)
     struct `Fleet.Application.Allocations+counted Tests` {
         typealias Scene = Fleet.Application.Allocations.Scene
 

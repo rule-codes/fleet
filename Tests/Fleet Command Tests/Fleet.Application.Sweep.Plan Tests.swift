@@ -43,7 +43,7 @@
                 #expect(fitting.parts.map(\.tested) == [["base", "big", "small"]])
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `the plan reads what the last sweep measured, and takes a part of its own for what takes over half a deadline`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-plan-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-plan-"))"
@@ -68,7 +68,7 @@
                 #expect(Fleet.Application.Sweep.Plan.most(for: "linux") == .max)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a tested file that names no repository plans no part, and choose writes it with the lint id read from work`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-plan-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-plan-"))"
@@ -90,7 +90,7 @@
                 #expect(Fleet.Composition.Plan(json: parsed).parts.isEmpty)
             }
 
-            @Test(.timeLimit(.minutes(5)))
+            @Test(.hang)
             func `a tested file that names no package gives the daily sweep no group and no result`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-groups-tests", key: "", suffix: "")
                 let work = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-groups-"))"
@@ -120,7 +120,7 @@
                     return stage
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the parts are printed, or only their ids, and those of a repository owed come first`() async throws {
                     let stage = try Self.stage()
                     let printed = try await stage.run("sweep", "plan", "--most", "1")
@@ -137,7 +137,7 @@
                     #expect(try await stage.run("sweep", "plan", "--only", "core", "--ids", "--platform", "macos").out == #"["macos-1"]"# + "\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the parts go to a file with the reused repositories beside them, and their ids to the output`() async throws {
                     let stage = try Self.stage()
                     try stage.write("core\n", to: "tested.txt")
@@ -173,7 +173,7 @@
                     #expect([groups.graph, groups.owed, groups.heads] == ["g", "o", "h"] && [groups.budget, groups.most] == [7, 3])
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the rows of a list are planned, and a file of names takes their place`() async throws {
                     let stage = try Self.stage()
                     let sha = Swift.String(repeating: "a", count: 40)
@@ -185,14 +185,14 @@
                     #expect(try await stage.run("sweep", "groups", "--tested", "tested.txt").err == "windows-01: builds 1, fetches 2, 8 files\n")
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a graph that cannot be read ends with the status 2`() async throws {
                     let stage = try Fleet.Application.Stage()
                     #expect(try await stage.run("sweep", "plan", exit: 2).err.hasPrefix("rule codes sweep plan: "))
                     #expect(try await stage.run("sweep", "groups", exit: 2).err.hasPrefix("rule codes sweep groups: "))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `the groups are printed with their owners, or only their ids, without the part of the excepted`() async throws {
                     let stage = try Self.stage()
                     let printed = try await stage.run("sweep", "groups")
@@ -207,7 +207,7 @@
                     #expect(try await stage.run("sweep", "groups").out.contains("rule-works"))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `each excepted package gets a result line, for several devices in a folder of each`() async throws {
                     let stage = try Self.stage()
                     let sha = Swift.String(repeating: "a", count: 40)
@@ -254,7 +254,7 @@
                     #expect(line.hasSuffix("\n"))
                 }
 
-                @Test(.timeLimit(.minutes(5)))
+                @Test(.hang)
                 func `a file of names adds to those named, and the groups hold no other`() async throws {
                     let stage = try Self.stage()
                     try stage.write("core\n", to: "tested.txt")

@@ -672,6 +672,26 @@
                 }
 
                 @Test(.hang)
+                func `one type called not Sendable restores each whose Sendable nothing else gives, unless the package sets an isolation`() async throws {
+                    let many = Self.types(9)
+                    let said = "stored property 't' of 'Sendable'-conforming struct 'Held' has non-Sendable type"
+                    func stage(_ manifest: Swift.String = "") throws -> Fleet.Application.Stage {
+                        let stage = try Self.stage("", rules: many.map { "removed-kit/\tpublic enum \($0) {\terror: \(said) '\($0)'" })
+                        for type in many { try stage.write("public enum \(type): Sendable { case a }\n", to: "kit/Sources/Kit/\(type).swift") }
+                        try stage.write("probe-removed", to: "answers/single")
+                        try stage.write(stage.text("kit/Package.swift") + manifest, to: "kit/Package.swift")
+                        return stage
+                    }
+                    func builds(_ stage: Fleet.Application.Stage) async throws -> Swift.Int {
+                        let ended = try await Self.run(stage, exit: 0)
+                        #expect(ended.out.contains("green: 9 types; 0 possible and missing, 0 declared and inferred, "))
+                        return try stage.calls.count { $0.contains("/probe-removed") && $0.hasPrefix("swift build ") }
+                    }
+                    #expect(try await builds(stage()) == 1)
+                    #expect(try await builds(stage("// .defaultIsolation(MainActor.self)\n")) == 9)
+                }
+
+                @Test(.hang)
                 func `an addition that fails leaves the file of another as it was added, and does not write it again`() async throws {
                     let refused = ["Plain", "Other"].map { Self.refuses("Equatable", $0) }
                     let stage = try Self.stage("public struct Plain { let c: C }\n", rules: refused + ["added-kit/\textension Plain: Swift.Equatable\terror: C is not Equatable"])

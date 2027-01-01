@@ -306,7 +306,8 @@
                     outside: outside,
                     probe: "\(scratch)/probe-removed",
                     scratch: shared,
-                    versions: versions
+                    versions: versions,
+                    isolated: written.contains("defaultIsolation") || written.contains("default-isolation")
                 )
                 inferred = removal.inferred
                 for (question, message) in removal.unsettled { unsettled[question] = message }
@@ -662,7 +663,8 @@
             outside: Swift.Set<Swift.String>,
             probe: Swift.String,
             scratch: Swift.String,
-            versions: Swift.String
+            versions: Swift.String,
+            isolated: Swift.Bool
         ) async throws(Fleet::Fleet.Error) -> (inferred: Swift.Set<Source::Source.Swift.Conformance.Question>, unsettled: [Source::Source.Swift.Conformance.Question: Swift.String]) {
             var originals: [File.Path: Swift.String] = [:]
             for file in files {
@@ -698,6 +700,9 @@
                     {
                         restored.insert(question.subject.key)
                     }
+                }
+                if !isolated {
+                    restored.formUnion(Source::Source.Swift.Conformance.needed(failure, among: asked.map(\.subject)))
                 }
                 guard !restored.isEmpty else {
                     if try await ask(asked, removing: []).failure == nil {

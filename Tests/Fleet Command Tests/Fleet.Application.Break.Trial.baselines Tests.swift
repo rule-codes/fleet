@@ -2,6 +2,7 @@
     import Path
     import Test
     import Test_Mutation
+    import Test_Apple_Stream
     import Fleet
     import Git
     import Standard_Library_Extensions_Test_Support

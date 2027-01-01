@@ -11,6 +11,7 @@
     import JSON
     import Fleet
     import Fleet_Checkout
+    import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
     import Testing
 
@@ -225,8 +226,10 @@
                 #expect(context.paths == ["Sources/A/B.swift"])
                 #expect(context.targets == ["A"])
                 #expect(context.kinds == ["source"])
-                #expect(try Fleet.Application.Context.Part.stated(context.part) == .rules)
-                #expect(throws: Fleet.Error.self) { try Fleet.Application.Context.Part.stated("lint") }
+                #expect(Fleet.Application.Context.Part.stated(context.part) == .rules)
+                #expect(Fleet.Application.Context.Part.stated("") == nil)
+                #expect(Fleet.Application.Context.Part.stated("texts") == .texts)
+                #expect(Fleet.Application.Context.Part.stated("rule-codes-sql/QF1-QF16") == .one("rule-codes-sql/QF1-QF16"))
             }
 
             @Test(.tested) func `an answer from the address prints as markdown, each part under its id with its reason`() throws {
@@ -299,6 +302,80 @@
 
     extension Fleet.Application.Context.Test {
         typealias Place = Fleet.Application.Context.Place
+
+        static func given(_ name: Swift.String) throws -> Swift.String {
+            let here = "Fleet Command Lint Tests/Fleet.Application.Context Tests.swift"
+            return try Fleet.Composition.text(at: File.Path("\(#filePath)".replacing(here, with: "Fixtures/Guidance/\(name).json")))
+        }
+
+        static func printed(
+            _ name: Swift.String,
+            reading texts: [Swift.String] = [],
+            asked: Swift.String? = nil
+        ) throws -> Swift.String {
+            try Fleet.Application.Context.markdown(
+                Self.given(name),
+                repository: .init(owner: "rule-works", name: "kit"),
+                reading: texts,
+                asked: asked,
+                command: "again"
+            )
+        }
+
+        static func headings(_ markdown: Swift.String) -> [Swift.String] {
+            markdown.split(separator: "\n").filter { $0.hasPrefix("## rule-codes-") }.map { Swift.String($0.dropFirst(3)) }
+        }
+
+        @Test(.tested) func `a file that holds a word of a part brings it, and one that does not names it`() throws {
+            let without = try Self.printed("source", reading: ["let total = 1\n"])
+            #expect(!Self.headings(without).contains("rule-codes-architecture/S1-S15"))
+            #expect(without.contains("## Not printed\n"))
+            #expect(without.contains("\n    again\n"))
+            #expect(without.contains("\n- rule-codes-architecture/S1-S15: `.filter`, `.sorted`, "))
+            let with = try Self.printed("source", reading: ["let open = all.filter { $0.isOpen }\n"])
+            #expect(Self.headings(with).first == "rule-codes-architecture")
+            #expect(Self.headings(with).contains("rule-codes-architecture/S1-S15"))
+            #expect(!with.contains("## Not printed"))
+            #expect(with.contains("Named above:\n\n- [N7]"))
+        }
+
+        @Test(.tested) func `a store test shows what is at home, and a statement brings its part`() throws {
+            let without = try Self.printed("test")
+            #expect(
+                Self.headings(without) == [
+                    "rule-codes-architecture", "rule-codes-sql", "rule-codes-architecture/E4-X14", "rule-codes-architecture/X5",
+                    "rule-codes-architecture/X4", "rule-codes-architecture/Q3-G3",
+                ]
+            )
+            #expect(without.contains("\n- rule-codes-sql/QF1-QF16: `.where`, "))
+            #expect(without.contains("\n- rule-codes-sql/QP1-QL4: `write`, "))
+            #expect(without.contains("Named above:\n\n- [S10]"))
+            let with = try Self.printed("test", reading: ["rows.where { $0.id == 1 }\n"])
+            #expect(Self.headings(with).contains("rule-codes-sql/QF1-QF16"))
+            #expect(!Self.headings(with).contains("rule-codes-sql/QP1-QL4"))
+        }
+
+        @Test(.tested) func `a part is printed alone by its id, and an id no part has is refused`() throws {
+            let one = try Self.printed("test", asked: "rule-codes-sql/QP1-QL4")
+            #expect(Self.headings(one) == ["rule-codes-sql/QP1-QL4"])
+            #expect(!one.contains("## Not"))
+            #expect {
+                try Self.printed("test", asked: "lint")
+            } throws: { error in
+                "\(error)".contains("--part lint is no part of the context; it is texts, rules or one of rule-codes-architecture, ")
+            }
+        }
+
+        @Test(.tested) func `the files of the work are read, those of a stated folder too, and one not yet written is none`() throws {
+            let fixture = try Self.checkout(manifests: Self.both)
+            defer { try? fixture.root.delete.recursive() }
+            try Fixture.write("let one = 1\n", to: "Sources/Kit/A.swift", in: fixture.checkout)
+            try Fixture.write("not Swift\n", to: "Sources/Kit/Notes.md", in: fixture.checkout)
+            let (place, work) = try Self.work(in: fixture, paths: ["Sources/Kit", "Sources/Kit/New.swift"])
+            #expect(work.paths == ["Sources/Kit/-", "Sources/Kit/New.swift"])
+            #expect(Fleet.Application.Context.written(work.paths, in: place) == ["let one = 1\n"])
+            #expect(Fleet.Application.Context(paths: ["Sources/Kit"]).command(part: "<id>") == "rule codes context --part <id> 'Sources/Kit'")
+        }
 
         static func place(folder: Swift.String?, manifests: Swift.Set<Swift.String>, paths: [Swift.String] = []) -> Place {
             Place(repository: .init(owner: "rule-codes", name: "kit"), top: "/kit", folder: folder, manifests: manifests, paths: paths)

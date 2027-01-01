@@ -8,6 +8,7 @@
         package struct Work: Sendable, Equatable {
             package let targets: [Swift.String]
             package let kinds: [Fleet::Fleet.Source.Kind]
+            package let paths: [Swift.String]
             package let line: Swift.String
         }
     }
@@ -65,6 +66,7 @@
             self.init(
                 targets: [],
                 kinds: [],
+                paths: [],
                 line: "Work: nothing stated, and \(why), so this is for every kind of file. State the work with the paths you will write, "
                     + "--target <name> or --kind manifest|source|test."
                     + (known.isEmpty ? "" : " Targets: \(known.joined(separator: ", ")).")
@@ -79,6 +81,7 @@
             self.init(
                 targets: targets,
                 kinds: kinds,
+                paths: paths,
                 line: "Work, \(source): "
                     + (targets.isEmpty ? "no target" : "target \(targets.joined(separator: ", "))") + "; "
                     + (kinds.isEmpty ? "every kind of file" : "kind \(kinds.map(\.rawValue).joined(separator: ", "))") + "."

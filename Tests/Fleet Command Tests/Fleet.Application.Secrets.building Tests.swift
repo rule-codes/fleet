@@ -80,6 +80,9 @@
             #expect(ran.out.hasPrefix("kit (Release, a compiler its object files do not name): 2 marks ran; 2 lines depended on a secret (branch 1, address 1); 0 unknown; 0 traps; 1 releases; "))
             #expect(ran.out.contains("    branch Sources/Kit/kit.c:6 in branching; marked at Sources/Kit/kit.c:5"))
             #expect(ran.out.contains("    address Sources/Kit/kit.c:12 in looking; marked at Sources/Kit/kit.c:11"))
+            let unread = try await stage.run("secrets", "--run", "--unread", exit: 1, in: "kit")
+            #expect(unread.out.contains("    branch Sources/Kit/kit.c:6 in branching; marked at Sources/Kit/kit.c:5\n"))
+            #expect(!unread.out.contains("the reading"))
         }
 
         @Test(.hang)

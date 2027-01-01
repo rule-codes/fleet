@@ -35,12 +35,12 @@
         private mutating func add(_ report: Report) {
             guard !report.isLeak else { return }
             errors += 1
-            let place = Report.place(report.stack)
+            let place = Report.place(report.kind == "ClientCheck" ? Report.callers(report.stack) : report.stack)
             if report.isRuntime {
                 runtime.insert(place?.line ?? "no line of the build")
                 return
             }
-            let mark = report.isSecret ? Report.place(report.origin) : nil
+            let mark = report.isSecret ? Report.place(Report.callers(report.origin)) : nil
             if report.isMark {
                 if let place { marks.insert(place.line) }
                 return

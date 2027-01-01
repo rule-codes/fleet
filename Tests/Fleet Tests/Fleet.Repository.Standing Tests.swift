@@ -7,7 +7,7 @@
         @Suite struct Test {
             @Test func `a row gives its class and that it is public`() {
                 let standing = Fleet.Repository.Standing(.init(repository: .init(owner: "rule-codes", name: "byte"), kind: "atom"), stated: "product")
-                #expect(standing == .init(kind: "atom", published: true))
+                #expect(standing == .init(kind: "atom", published: true, embedded: .every))
             }
 
             @Test func `no row is not public, of the class stated`() {
@@ -158,6 +158,28 @@
                 let standing = Fleet.Repository.Standing(kind: "composition", platform: true)
                 let environment = standing.environment
                 #expect(Fleet.Repository.Standing(environment: { environment[$0] }) == standing)
+            }
+
+            @Test(arguments: [
+                ("atom", [Swift.String](), nil as Swift.String?, Fleet.Repository.Embedded.every as Fleet.Repository.Embedded?),
+                ("standard", ["linux", "embedded"], nil, .every),
+                ("composition", ["embedded"], "HTTP", .target("HTTP")),
+                ("composition", ["linux"], nil, nil),
+                ("standard", [], nil, nil),
+            ])
+            func `the runner reads what of a repository is built for Embedded`(
+                kind: Swift.String,
+                platforms: [Swift.String],
+                target: Swift.String?,
+                expected: Fleet.Repository.Embedded?
+            ) throws {
+                let slug = try #require(Fleet.Repository.Slug("rule-codes/byte"))
+                let standing = Fleet.Repository.Standing(
+                    .init(repository: slug, kind: kind, platforms: platforms, embeddedTarget: target)
+                )
+                #expect(standing.embedded == expected)
+                let environment = standing.environment
+                #expect(Fleet.Repository.Standing(environment: { environment[$0] }).embedded == expected)
             }
         }
     }

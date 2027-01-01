@@ -338,10 +338,18 @@
                 try Fleet.Application.Compose.write("\(error)\n", at: "\(logs)/\(name).fetch.txt")
                 return (interface, readme, unmeasured.coverage, unmeasured.laws, unmeasured.conformances, known ?? unmeasured.standard)
             }
-            let covered = try await Self.run([rule, "codes", "coverage", "--json", "--build", build], in: root)
+            let covered = try await Self.run(
+                [rule, "codes", "coverage", "--json", "--build", build],
+                in: root,
+                timeout: Self.bounded(left: end - Swift.ContinuousClock.now)
+            )
             try Fleet.Application.Compose.write(covered.out, at: "\(logs)/\(name).coverage.jsonl")
             try Fleet.Application.Compose.write(covered.err, at: "\(logs)/\(name).coverage.txt")
-            let judged = try await Self.run([rule, "codes", "laws", "--json", "--built", "--build", build], in: root)
+            let judged = try await Self.run(
+                [rule, "codes", "laws", "--json", "--built", "--build", build],
+                in: root,
+                timeout: Self.bounded(left: end - Swift.ContinuousClock.now)
+            )
             try Fleet.Application.Compose.write(judged.out, at: "\(logs)/\(name).laws.jsonl")
             try Fleet.Application.Compose.write(judged.err, at: "\(logs)/\(name).laws.txt")
             let probe = "\(build)/conformances/probe"

@@ -38,6 +38,8 @@
             package let parts: [Swift.String]?
             @Default(nil)
             package let forwarded: Swift.String?
+            @Default([])
+            package let wrappings: [Fleet.Required.Wrapping]
         }
     }
 #endif

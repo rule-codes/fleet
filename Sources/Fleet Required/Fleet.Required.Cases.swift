@@ -41,6 +41,14 @@
             }
         }
 
+        func wraps(_ type: TypeSyntax, in name: Swift.String) -> Swift.Bool {
+            guard generics.isEmpty, let held = holds[name], held.count == 1, let payload = held.first, mayMatch(payload, type),
+                Self.nominal(Self.unwrapped(payload)) != nil, Self.nominal(Self.unwrapped(type)) != nil
+            else { return false }
+            let wanted = Self.unwrapped(type)
+            return holds.allSatisfy { other, held in other == name || held.allSatisfy { isDistinct($0, wanted) } }
+        }
+
         func isDistinct(_ held: TypeSyntax, _ wanted: TypeSyntax) -> Swift.Bool {
             let held = Self.unwrapped(held)
             return isGeneric(held) == isGeneric(wanted) && !mayMatch(held, wanted)

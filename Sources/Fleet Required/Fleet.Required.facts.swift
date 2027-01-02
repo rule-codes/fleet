@@ -85,7 +85,8 @@
             alias: Swift.String? = nil,
             isEveryValue: Swift.Bool = false,
             parts: [Swift.String]? = nil,
-            forwarded: Swift.String? = nil
+            forwarded: Swift.String? = nil,
+            wrappings: [Fleet.Required.Wrapping] = []
         ) {
             facts.append(
                 .init(
@@ -106,7 +107,8 @@
                     alias: alias,
                     isEveryValue: isEveryValue,
                     parts: parts,
-                    forwarded: forwarded
+                    forwarded: forwarded,
+                    wrappings: wrappings
                 )
             )
         }
@@ -162,13 +164,22 @@
         override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
             record(node, name: node.initKeyword, attributes: node.attributes)
             let parameters = node.signature.parameterClause.parameters
+            let wrappings = node.body.flatMap { Self.stores($0.statements, taking: parameters) }
             let body: Fleet.Required.Fact.Body =
-                node.body.map { Self.stores($0.statements, taking: parameters) || Self.wraps($0.statements, taking: parameters) ? .assigning : .written } ?? .absent
+                node.body.map { wrappings?.isEmpty == true || Self.wraps($0.statements, taking: parameters) ? .assigning : .written } ?? .absent
             var delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
             if delegation == nil, Self.nests(node) || Self.relays(node) { delegation = .forwarding }
             let keeping = node.body.flatMap { Self.keeping($0.statements, taking: node.signature.parameterClause.parameters) }
             let restatement = node.optionalMark == nil && node.signature.parameterClause.parameters.isEmpty ? node.body.flatMap { Self.restatement(storing: $0.statements) } : nil
-            add(node.initKeyword, body, failable: node.optionalMark != nil, delegation: delegation, restatement: restatement, keeping: keeping)
+            add(
+                node.initKeyword,
+                body,
+                failable: node.optionalMark != nil,
+                delegation: delegation,
+                restatement: restatement,
+                keeping: keeping,
+                wrappings: wrappings ?? []
+            )
             return .skipChildren
         }
 
@@ -533,24 +544,45 @@
             return expression
         }
 
-        static func stores(_ statements: CodeBlockItemListSyntax, taking parameters: FunctionParameterListSyntax) -> Swift.Bool {
-            let names = Swift.Set(parameters.map(name))
+        static func stores(
+            _ statements: CodeBlockItemListSyntax,
+            taking parameters: FunctionParameterListSyntax
+        ) -> [Fleet.Required.Wrapping]? {
+            let types = Dictionary(parameters.map { (name($0), taken($0)) }, uniquingKeysWith: { first, _ in first })
             var isRenamed = false
             var isPart = false
             var roots: [Swift.String] = []
+            var targets: Swift.Set<Swift.String> = []
+            var wrappings: [Fleet.Required.Wrapping] = []
             for item in statements {
-                guard case .expr(let expression) = item.item, let sequence = bare(expression).as(SequenceExprSyntax.self),
-                    case let elements = Swift.Array(sequence.elements), elements.count == 3, elements[1].is(AssignmentExprSyntax.self),
-                    let target = bare(elements[0]).as(MemberAccessExprSyntax.self), target.base?.trimmedDescription == "self",
-                    let value = given(elements[2]), names.contains(value.root)
-                else { return false }
-                if plain(target.declName.baseName) != value.name { isRenamed = true }
-                if !bare(elements[2]).is(DeclReferenceExprSyntax.self) { isPart = true }
-                roots.append(value.root)
+                guard let assignment = assignment(item), let property = assignment.property, targets.insert(property).inserted else { return nil }
+                if isEmpty(assignment.value) { continue }
+                if let value = given(assignment.value), types[value.root] != nil {
+                    if property != value.name { isRenamed = true }
+                    if !assignment.value.is(DeclReferenceExprSyntax.self) { isPart = true }
+                    roots.append(value.root)
+                } else if let wrapped = wrapped(assignment.value), let type = types[wrapped.value] {
+                    if property != wrapped.value { isRenamed = true }
+                    roots.append(wrapped.value)
+                    wrappings.append(.init(property: property, name: wrapped.name, type: type))
+                } else {
+                    return nil
+                }
             }
-            guard isRenamed else { return true }
-            if isPart, Swift.Set(roots).count != roots.count { return false }
-            return isDistinct(parameters)
+            let stored = Swift.Set(roots)
+            guard types.allSatisfy({ stored.contains($0.key) || $0.value.hasSuffix(".Type") }) else { return nil }
+            guard isRenamed else { return wrappings }
+            if isPart, stored.count != roots.count { return nil }
+            return isDistinct(parameters) ? wrappings : nil
+        }
+
+        static func wrapped(_ expression: ExprSyntax) -> (name: Swift.String, value: Swift.String)? {
+            guard let call = expression.as(FunctionCallExprSyntax.self), call.trailingClosure == nil, call.arguments.count == 1,
+                let argument = call.arguments.first, let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.base == nil,
+                member.declName.baseName.text != "init",
+                let value = bare(argument.expression).as(DeclReferenceExprSyntax.self), value.argumentNames == nil
+            else { return nil }
+            return (plain(member.declName.baseName), plain(value.baseName))
         }
 
         static func sets(_ statements: CodeBlockItemListSyntax, taking parameters: FunctionParameterListSyntax, called method: Swift.String) -> Swift.Bool {

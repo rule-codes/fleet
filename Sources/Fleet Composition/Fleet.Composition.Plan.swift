@@ -91,6 +91,7 @@
                 ("outside", .array(outside.map(JSON.string))),
             ]
             if !differences.isEmpty { members.append(("differences", .array(differences.map(JSON.string)))) }
+            if let baseline { members.append(("baseline", .string(baseline.description))) }
             return .object(members)
         }
 
@@ -106,7 +107,8 @@
                 content: Swift.String(json["content"]),
                 nested: (json["nested"].array ?? []).map { Swift.String($0) },
                 outside: (json["outside"].array ?? []).map { Swift.String($0) },
-                differences: (json["differences"].array ?? []).map { Swift.String($0) }
+                differences: (json["differences"].array ?? []).map { Swift.String($0) },
+                baseline: Git::Git.Object.ID(rawValue: Swift.String(json["baseline"]))
             )
         }
 

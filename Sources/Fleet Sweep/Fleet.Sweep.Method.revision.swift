@@ -5,7 +5,7 @@
         package var revision: Swift.Int {
             switch self {
             case .tests: 3
-            case .package: 2
+            case .package: 3
             case .allocations: 5
             case .validate: 1
             case .hops: 2

@@ -164,7 +164,8 @@
                 content: derived.content,
                 nested: derived.nested,
                 outside: derived.outside,
-                differences: row?.differences ?? []
+                differences: row?.differences ?? [],
+                baseline: row?.baseline.flatMap(Git::Git.Object.ID.init(rawValue:))
             )
         }
 

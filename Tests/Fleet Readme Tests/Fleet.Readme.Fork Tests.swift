@@ -217,6 +217,21 @@
             #expect(restored(source) == source)
         }
 
+        @Test func `a difference that the edited README has no line for is stated again`() throws {
+            let upstream = Fleet.Repository.Slug(owner: "jpsim", name: "Yams")
+            let source = Self.fork(differing: ["missing `A.b`: gone", "missing `A.c`: gone"]).render(offer: nil, existing: Self.byHand)
+            func restored(_ text: Swift.String) -> Swift.String? { Fleet.Readme.restored(text, from: source, upstream: upstream) }
+            let fewer = source.replacing("\n- missing `A.c`: gone", with: "")
+            let none = fewer.replacing("\n- missing `A.b`: gone", with: "")
+            #expect(fewer != source && none != fewer)
+            #expect(try #require(restored(fewer)).contains("- missing `A.b`: gone\n- missing `A.c`: gone"))
+            #expect(try #require(restored(none)).contains("- missing `A.c`: gone"))
+            let start = try #require(source.firstRange(of: "## What differs"))
+            let end = try #require(source.firstRange(of: "## License"))
+            let bare = Swift.String(source[..<start.lowerBound]) + Swift.String(source[end.lowerBound...])
+            #expect(try #require(restored(bare)).contains("- missing `A.c`: gone"))
+        }
+
         @Test func `an original that was transferred is named as maintained in rule-forks`() throws {
             let (stated, repository) = (Fleet.Repository.Slug(owner: "jpsim", name: "Yams"), Fleet.Repository.Slug(owner: "rule-forks", name: "jpsim-Yams"))
             let record = #"{"full_name":"rule-forks/jpsim-Yams","license":{"spdx_id":"AGPL-3.0"}}"#

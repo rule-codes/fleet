@@ -179,6 +179,23 @@
         }
 
         @Test
+        func `a contract that refines two at once is covered by a law for either`() {
+            let library = """
+                public enum Room {}
+
+                extension Room {
+                    public protocol Read {}
+                    public protocol Write {}
+                    public protocol Both: Room.Read & Room.Write {}
+                }
+                """
+            let support = "extension Room.Laws { public static func both(_ value: some Room.Both) -> Bool { true } }"
+            let laws = Fleet.Laws(supports: [(Self.path("Room.Laws.swift"), support)], libraries: [(Self.path("Room.swift"), library)])
+            #expect(laws.functions.map(\.protocols) == [["Room.Both"]])
+            #expect(Fleet.Laws.Verdict(laws) { _ in true }.lawless.map(\.name) == [])
+        }
+
+        @Test
         func `a function is a law where it answers violations, or is static and answers Bool inside Laws`() {
             let support = """
                 extension Feed.Laws {

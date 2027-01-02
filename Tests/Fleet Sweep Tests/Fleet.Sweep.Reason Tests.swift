@@ -44,6 +44,20 @@
             #expect(!Fleet.Sweep.Reason.compiler("red b fleet/b/Sources/B/b.swift:3:39: error: cannot find 'extra' in scope"))
         }
 
+        @Test func `what a test case was given is not taken for what the run did`() {
+            let log = """
+                ◇ Test case passing 1 argument log → "A/A.swift:9: Fatal error: Index out of range" to `a trap is named`(log:) started.
+                ◇ Test case passing 1 argument log → "✘ Test "a cursor ends" recorded an issue at A.swift:3:9: 1 == 2
+                M_Tests/P.swift:8: error: P.testBoth : failed
+                A/A.swift:9: Fatal error: gone" to `failing tests are named`(log:) started.
+                ✘ Test `a number parses`() recorded an issue at Parser Tests.swift:18:9: Expectation failed: (value → 12) == 13
+                """
+            let reason = Fleet.Sweep.Reason(log: log)
+            #expect(reason.trap == nil)
+            #expect(reason.failed == ["`a number parses`()"])
+            #expect(reason.issues.count == 1)
+        }
+
         @Test func `two failed Swift Testing tests are named`() throws {
             let log = """
                 + swift test --enable-all-traits --scratch-path C:/b

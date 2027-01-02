@@ -59,6 +59,12 @@
             #expect(shown == [[], [], []])
         }
 
+        @Test func `a judgement named twice is added once, with the words it is named with first`() {
+            let parts: [Fleet.Checkout.Answer.Part] = [.init(.init(id: "home", text: "At home.", facts: []), names: ["N1"])]
+            let named: [Guidance.Fitting] = [.init(id: "N1", text: "one", facts: []), .init(id: "N1", text: "two", facts: [])]
+            #expect(Fleet.Checkout.Answer.Part.additions(to: parts, from: named).map { $0.map(\.text) } == [["one"]])
+        }
+
         @Test func `an answer without the later fields has none of them`() throws {
             let answer = try Fleet.Checkout.Answer(#"{"parts":[],"past":0}"#)
             #expect(answer.release == nil)

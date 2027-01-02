@@ -223,7 +223,7 @@
                         #expect(await claim.claim(in: "rule-codes/.github", clock: Fleet.Application.Stage.Still(isCancelled: true)) == 0)
                         try Environment.write("PATH", to: "/none")
                         #expect(await Fleet.Application.Sweep.Claim.gh(["api"]).code != 0)
-                        let long = await Fleet.Application.Sweep.Claim.gh([Swift.String(repeating: "a", count: 1 << 18)])
+                        let long = await Fleet.Application.Sweep.Claim.gh([Swift.String(repeating: "a", count: 1 << 21)])
                         #expect(long.code == -1)
                         #expect(long.out.isEmpty)
                     }

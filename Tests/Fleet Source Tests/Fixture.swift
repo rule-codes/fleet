@@ -12,8 +12,10 @@
         }
 
         static func resolvedTemporaryPath(_ name: Swift.String) -> Swift.String {
-            FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-                .appending(path: name).path
+            let temporary = FileManager.default.temporaryDirectory
+            guard let resolved = unsafe realpath(temporary.path, nil) else { return temporary.appending(path: name).path }
+            defer { unsafe free(resolved) }
+            return URL(fileURLWithPath: unsafe Swift.String(cString: resolved)).appending(path: name).path
         }
 
         static var temporaryRoot: Swift.String { NSTemporaryDirectory() }

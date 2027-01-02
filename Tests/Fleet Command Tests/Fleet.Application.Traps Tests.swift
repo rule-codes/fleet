@@ -493,7 +493,7 @@
                     try await Invocation(module: "A", program: ["echo", "nothing"]).alone(["a.swift"], of: ["a.swift"], at: "\(stage.root)/list")
                 }
                 #expect(silent.map { "\($0)".contains("the compiler named no call of its own for one file of A") } == true)
-                let long = Swift.String(repeating: "a", count: 1 << 18)
+                let long = Swift.String(repeating: "a", count: 1 << 21)
                 let refused = await #expect(throws: Fleet.Error.self) {
                     try await Invocation(module: "A", program: ["echo", "swiftc -frontend -primary-file a.swift"]).alone([long], of: [long], at: "\(stage.root)/list")
                 }

@@ -265,6 +265,12 @@
                     git remote add origin https://github.com/rule-forks/a-m
                     """
 
+                private static func dump(_ traits: Swift.String) -> Swift.String {
+                    #"{"cLanguageStandard": null, "cxxLanguageStandard": null, "defaultLocalization": null, "dependencies": [], "name": "m", "#
+                        + #""packageKind": {"root": ["/m"]}, "pkgConfig": null, "platforms": [], "products": [], "providers": null, "#
+                        + #""swiftLanguageVersions": null, "targets": [], "toolsVersion": {"_version": "6.0.0"}, "traits": ["# + traits + "]}"
+                }
+
                 private static func stage(
                     upstream: [Swift.String] = ["Kept", "Lost"],
                     fork: [Swift.String] = ["Kept"],
@@ -289,7 +295,7 @@
                     }
                     try stage.write(Self.graph(upstream.map { Self.symbol($0) }), to: "answers/upstream.json")
                     try stage.write(Self.graph(fork.map { Self.symbol($0) }), to: "answers/package.json")
-                    try stage.write(#"{"traits": [{"name": "default", "enabledTraits": []}, {"name": "New", "enabledTraits": []}], "targets": []}"#, to: "answers/dump")
+                    try stage.write(Self.dump(#"{"name": "default", "enabledTraits": []}, {"name": "New", "enabledTraits": []}"#), to: "answers/dump")
                     let excludes = missing.map { #"{"what": ["\#($0)"], "reason": "on purpose", "detail": "nothing uses it", "kind": "missing"}"# }.joined(separator: ", ")
                     try stage.write(
                         #"{"placement": [{"repository": "rule-forks/a-m", "class": "fork", "upstream": "\#(stage.root)/upstream", "matches": "1.0.0", "excludes": [\#(excludes)]}]}"#,
@@ -394,13 +400,13 @@
                     let alone = try await Self.run(stage, exit: 1)
                     #expect(alone.out.contains("the original does not build with its default traits alone (Sources/M/M.swift:1:2: error: no such module 'N')\n"))
                     #expect(alone.out.contains("(2 upstream symbols; off by default: New) alone\n"))
-                    try stage.write(#"{"traits": [{"name": "default", "enabledTraits": ["New"]}, {"name": "New", "enabledTraits": []}], "targets": []}"#, to: "answers/dump")
+                    try stage.write(Self.dump(#"{"name": "default", "enabledTraits": ["New"]}, {"name": "New", "enabledTraits": []}"#), to: "answers/dump")
                     let on = try await Self.run(stage, exit: 1)
                     #expect(!on.out.contains("off by default"))
                     Fleet.Application.Sweep.remove("\(stage.root)/answers/build-upstream")
                     try stage.write("// swift-tools-version: 6.0\nlet package = Package(name: \"m\")\n", to: "fork/Package.swift")
                     try stage.write(
-                        #"{"traits": [{"name": "default", "enabledTraits": ["Old"]}, {"name": "New", "enabledTraits": []}, {"name": "Old", "enabledTraits": []}], "targets": []}"#,
+                        Self.dump(#"{"name": "default", "enabledTraits": ["Old"]}, {"name": "New", "enabledTraits": []}, {"name": "Old", "enabledTraits": []}"#),
                         to: "answers/dump"
                     )
                     let some = try await Self.run(stage, exit: 1)

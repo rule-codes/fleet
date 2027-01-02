@@ -1985,7 +1985,8 @@
                     kept.set(text, forKey: text)
                 }
                 """
-            #expect(try Self.places(source) == ["unseen NSMutableArray(capacity: n)", "unseen kept.set(text, forKey: text)"])
+            let places = try Self.places(source)
+            #expect(places == ["unseen NSMutableArray(capacity: n)", "unseen kept.set(text, forKey: text)"])
         }
 
         #if os(Linux)

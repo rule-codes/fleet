@@ -44,6 +44,14 @@
             return true
         }
 
+        static func directory(for package: Swift.String, as side: Swift.String, in work: Swift.String) -> Swift.String {
+            "\(work)/\(side)-of-\(Self.identity(of: package))"
+        }
+
+        private static func identity(of package: Swift.String) -> Swift.String {
+            package.split(separator: "/").suffix(1).joined()
+        }
+
         static func lay(_ package: Swift.String, with folder: Swift.String, into directory: Swift.String) async throws(Fleet::Fleet.Error) {
             let member = try Fleet::Fleet.Composition.Member(checkout: File.Directory(try Fleet.Application.Compose.path(package)))
             let libraries = member.manifest.products.filter { product in
@@ -52,7 +60,7 @@
             }
             let plain = Swift.Set(libraries.filter { $0.kind == .library(.automatic) }.map(\.targets))
             let products = libraries.filter { $0.kind == .library(.automatic) || !plain.contains($0.targets) }
-            let identity = package.split(separator: "/").suffix(1).joined()
+            let identity = Self.identity(of: package)
             try await Fleet.Application.Conformances.copy(folder, to: "\(directory)/Sources", build: ".build", following: true)
             for platform in ["linux", "macos", "windows"] { Fleet.Application.Sweep.remove("\(directory)/Sources/original-\(platform).patch") }
             try Fleet.Application.Compose.write(Program.source + "\n", at: "\(directory)/Sources/\(Program.support)")

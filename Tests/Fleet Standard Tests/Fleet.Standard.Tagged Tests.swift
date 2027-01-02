@@ -40,7 +40,7 @@
             func findings(_ executed: [Swift.String: Swift.Int], passed: Swift.Set<Swift.String> = ["T.a()"]) -> [Standard.Finding] {
                 Standard.Verdict(
                     .init(document: .rfc("1"), shown: [entry]),
-                    text: "1.  Rows\n\n   row = cell\n",
+                    text: "1.  Rows\n\n   row = 1*cell\n",
                     evidence: .init(declared: ["Table.Row.read(_:)", "Table.Row.count"], passed: passed, executed: [entry: executed])
                 ).findings
             }

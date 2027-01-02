@@ -142,4 +142,46 @@
             #expect(Self.ids(text) == ["section 2"])
         }
     }
+
+    extension `Fleet.Standard.Text Tests` {
+        static let unnumbered = """
+                                 User Datagram Protocol
+                                 ----------------------
+
+            Format
+            ------
+
+            A datagram has a header.
+
+            Postel                                                          [page 1]
+            \u{0C}
+            User   Interface
+            --------------
+
+            It MUST allow the creation of ports.
+
+            [page 2]                                                          Postel
+
+            Empty
+            -----
+
+            References
+            ----------
+
+            [1]     Postel.
+            """
+
+        @Test
+        func `a document without numbers has the sections whose titles are underlined, each named by its title`() {
+            let text = Fleet.Standard.Text(Self.unnumbered)
+            #expect(text.clauses == [.init(id: .section("format"), title: "Format"), .init(id: .section("user-interface"), title: "User Interface")])
+            #expect(text.sentences.map(\.title) == ["It MUST allow the creation of ports."])
+            #expect(text.sentences.first?.id.description.hasPrefix("sentence user-interface-") == true)
+        }
+
+        @Test
+        func `an underlined title is no section where the sections have numbers`() {
+            #expect(Self.ids("1.  Rows\n\n   A row.\n\nCodes\n-----\n\n   A code.\n") == ["section 1"])
+        }
+    }
 #endif

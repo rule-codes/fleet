@@ -53,7 +53,9 @@
 
                     The document is the one the repository is named after. Of an RFC the clauses are read from its text at \
                     rfc-editor.org: every numbered section and appendix with text of its own, and every rule of its grammar. \
-                    References, thanks and addresses are not counted.
+                    References, thanks and addresses are not counted. Where its sections have no numbers, as in RFC 768, a \
+                    section is named by its underlined title in small letters with hyphens, as section user-interface. A line of \
+                    sample code is no rule, nor is a name given one other word or literal that no rule leads to.
 
                     Of the HTML standard, whose numbers change, they are read from its source at github.com/whatwg/html. A \
                     section is named by its anchor in the published standard, as section parsing-an-event-stream, and a rule by its \

@@ -5,12 +5,22 @@
     extension Fleet.Readme.Fork {
         package func render(offer: Fleet.Readme.Offer?, existing: Swift.String?) -> Swift.String {
             var page = page(of: existing)
-            if isFinished { page.state(differences) }
+            if isFinished {
+                page.state(differences)
+                page.blocks = page.blocks.map(renewed)
+            }
             var blocks = ["# \(repository.name)"] + opening(offer: offer)
             if isFinished {
                 let introduction = page.blocks.prefix(1).filter { !$0.hasPrefix("## ") }
                 blocks += introduction
-                if let swap, !page.blocks.contains(where: isNamed) { blocks.append(swap) }
+                if let swap, !page.blocks.contains(where: isNamed) {
+                    if let index = page.blocks.firstIndex(where: Self.isSwap) {
+                        let held = Page.block(Swift.Array(page.blocks[index].split(separator: "\n", omittingEmptySubsequences: false).dropFirst()))
+                        page.blocks[index] = held.isEmpty ? swap : "\(swap)\n\n\(held)"
+                    } else {
+                        blocks.append(swap)
+                    }
+                }
                 blocks += page.blocks.dropFirst(introduction.count)
                 blocks.append(licence(offer: offer))
             }
@@ -62,12 +72,12 @@
             ]
         }
 
-        func isOpening(_ line: Swift.Substring) -> Swift.Bool {
+        static func isOpening(_ line: Swift.Substring, of original: Fleet.Repository.Slug) -> Swift.Bool {
             let line = line.lowercased()
-            let (stated, owner) = ("\(original.repository)".lowercased(), owner.lowercased())
+            let (stated, owner) = ("\(original)".lowercased(), original.owner.description.lowercased())
             return ["building this package gives a work under the agpl 3.0 (`license`)", "a fork of `\(stated)`", "a fork of [\(stated)](", "the original is the work of \(owner)"]
                 .contains { line.hasPrefix($0) }
-                || (line.hasPrefix("\(original.repository.name.lowercased()) ") && line.contains(" by \(owner), maintained in \(Fleet.forks)"))
+                || (line.hasPrefix("\(original.name.description.lowercased()) ") && line.contains(" by \(owner), maintained in \(Fleet.forks)"))
         }
 
         private static let items = (ours: "- rule.codes' own code: ", theirs: "- The original's code: ", part: "- A part of the original: ")
@@ -104,8 +114,31 @@
     }
 
     extension Fleet.Readme.Fork {
+        private var release: Version.Semantic? {
+            guard !original.isTransferred, let version, version.prerelease.isEmpty, version.build.isEmpty else { return nil }
+            return version
+        }
+
+        private static func isSwap(_ block: Swift.String) -> Swift.Bool {
+            block.split(separator: "\n", omittingEmptySubsequences: false).first?.trimmingSuffix(while: \.isWhitespace) == Page.swap[...]
+        }
+
+        private func renewed(_ block: Swift.String) -> Swift.String {
+            guard Self.isSwap(block), let release else { return block }
+            let theirs = "https://github.com/\(original.repository)"
+            let stated = [theirs, "\(theirs).git"].map { ".package(url: \"\($0)\", from: \"" }
+            return block.split(separator: "\n", omittingEmptySubsequences: false)
+                .map { line in
+                    guard let start = stated.first(where: { line.hasPrefix($0) }) else { return Swift.String(line) }
+                    let rest = line.dropFirst(start.count)
+                    guard let end = rest.firstIndex(of: "\"") else { return Swift.String(line) }
+                    return "\(start)\(release)\(rest[end...])"
+                }
+                .joined(separator: "\n")
+        }
+
         private var swap: Swift.String? {
-            guard !original.isTransferred, let product, let from = version, from.prerelease.isEmpty, from.build.isEmpty else { return nil }
+            guard let product, let from = release else { return nil }
             let (theirs, ours) = ("https://github.com/\(original.repository)", "https://github.com/\(repository)")
             let name =
                 original.repository.name.lowercased() == repository.name.lowercased()
@@ -133,15 +166,5 @@
                 ```
                 """
         }
-
-        static func isSwap(_ line: Swift.Substring) -> Swift.Bool {
-            line.allSatisfy(\.isWhitespace)
-                || [
-                    "```", "// The original", "// This fork", ".package(url: ", ".product(name: ", "The `package:` name", "swift package config set-mirror ", "swift package update",
-                    "git -C .build/checkouts/",
-                ]
-                .contains { line.hasPrefix($0) }
-        }
-
     }
 #endif

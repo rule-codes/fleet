@@ -798,6 +798,7 @@ let package = Package(
             name: "Fleet Limits",
             dependencies: [
                 .target(name: "Fleet"),
+                .product(name: "Object Code", package: "object-code", condition: .when(traits: ["Command"])),
                 .product(name: "Test", package: "test", condition: .when(traits: ["Command"])),
                 .product(name: "Test Apple Stream", package: "test", condition: .when(traits: ["Command"])),
                 .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),

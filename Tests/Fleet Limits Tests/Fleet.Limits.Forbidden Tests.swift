@@ -30,9 +30,9 @@
 
         @Test(arguments: [
             "$ss15ContinuousClockV7InstantVMa", "$ss15ContinuousClockVMa", "$ss15ContinuousClockV7InstantV8advanced2byADs8DurationV_tF",
-            "$sSi6random2in5usingS2iSnySiG_xztSGRzlFZ", "$s4Kit5sleepyyF", "memcpy", "swift_retain",
+            "$sSi6random2in5usingS2iSnySiG_xztSGRzlFZ", "$s4Kit5sleepyyF", "memcpy", "swift_retain", "getenv", "open", "bind", "waitpid",
         ])
-        func `a clock's type, a seeded generator and a package's own names are allowed`(symbol: Swift.String) {
+        func `a clock's type, a seeded generator, a file and a package's own names are allowed`(symbol: Swift.String) {
             #expect(Fleet.Limits.Forbidden(symbol: symbol) == nil)
         }
     }

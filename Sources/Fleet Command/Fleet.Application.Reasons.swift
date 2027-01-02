@@ -26,6 +26,12 @@
             rule.codes does not know or shows only after a sign-in, it says that the reasons were not read and its exit status \
             is 2. --reasons reads a file in place of asking: a saved answer, of which a repository it lacks is still asked for, \
             or a JSON array of reasons being tried for this package, each with place, digest, claim, reason and job.
+
+            With --json, traps, waivers and break print one line for each place that can have a reason, whatever its \
+            list, with state place, check, place, digest, list, file, line and the code the reason speaks of, and shared \
+            where another place has the same digest; then each reason that does not count; and last the number of places, \
+            in all and per list, and of the reasons that count and that do not. census report makes of these lines the \
+            record that census joins the stated reasons with.
             """
 
         static let options = (
@@ -66,8 +72,42 @@
             return "its reason names \(issues.map { "\($0.repository)#\($0.number)" }.joined(separator: ", ")), which is no open issue"
         }
 
-        static func lines(_ judged: Fleet::Fleet.Reason.Judged, json: Swift.Bool) -> [Swift.String] {
-            let refused = judged.refused.map { reason, fault in
+        static func shared(_ places: [Source::Source.Identity]) -> Swift.Set<Source::Source.Identity> {
+            var seen: Swift.Set<Source::Source.Identity> = []
+            return Swift.Set(places.filter { !seen.insert($0).inserted })
+        }
+
+        static func place(
+            _ check: Swift.String,
+            list: Swift.String,
+            at place: Source::Source.Identity,
+            file: Swift.String,
+            line: Swift.Int,
+            code: Swift.String,
+            shared: Swift.Set<Source::Source.Identity>
+        ) -> [(Swift.String, JSON)] {
+            [
+                ("state", .string("place")), ("check", .string(check)), ("place", .string(place.name)), ("digest", .string(place.digest.description)),
+                ("list", .string(list)), ("file", .string(file)), ("line", .number(line)), ("code", .string(code)),
+            ] + (shared.contains(place) ? [("shared", JSON.bool(true))] : [])
+        }
+
+        static func closing(_ lists: [Swift.String], _ judged: Fleet::Fleet.Reason.Judged) -> [(Swift.String, JSON)] {
+            var names: [Swift.String] = []
+            var counts: [Swift.String: Swift.Int] = [:]
+            for list in lists {
+                if counts[list] == nil { names.append(list) }
+                counts[list, default: 0] += 1
+            }
+            return [("places", .number(lists.count)), ("places per list", JSON.object(names.map { ($0, .number(counts[$0, default: 0])) }))] + totals(judged)
+        }
+
+        static func totals(_ judged: Fleet::Fleet.Reason.Judged) -> [(Swift.String, JSON)] {
+            [("reasons that count", .number(judged.counted.count)), ("reasons that do not count", .number(judged.refused.count))]
+        }
+
+        static func refused(_ judged: Fleet::Fleet.Reason.Judged, json: Swift.Bool) -> [Swift.String] {
+            judged.refused.map { reason, fault in
                 json
                     ? JSON.object([
                         ("state", .string("reason that does not count")), ("place", .string(reason.place.name)), ("digest", .string(reason.place.digest.description)),
@@ -75,11 +115,10 @@
                     ]).serialize()
                     : "reason that does not count\t\(reason.place.name)\t\(reason.place.digest)\t\(fault.spelled)\t\(reason.text)"
             }
-            let total =
-                json
-                ? JSON.object([("reasons that count", .number(judged.counted.count)), ("reasons that do not count", .number(judged.refused.count))]).serialize()
-                : judged.summary
-            return refused + [total]
+        }
+
+        static func lines(_ judged: Fleet::Fleet.Reason.Judged, json: Swift.Bool) -> [Swift.String] {
+            refused(judged, json: json) + [json ? JSON.object(totals(judged)).serialize() : judged.summary]
         }
     }
 #endif

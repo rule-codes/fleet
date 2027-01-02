@@ -55,21 +55,40 @@
                 }
 
                 @Test(.hang)
-                func `json gives one object per opt-out, then the reasons that do not count and their number`() async throws {
+                func `json gives one line per place, then the reasons that do not count and the numbers`() async throws {
                     let (stage, places) = try await Self.stage()
                     try stage.write(Self.reasons(places[0]), to: "p/reasons.json")
                     let objects = try await stage.run("waivers", "--json", "--reasons", "reasons.json", in: "p").out.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
                     try #require(objects.count == 4)
                     for (object, place) in zip(objects, places) {
-                        let said = ["kind", "file", "subject", "text", "place", "digest"].map { Swift.String(object[$0]) }
-                        #expect(said == [place.kind.rawValue, "Sources/A/A.swift", place.subject, place.text, place.identity.name, "\(place.identity.digest)"])
+                        let said = ["state", "check", "kind", "file", "subject", "code", "place", "digest"].map { Swift.String(object[$0]) }
+                        #expect(said == ["place", "waivers", place.kind.rawValue, "Sources/A/A.swift", place.subject, place.text, place.identity.name, "\(place.identity.digest)"])
                         #expect(Swift.Int(object["line"]) == place.line)
+                        #expect(Swift.Bool(object["shared"]) == nil)
                         #expect(Swift.String(object["fault"]).isEmpty)
                     }
+                    #expect(objects.prefix(2).map { Swift.String($0["list"]) } == ["reasoned", "unreasoned"])
                     #expect(objects.prefix(2).map { Swift.String($0["claim"]) } == ["lock", ""])
                     #expect(objects.prefix(2).map { Swift.String($0["reason"]) } == ["one lock", ""])
                     #expect(Swift.String(objects[2]["cause"]) == "its code changed or is gone")
+                    #expect(Swift.Int(objects[3]["places"]) == 2)
+                    #expect(["reasoned", "unreasoned"].map { Swift.Int(objects[3]["places per list"][$0]) } == [1, 1])
                     #expect(Swift.Int(objects[3]["reasons that count"]) == 1)
+                    #expect(Swift.Int(objects[3]["reasons that do not count"]) == 1)
+                }
+
+                @Test(.hang)
+                func `two places with one digest are both printed and marked shared`() async throws {
+                    let (stage, _) = try await Self.stage()
+                    let twice = "#if A\nnonisolated(unsafe) var b = 0\n#else\nnonisolated(unsafe) var b = 0\n#endif\n"
+                    try stage.write(twice, to: "p/Sources/A/A.swift")
+                    let places = Source::Source.Swift.Safety.Waiver.places(in: [.init(path: "Sources/A/A.swift", text: twice)])
+                    try #require(places.count == 2 && places[0].identity == places[1].identity)
+                    let objects = try await stage.run("waivers", "--json", in: "p").out.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                    try #require(objects.count == 3)
+                    #expect(objects.prefix(2).map { Swift.Bool($0["shared"]) } == [true, true])
+                    #expect(objects.prefix(2).map { Swift.Int($0["line"]) } == [2, 4])
+                    #expect(Swift.Int(objects[2]["places"]) == 2)
                 }
 
                 @Test(.hang)

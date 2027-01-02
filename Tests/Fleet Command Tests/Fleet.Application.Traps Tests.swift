@@ -167,7 +167,12 @@
                 #expect(try stage.calls.count { $0.hasPrefix("compiler ") } == 2)
                 #expect(try stage.calls.count { $0.hasPrefix("swift build ") } == 1)
                 let objects = again.out.split(separator: "\n")
-                #expect(objects.first?.hasPrefix(#"{"list":"finding","kind":"index","file":"Sources/Kit/Kit.swift","line":2,"column":52,"code":"a[0]","reason":"#) == true)
+                let place = try JSON.parse(Swift.String(try #require(objects.first)))
+                #expect(["state", "check", "list", "kind", "file", "code"].map { Swift.String(place[$0]) } == ["place", "traps", "finding", "index", "Sources/Kit/Kit.swift", "a[0]"])
+                #expect(["line", "column"].map { Swift.Int(place[$0]) } == [2, 52])
+                let closing = try JSON.parse(Swift.String(try #require(objects.last)))
+                #expect(["places", "reasons that count", "reasons that do not count"].map { Swift.Int(closing[$0]) } == [1, 0, 0])
+                #expect(Swift.Int(closing["places per list"]["finding"]) == 1)
                 #expect(
                     objects.last?.hasPrefix(
                         #"{"findings":1,"undecided":0,"stated":0,"harmless":0,"reasons that count in the packages below":0,"lines":4,"findings per 1000 lines":250,"milliseconds":"#
@@ -391,6 +396,34 @@
             }
 
             @Test(.hang)
+            func `json marks two places with one digest, and counts no reason for them nor for changed code`() async throws {
+                let stage = try await Self.stage()
+                try stage.write("let a = [1]\n_ = a[7]\n_ = a[7]\npublic func first(_ b: [Swift.Int]) -> Swift.Int { b[0] }\n", to: "kit/Sources/Kit/Kit.swift")
+                try stage.write(try stage.text("answers/log").replacing(" -parse-as-library", with: ""), to: "answers/log")
+                func objects(_ ended: Fleet.Application.Stage.Ended) throws -> [JSON] {
+                    try ended.out.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
+                }
+                func places(_ objects: [JSON]) -> [JSON] { objects.filter { Swift.String($0["state"] as JSON?) == "place" } }
+                let bare = places(try objects(try await Self.run(stage, "--json")))
+                try #require(bare.count == 3)
+                #expect(bare.map { Swift.Bool($0["shared"]) == true }.count { $0 } == 2)
+                #expect(Swift.Set(bare.filter { Swift.Bool($0["shared"]) == true }.map { Swift.String($0["digest"]) }).count == 1)
+                let rows = bare.map { (Swift.String($0["place"]), Swift.String($0["digest"])) }
+                let written =
+                    (Swift.Set(rows.map { "\($0.0)\t\($0.1)" }).sorted().map { row in
+                        let parts = row.split(separator: "\t")
+                        return #"{"place": "\#(parts[0])", "digest": "\#(parts[1])", "claim": "safe", "reason": "r", "writer": 1}"#
+                    } + [#"{"place": "\#(rows[0].0)", "digest": "ab", "claim": "safe", "reason": "old", "writer": 1}"#]).joined(separator: ", ")
+                try stage.write("[\(written)]", to: "reasons.json")
+                let judged = try objects(try await Self.run(stage, "--again", "--json", "--reasons", "\(stage.root)/reasons.json"))
+                #expect(places(judged).map { Swift.String($0["list"]) }.count { $0 == "harmless" } == 1, "\(judged)")
+                let refused = judged.filter { Swift.String($0["state"] as JSON?) == "reason that does not count" }.map { Swift.String($0["cause"]) }.sorted()
+                #expect(refused == ["another place has the same digest", "its code changed or is gone"])
+                let closing = try #require(judged.last)
+                #expect(["places", "reasons that count", "reasons that do not count"].map { Swift.Int(closing[$0]) } == [3, 1, 2])
+            }
+
+            @Test(.hang)
             func `a package that does not build, prints no call or gives no tree is not measured`() async throws {
                 let stage = try await Self.stage()
                 try stage.write("error: it is broken\n", to: "answers/log")
@@ -596,7 +629,8 @@
                 #expect(ended.out.hasPrefix("harmless\tindex\tSources/Kit/Kit.swift:2:52\t"), "\(ended)")
                 #expect(ended.out.contains("; done: 0 stated, 1 harmless; "))
                 let listed = try await Self.run(stage, "--again", "--json")
-                #expect(listed.out.hasPrefix(#"{"list":"harmless","#), "\(listed)")
+                let head = try JSON.parse(Swift.String(try #require(listed.out.split(separator: "\n").first)))
+                #expect(["state", "check", "list"].map { Swift.String(head[$0]) } == ["place", "traps", "harmless"], "\(listed)")
 
                 let shared = try Self.built()
                 try shared.write(

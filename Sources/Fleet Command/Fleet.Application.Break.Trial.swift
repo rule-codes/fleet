@@ -3,6 +3,7 @@
     import Test_Apple_Stream
     import Test_Coverage
     import Test_Mutation
+    internal import Source
     internal import Source_Identity
     import Async_Fanout
     import Console
@@ -220,6 +221,8 @@
             var outcome = Fleet.Application.Break.Outcome()
             outcome.breaks = left.count
             outcome.judged = .init(reasons.filter { $0.claim == .unnoticeable }, at: Swift.Set(every.map(\.identity)))
+            outcome.answered = every.filter { outcome.judged.reason(at: $0.identity) != nil }
+            outcome.shared = Fleet.Application.Reasons.shared(every.map(\.identity))
             var record: Fleet.Application.Break.Record?
             if let file = self.record { record = try .init(at: file) }
             let keys = Fleet.Application.Break.Record.keys(every)
@@ -544,18 +547,28 @@
 
         func show(_ regions: Regions, _ unrun: Unrun, _ unmeasured: [Unmeasured], json: Swift.Bool) {
             for (target, reason) in unmeasured { Console.Output.error("rule codes break: \(target) is not measured: \(reason)\n") }
+            let shared = Fleet.Application.Reasons.shared(unrun.found.map(\.identity))
             for stretch in unrun.found {
                 let region = stretch.region
                 let reason = unrun.judged.reason(at: stretch.identity)
                 let state = reason == nil ? "unrun" : "reasoned"
                 if json {
+                    let head = Fleet.Application.Reasons.place(
+                        "break",
+                        list: state,
+                        at: stretch.identity,
+                        file: region.file.description,
+                        line: region.start.line,
+                        code: stretch.text,
+                        shared: shared
+                    )
                     print(
-                        JSON.object([
-                            ("state", .string(state)), ("kind", .string("unrun")), ("file", .string(region.file.description)), ("line", .number(region.start.line)),
-                            ("column", .number(region.start.column)), ("last line", .number(region.end.line)),
-                            ("last column", .number(region.end.column)), ("text", .string(stretch.text)), ("place", .string(stretch.identity.name)),
-                            ("digest", .string(stretch.identity.digest.description)), ("recorded", .string(unrun.judged.said(at: stretch.identity))),
-                        ]).serialize()
+                        JSON.object(
+                            head + [
+                                ("kind", .string("unrun")), ("column", .number(region.start.column)), ("last line", .number(region.end.line)),
+                                ("last column", .number(region.end.column)), ("recorded", .string(unrun.judged.said(at: stretch.identity))),
+                            ]
+                        ).serialize()
                     )
                 } else {
                     let place = "\(region.file):\(region.start.line):\(region.start.column)-\(region.end.line):\(region.end.column)"
@@ -579,21 +592,44 @@
             }
         }
 
-        func show(_ judged: Fleet::Fleet.Reason.Judged, json: Swift.Bool) {
-            for line in Fleet.Application.Reasons.lines(judged, json: json) { if json { print(line) } else { tell(line) } }
+        static func lists(_ unrun: Unrun) -> [Swift.String] {
+            unrun.found.map { unrun.judged.reason(at: $0.identity) == nil ? "unrun" : "reasoned" }
         }
 
-        func show(_ outcome: Fleet.Application.Break.Outcome, json: Swift.Bool) {
+        func show(unrun: Unrun, json: Swift.Bool) {
+            if json {
+                for line in Fleet.Application.Reasons.refused(unrun.judged, json: true) { print(line) }
+                print(JSON.object(Fleet.Application.Reasons.closing(Self.lists(unrun), unrun.judged)).serialize())
+            } else {
+                for line in Fleet.Application.Reasons.lines(unrun.judged, json: false) { tell(line) }
+            }
+        }
+
+        private func printed(_ found: Test::Test.Mutation, list: Swift.String, _ outcome: Fleet.Application.Break.Outcome, _ more: [(Swift.String, JSON)]) {
+            let text = sources[found.file.description].flatMap { source in
+                source.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(Swift.max(0, found.position.line - 1)).first
+            }
+            let head = Fleet.Application.Reasons.place(
+                "break",
+                list: list,
+                at: found.identity,
+                file: found.file.description,
+                line: found.position.line,
+                code: Swift.String((text ?? "").drop(while: \.isWhitespace)),
+                shared: outcome.shared
+            )
+            print(JSON.object(head + [("kind", .string(found.kind.spelled)), ("column", .number(found.position.column)), ("change", .string(found.change))] + more).serialize())
+        }
+
+        func show(_ outcome: Fleet.Application.Break.Outcome, unrun: Unrun? = nil, json: Swift.Bool) {
+            var lists = unrun.map(Self.lists) ?? []
+            var listed: Swift.Set<Source::Source.Identity> = []
             for (state, breaks) in [("unnoticed", outcome.unnoticed), ("not tried in debug", outcome.untried), ("not measured", outcome.beside), ("refused", json ? outcome.refused : [])] {
                 for found in breaks {
                     if json {
-                        print(
-                            JSON.object([
-                                ("state", .string(state)), ("kind", .string(found.kind.spelled)), ("file", .string(found.file.description)),
-                                ("line", .number(found.position.line)), ("change", .string(found.change)), ("place", .string(found.identity.name)),
-                                ("digest", .string(found.identity.digest.description)), ("recorded", .string(outcome.judged.said(at: found.identity))),
-                            ]).serialize()
-                        )
+                        lists.append(state)
+                        listed.insert(found.identity)
+                        printed(found, list: state, outcome, [("recorded", .string(outcome.judged.said(at: found.identity)))])
                     } else {
                         tell("\(state)\t\(found.file):\(found.position.line)\t\(found.change)\t\(found.identity.name)\t\(found.identity.digest)\t\(outcome.judged.said(at: found.identity))")
                     }
@@ -601,14 +637,17 @@
             }
             for (found, reason) in outcome.reasoned {
                 if json {
-                    print(
-                        JSON.object([
-                            ("state", .string("reasoned")), ("file", .string(found.file.description)), ("line", .number(found.position.line)),
-                            ("change", .string(found.change)), ("place", .string(found.identity.name)), ("digest", .string(found.identity.digest.description)), ("reason", .string(reason)),
-                        ]).serialize()
-                    )
+                    lists.append("reasoned")
+                    listed.insert(found.identity)
+                    printed(found, list: "reasoned", outcome, [("reason", .string(reason))])
                 } else {
                     tell("reasoned\t\(found.file):\(found.position.line)\t\(found.change)\t\(reason)")
+                }
+            }
+            if json {
+                for found in outcome.answered where listed.insert(found.identity).inserted {
+                    lists.append("answered")
+                    printed(found, list: "answered", outcome, [("reason", .string(outcome.judged.reason(at: found.identity)?.text ?? ""))])
                 }
             }
             for (test, configuration) in outcome.unsteady {
@@ -633,7 +672,9 @@
                     tell("test of the plain build\t\(test.name)\tpasses in the \(configuration.rawValue) build of the package and fails with the switches of the breaks in it; it was left out")
                 }
             }
-            show(outcome.judged, json: json)
+            for line in json ? Fleet.Application.Reasons.refused(outcome.judged, json: true) : Fleet.Application.Reasons.lines(outcome.judged, json: false) {
+                if json { print(line) } else { tell(line) }
+            }
             let untouched = outcome.breaks == 0 ? changes?.sources ?? [] : []
             if json {
                 print(
@@ -650,6 +691,7 @@
                             ("targets not measured", .array(outcome.unmeasured.map { .string($0) })), ("changed with nothing to break", .array(untouched.map { .string($0) })),
                             ("not tried in debug", .number(outcome.untried.count)), ("not measured", .number(outcome.beside.count)),
                         ] + (outcome.waiting > 0 ? [("not judged yet", .number(outcome.waiting))] : [])
+                            + Fleet.Application.Reasons.closing(lists, outcome.judged)
                     ).serialize()
                 )
             } else {

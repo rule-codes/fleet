@@ -26,7 +26,7 @@
                 {"target":"A","declaration":"A.g()","reason":"generic","cause":"count by hand"}
                 {"package":"a","state":"green","counted":1,"over":0}
                 """
-            let readme = #"{"package":"a","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#
+            let readme = #"{"package":"a","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0}"#
             return .init(
                 header: .init(
                     platform: "linux",

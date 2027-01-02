@@ -28,6 +28,15 @@
             #expect(built.map(\.arguments) == [["--version"], ["build", "-c", "release", "--enable-all-traits"]])
         }
 
+        #if !os(Windows)
+            @Test func `swift runs through a shell, and gets its arguments as they are`() {
+                let program = Fleet.Application.Test.program(["build", "--filter", "a b"])
+                #expect(program.executable == "/bin/sh")
+                #expect(program.arguments.first == "-c")
+                #expect(program.arguments.dropFirst(2) == ["sh", "build", "--filter", "a b"])
+            }
+        #endif
+
         @Test func `a fork's library is built with every trait and its tests run with the default traits`() {
             let steps = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: false, forked: true, width: 8)
             #expect(

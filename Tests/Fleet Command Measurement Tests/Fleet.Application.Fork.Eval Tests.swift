@@ -44,6 +44,25 @@
         }
 
         @Test
+        func `a count that is not steady is said before what was not measured and the totals`() throws {
+            typealias Measure = Fleet.Fork.Eval.Measure
+            let measure = Measure(suite: "keys", metric: .instructions, before: 410, after: 1_274)
+            var eval = Fleet.Fork.Eval(
+                subject: .init(repository: .init(owner: "o", name: "f"), revision: try #require(.init(rawValue: Swift.String(repeating: "b", count: 40))), upstream: "u", matches: "1.0.0"),
+                baseline: "a",
+                platform: "linux",
+                load: .tests,
+                seconds: 9,
+                measures: [],
+                unmeasured: [.init(suite: "z", reason: "the time was up")]
+            )
+            eval.unsteady = [try #require(Fleet.Fork.Eval.Unsteady(measure, before: [1_298, 700], after: [482, 900]))]
+            let lines = Eval.lines(of: eval, worse: [])
+            #expect(lines.prefix(2) == ["not steady: keys: instructions 482 to 1274, 410 to 1298 in the original", "not measured: z: the time was up"])
+            #expect(lines.last?.contains("1 not steady, 1 not measured, in 9 s") == true)
+        }
+
+        @Test
         func `once the time is up no program is started`() async {
             let counter = Eval.Counter(library: "", records: "", valgrind: false, end: .now)
             do throws(Fleet.Error) {

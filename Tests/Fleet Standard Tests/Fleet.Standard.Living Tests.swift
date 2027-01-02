@@ -100,6 +100,14 @@
             )
         }
 
+        @Test func `chapters that leave nothing out are found in the order of their names`() {
+            let shown: [Standard.Clause.ID] = [
+                .section("is-a-row-long"), .section("the-row\u{AD}set-interface"), .section("text/row"), .section("rows-3"), .rule("row"), .rule("cell"),
+            ]
+            let verdict = Self.verdict(shown, [Self.leaving("streams", "rows")])
+            #expect(verdict.findings == [.idle(.chapter("rows")), .idle(.chapter("streams"))])
+        }
+
         @Test func `one clause cannot be left out on purpose`() {
             let verdict = Self.verdict(
                 [.section("is-a-row-long")],

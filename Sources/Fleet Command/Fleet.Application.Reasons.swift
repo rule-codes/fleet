@@ -105,7 +105,7 @@
                 if counts[list] == nil { names.append(list) }
                 counts[list, default: 0] += 1
             }
-            return [("places", .number(lists.count)), ("places per list", JSON.object(names.map { ($0, .number(counts[$0, default: 0])) }))] + totals(judged)
+            return [("places", .number(lists.count)), ("places per list", JSON.object(names.map { ($0, .number(counts[$0] ?? 0)) }))] + totals(judged)
         }
 
         static func totals(_ judged: Fleet::Fleet.Reason.Judged) -> [(Swift.String, JSON)] {

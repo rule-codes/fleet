@@ -1,5 +1,6 @@
 #if Command && !os(Windows)
     import Fleet_Command_Test_Support
+    import Command
     import File_System
     import Git
     import JSON
@@ -152,6 +153,41 @@
                     #expect(Swift.String(line["detail"]) == "none of its changes was judged within 5 hours")
                     #expect(!scene.holds("measured/rule-codes/leaf.json"))
                 }
+            }
+
+            @Test(.hang)
+            func `the command plans the repositories it names without a shard, and measures with one`() async throws {
+                try await Self.scene { scene, breaks in
+                    var breaks = breaks
+                    breaks.only = ["core leaf"]
+                    try await breaks.run()
+                    #expect(Swift.Set(try Self.shards(scene).joined()) == ["core", "leaf"])
+                    try scene.write(#"{"shards": [[]]}"#, at: "break.json")
+                    breaks.shard = 1
+                    try await breaks.run()
+                    #expect(!scene.holds("measured/rule-codes/core.json"))
+                }
+            }
+
+            @Test(.hang)
+            func `a package of another organization is not broken, and its check is empty`() async throws {
+                try await Self.scene { scene, breaks in
+                    let sha = try #require(scene.heads["core"]).sha
+                    try scene.write(#"[{"name": "core", "owner": "rule-forks", "sha": "\#(sha)"}]"#, at: "heads.json")
+                    try await breaks.plan(now: 100)
+                    #expect(try Self.shards(scene).isEmpty)
+                    let line = try JSON.parse(try scene.text("break-0.jsonl"))
+                    #expect(Swift.String(line["state"]) == "empty")
+                    #expect(Swift.String(line["detail"]) == Breaks.elsewhere)
+                }
+            }
+
+            @Test
+            func `the command reads its shard and its work directory from its options`() throws {
+                let command = try Command.parse(Breaks.self, from: ["--shard", "2", "--work", "w", "--only", "a"], initial: .init())
+                #expect(command.shard == 2)
+                #expect(command.work == "w")
+                #expect(command.only == ["a"])
             }
         }
     }

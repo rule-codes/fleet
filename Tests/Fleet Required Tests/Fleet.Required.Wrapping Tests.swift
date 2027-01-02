@@ -81,5 +81,18 @@
             #expect(Self.owed(body, declaration: "enum Value<File>"))
             #expect(Self.owed(body, cases: ["case file(File)", "case other(Data)"], aliases: ["Data"]))
         }
+
+        @Test func `a case that holds another name of the parameter's type wraps it`() {
+            let body = "self.name = name; self.value = .file(file)"
+            #expect(Self.owed(body, cases: ["case file(Handle)"]))
+            #expect(!Self.owed(body, cases: ["case file(Handle)"], aliases: ["Handle"]))
+        }
+
+        @Test func `a generic type is the same type only with the same arguments`() {
+            let body = "self.name = name; self.value = .file(file)"
+            let parameters = "name: String, file: Box<File>"
+            #expect(!Self.owed(body, parameters: parameters, cases: ["case file(Box<File>)"]))
+            #expect(Self.owed(body, parameters: parameters, cases: ["case file(Box<Data>)"]))
+        }
     }
 #endif

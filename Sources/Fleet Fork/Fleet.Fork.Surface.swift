@@ -178,7 +178,8 @@
             if words.contains("let"), !text.contains("{"), let range = text.firstRange(of: "staticlet") {
                 text = text[..<range.lowerBound] + "staticvar" + text[range.upperBound...] + "{get}"
             }
-            if side.declares(symbol) { text = Self.located(text, as: side.concise ? "#fileID" : "#filePath") }
+            let mode = side.mode(of: symbol, in: index.symbols[symbol.identifier]?.module)
+            if side.declares(symbol) { text = Self.located(text, as: mode.concise ? "#fileID" : "#filePath") }
             guard Self.isAsynchronous(symbol.declaration), words.contains("func") || words.contains("init") else { return text }
             let marks = [Self.concurrent, Self.nonsending]
             var mark = marks.first(where: { text.contains($0) }) ?? ""
@@ -187,7 +188,7 @@
                 words.contains("isolated") || words.contains(where: { $0.hasPrefix("@") && $0.hasSuffix("Actor") })
                 || index.isIsolatedToItsActor(symbol)
             guard side.declares(symbol) else { return text }
-            if mark.isEmpty, !isolated { mark = side.nonsending ? Self.nonsending : Self.concurrent }
+            if mark.isEmpty, !isolated { mark = mode.nonsending ? Self.nonsending : Self.concurrent }
             return mark + text
         }
 

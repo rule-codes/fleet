@@ -182,7 +182,7 @@
                     + symbols.joined(separator: ", ") + #"], "relationships": []}"#
             }
 
-            @Test func `an original is compared as it is at the fork's version of macOS, which the fork's manifest states`() throws {
+            @Test(.hang) func `an original is compared as it is at the fork's version of macOS, which the fork's manifest states`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")
                 let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-fork-surface-minimum-"))"
                 try Fleet.Application.Compose.make(root)
@@ -198,7 +198,7 @@
                 let old = Self.symbol("Old").replacing(#""names""#, with: #""availability": [{"domain": "macOS", "obsoleted": {"major": 14}}], "names""#)
                 let theirs = [try Compiler.Symbol.Graph(parsing: Swift.Array(Self.graph([old, Self.symbol("Lost")]).utf8))]
                 let ours = [try Compiler.Symbol.Graph(parsing: Swift.Array(Self.graph([]).utf8))]
-                let side = try Fleet.Application.Fork.Surface.side(of: root, roots: [root])
+                let side = try await Fleet.Application.Fork.Surface.side(of: root, roots: [root])
                 let at = Fleet.Application.Fork.Surface.judged(theirs, beside: ours, on: (side, side), at: version)
                 #expect(at.gaps.map { "\($0.symbol)" } == ["Lost"])
                 #expect(at.line?.contains("Old") == true)

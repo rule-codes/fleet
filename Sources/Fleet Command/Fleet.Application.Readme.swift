@@ -43,6 +43,10 @@
                 name: "readme",
                 abstract: "Print or write the package's generated README, or check README.md against it.",
                 discussion: """
+                    No session writes or commits a README that the sweep writes: that of a public, unarchived repository of \
+                    \(Fleet.organization), \(Fleet.interfaces), \(Fleet.products) or \(Fleet.forks). There `rule codes sweep readmes` writes it, the first \
+                    one included, and a release makes the README of its tag itself; `rule codes lint --changed` refuses a \
+                    changed one. --write is for a person, and for a private repository, which the sweep does not cover. \
                     Run it in a package directory. The README holds the repository's description and class from \
                     rule.codes' inventory, the licence, the install lines of its library products, \
                     the products, traits and platforms of Package.swift, the types and \
@@ -196,7 +200,7 @@
                 Command::Command.Flag(
                     \.write,
                     name: .long(.literal("write")),
-                    help: .init(abstract: "Write the generated README to README.md, keeping what of it has no source elsewhere.")
+                    help: .init(abstract: "Write README.md, for a person or a private repository only: where the sweep writes a README, no session writes or commits it.")
                 )
                 Command::Command.Flag(
                     \.json,

@@ -112,7 +112,7 @@
     func `lint takes its class from the inventory row of its repository`() {
         let inventory = Fleet.Inventory(rows: [.init(repository: .init(owner: "rule-codes", name: "Byte"), kind: "atom")])
         let (standing, line) = Fleet.Application.Lint.standing(of: "rule-codes/byte", in: inventory, stated: "product")
-        #expect(standing == .init(kind: "atom", published: true, namespaces: [], embedded: .every))
+        #expect(standing == .init(kind: "atom", published: true, namespaces: [], embedded: .every, swept: true))
         #expect(line == nil)
     }
 

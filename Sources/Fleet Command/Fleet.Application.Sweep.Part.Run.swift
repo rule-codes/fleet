@@ -269,9 +269,11 @@
             print("\(name) alone: \(run.status), \(count) tests, \(seconds) s")
             let reports = run.reports
             var left = Self.unpassed(in: run.text, reports: reports, of: listed, forwarded: forwarded)
+            var ranApart: Swift.Bool?
             if heads[name]?.owner == Fleet::Fleet.forks, case .exited = run.status, Fleet::Fleet.Sweep.Reason(log: run.text).trap != nil {
                 let found = try await apart(name, after: (run.text, reports), listed: listed, product: product, in: composed, logs: logs)
-                left = Self.named(found, forwarded: forwarded)
+                left = Self.named(found.unpassed, forwarded: forwarded)
+                ranApart = found.isWhole
             }
             unpassed[name] = left
             let second = Self.attempt((run.status, run.text), reports: reports, seconds: seconds, limit: command.alone, hung: run.hung)
@@ -279,7 +281,14 @@
             let unstable = Self.unstable(first: first, passed: before, second: second, passed: Fleet::Fleet.Sweep.XUnit.outcomes(in: reports))
             var excused: [Swift.String] = []
             if heads[name]?.owner == Fleet::Fleet.forks, case .exited(let code) = run.status {
-                excused = Fleet.Application.Sweep.excused(left, exit: code, log: run.text, stating: graph[name]?.differences ?? [], on: platform)
+                excused = Fleet.Application.Sweep.excused(
+                    left,
+                    apart: ranApart,
+                    exit: code,
+                    log: run.text,
+                    stating: graph[name]?.differences ?? [],
+                    on: platform
+                )
             }
             if !excused.isEmpty { attempts[name] = attempts[name].map { Self.excused($0, excused, forwarded: forwarded) } }
             switch run.status {
@@ -291,7 +300,10 @@
 
             case .exited where !excused.isEmpty:
                 let detail = Fleet::Fleet.Composition.Log.note(Fleet.Application.Sweep.excusing(excused), run.text)
-                let proof = Fleet::Fleet.Sweep.Proof(log: run.text)?.excusing(excused.count)
+                let proof =
+                    ranApart == nil
+                    ? Fleet::Fleet.Sweep.Proof(log: run.text)?.excusing(excused.count)
+                    : Fleet::Fleet.Sweep.Proof.apart(listed: listed.count, unpassed: left, excused: excused.count)
                 say(name, .green, detail, proof: proof, seconds: seconds, unstable: unstable)
 
             case .signaled where Self.silent(run.text):
@@ -324,32 +336,50 @@
             product: Swift.String?,
             in composed: File.Directory,
             logs: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> [Sweep::Sweep.Unpassed] {
+        ) async throws(Fleet::Fleet.Error) -> (unpassed: [Sweep::Sweep.Unpassed], isWhole: Swift.Bool) {
+            try await Self.apart(
+                after: whole,
+                listed: listed,
+                late: { late },
+                run: { tests, number throws(Fleet::Fleet.Error) in
+                    let run = try await run(
+                        Self.filters(tests: tests, limit: Self.argument),
+                        listed: tests,
+                        product: product,
+                        log: "\(logs)/test-\(name)-apart-\(number)",
+                        events: "\(logs)/events-\(name)-apart-\(number)",
+                        in: composed,
+                        timeout: Swift.min(command.alone, remaining)
+                    )
+                    print("\(name) apart: \(run.status), \(tests.count) tests asked")
+                    return (run.status, run.text, run.reports)
+                }
+            )
+        }
+
+        static func apart(
+            after whole: (text: Swift.String, reports: [Swift.String]),
+            listed: [Swift.String],
+            late: () -> Swift.Bool,
+            run: ([Swift.String], Swift.Int) async throws(Fleet::Fleet.Error) -> (status: Process.Status, text: Swift.String, reports: [Swift.String])
+        ) async throws(Fleet::Fleet.Error) -> (unpassed: [Sweep::Sweep.Unpassed], isWhole: Swift.Bool) {
             let listing = Fleet::Fleet.Fork.Oracle.Listing(tests: listed)
             var apart = Fleet::Fleet.Fork.Oracle.Apart(missing: listing.missing(in: whole.reports))
-            var found = Self.reported(in: whole.text, reports: whole.reports, of: listing)
+            var found = reported(in: whole.text, reports: whole.reports, of: listing)
             var number = 0
-            while !late, let part = apart.next {
+            while !late(), let part = apart.next {
                 number += 1
-                let run = try await run(
-                    Self.filters(tests: part.tests, limit: Self.argument),
-                    listed: part.tests,
-                    product: product,
-                    log: "\(logs)/test-\(name)-apart-\(number)",
-                    events: "\(logs)/events-\(name)-apart-\(number)",
-                    in: composed,
-                    timeout: Swift.min(command.alone, remaining)
-                )
-                print("\(name) apart: \(run.status), \(part.tests.count) tests asked")
+                let run = try await run(part.tests, number)
                 let trap = run.status == .exited(code: 0) ? nil : Fleet::Fleet.Sweep.Reason(log: run.text).trap ?? "swift test ended with \(run.status)"
                 apart.take(reports: run.reports, trap: trap)
-                found += Self.reported(in: run.text, reports: run.reports, of: part)
+                found += reported(in: run.text, reports: run.reports, of: part)
             }
             let ended = listed.filter(apart.ends)
             let lost = Swift.Set(listing.missing(in: whole.reports + apart.reports).tests).subtracting(ended).sorted()
+            let unended = Fleet::Fleet.Sweep.XUnit.failures(in: whole.reports + apart.reports).contains { $0.message == Fleet::Fleet.Sweep.XUnit.unended }
             found += ended.map { .init(test: $0, outcome: .failed, reason: "it ends the process of the tests") }
             found += lost.map { .init(test: $0, outcome: .failed, reason: "it gave no result") }
-            return found.sorted { $0.test < $1.test }
+            return (found.sorted { $0.test < $1.test }, lost.isEmpty && (unended || !ended.isEmpty))
         }
 
         private static func reported(

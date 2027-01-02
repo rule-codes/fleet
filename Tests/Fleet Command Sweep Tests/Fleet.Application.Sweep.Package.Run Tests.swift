@@ -302,6 +302,96 @@
                     #expect(try fleet.stage.calls.contains { $0.contains("swift test --xunit-output ") && $0.contains(" --event-stream-version 6.3 --event-stream-output-path ") })
                 }
 
+                @Test(.hang)
+                func `on Windows the tests a fork's crash left out run apart, and only a listed crash stays green`() async throws {
+                    var fleet = try Repositories()
+                    let runs = """
+                        case "$*" in
+                        "test list"*) printf 'P.A/testA\\nP.A/testB\\nP.A/testC\\nP.A/testD\\n' ;;
+                        *)
+                            filter=; last=
+                            for word; do [ "$last" = --filter ] && filter=$word; last=$word; done
+                            failed=0
+                            for name in testA testB testC testD; do
+                                [ -z "$filter" ] || echo "P.A/$name" | grep -qE "$filter" || continue
+                                echo "Test Case 'A.$name' started"
+                                case $name in
+                                testB) echo 'Swift/Array.swift:1: Fatal error: Index out of range'; exit 1 ;;
+                                testC) echo "Test Case 'A.$name' failed (0.1 seconds)"; failed=1 ;;
+                                *) echo "Test Case 'A.$name' passed (0.1 seconds)" ;;
+                                esac
+                            done
+                            echo "Test Suite 'Selected tests' passed at 1"
+                            echo 'Executed 1 test, with 0 failures'
+                            exit $failed ;;
+                        esac
+                        """
+                    let stated = ["P.A.testB", "P.A.testC"].map { "\"test `\($0)`: the original reads what no standard holds.\"" }
+                    for (name, listed) in [("unlisted", stated.suffix(1)), ("listed", stated.suffix(2))] {
+                        let node = "\"differences\": [\(listed.joined(separator: ", "))]"
+                        try await fleet.add(name, owner: "rule-forks", node: node, answers: ["test": runs])
+                    }
+                    _ = try await fleet.sweep("windows")
+                    let results = try fleet.results()
+                    for name in ["unlisted", "listed"] {
+                        #expect(results[name]?.unpassed?.map(\.test) == ["P.A/testB", "P.A/testC"], "\(name): \(results[name]?.detail ?? "")")
+                    }
+                    #expect(results["unlisted"]?.state == .red)
+                    #expect(results["listed"]?.state == .green, "\(results["listed"]?.detail ?? "")")
+                    #expect(results["listed"]?.tests == 2 && results["listed"]?.passed == 2)
+                    #expect(try fleet.stage.calls.contains { $0.contains("swift test --skip-build --filter ") })
+                }
+
+                @Test(.hang)
+                func `on Windows a fork whose tests its original cannot compile there either is built and not tested, and a gap of the fork stays red`() async throws {
+                    var fleet = try Repositories()
+                    let getgid = "Tests/PTests/A.swift:1:2: error: cannot find 'getgid' in scope"
+                    let dump = #"echo '{"targets": [{"name": "PTests", "type": "test"}, {"name": "Own", "type": "test"}]}'"#
+                    let text = "import XCTest\n"
+                    let library = "Sources/CZ/shim.h:1:2: error: 'zlib.h' file not found"
+                    let cases: [(name: Swift.String, failing: Swift.String, kept: Swift.String, own: Swift.String, original: Swift.String)] = [
+                        ("unbuilt", getgid, text, "exit 0", library),
+                        ("same", getgid, text, "exit 0", getgid),
+                        ("builds", getgid, text, "exit 0", ""),
+                        ("changed", getgid, "import Testing\n", "exit 0", library),
+                        ("library", "Sources/P/P.swift:1:2: error: no", text, "exit 0", library),
+                        ("written", getgid, text, "echo '/w/fleet/written/Tests/Own/B.swift:1:2: error: no'; exit 1", library),
+                        ("offline", getgid, text, "exit 0", "Failed to clone repository x"),
+                    ]
+                    let node = #""baseline": "\#(Swift.String(repeating: "a", count: 40))""#
+                    var originals = ""
+                    for one in cases {
+                        try await fleet.add(
+                            one.name,
+                            owner: "rule-forks",
+                            node: node,
+                            answers: [
+                                "dump": dump, "build": "case \"$*\" in *'--target Own'*) \(one.own) ;; *--target*) echo \"/w/fleet/\(one.name)/\(one.failing)\"; exit 1 ;; esac",
+                                "test": "echo \"/w/fleet/\(one.name)/\(one.failing)\"; exit 1",
+                            ],
+                            files: ["Sources/P/P.swift": "", "Tests/PTests/A.swift": text, "Tests/Own/B.swift": ""]
+                        )
+                        try fleet.stage.write(one.kept, to: "work/originals/\(one.name)/Tests/PTests/A.swift")
+                        try fleet.stage.write("", to: "work/originals/\(one.name)/.git/HEAD")
+                        let failure = one.original.isEmpty ? "exit 0" : "echo \"/w/originals/\(one.name)/\(one.original)\"; exit 1"
+                        originals += "*/originals/\(one.name)) \(failure) ;;\n"
+                    }
+                    try fleet.stage.write("case \"$PWD\" in\n\(originals)esac\n", to: "answers/build")
+                    _ = try await fleet.sweep("windows")
+                    let results = try fleet.results()
+                    for name in ["unbuilt", "same"] {
+                        #expect(results[name]?.state == .green, "\(name): \(results[name]?.detail ?? "")")
+                        #expect(results[name]?.untested?.contains("Tests/PTests/A.swift:1:2: error: cannot find 'getgid' in scope") == true)
+                        #expect(results[name]?.tests == nil)
+                    }
+                    #expect(results["unbuilt"]?.untested?.contains("'zlib.h' file not found") == true)
+                    for name in ["builds", "changed"] { #expect(results[name]?.detail == "fleet/\(name)/\(getgid)") }
+                    for name in ["builds", "changed", "library", "written"] { #expect(results[name]?.state == .red, "\(name): \(results[name]?.detail ?? "")") }
+                    #expect(results["written"]?.detail == "fleet/written/Tests/Own/B.swift:1:2: error: no")
+                    #expect(results["offline"]?.state == .notrun)
+                    #expect(results["offline"]?.attempts?.map(\.kind) == [.network, .network, .network])
+                }
+
                 @Test(.hang, arguments: ["", #"{"paths": {"runtimeResourcePath": "/a\u0000b"}, "target": {"triple": "t"}}"#])
                 func `a compiler that names no usable folder of libraries links none`(info: Swift.String) async throws {
                     var fleet = try Repositories()

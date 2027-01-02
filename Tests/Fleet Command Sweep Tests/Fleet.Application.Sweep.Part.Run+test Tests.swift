@@ -91,6 +91,23 @@
         }
 
         @Test
+        func `in a fork a listed test that ends the process is run apart and leaves the repository green`() async throws {
+            let trapping = "echo 'Swift/Array.swift:1: Fatal error: Index out of range'; exit 1"
+            var part = try Tested()
+            try await part.add(
+                "listed",
+                ["Listed_Tests.S/a()", "Listed_Tests.S/b()"],
+                node: #""differences": ["test `Listed_Tests.S.b()`: the original reads what no standard holds."]"#,
+                head: Self.fork,
+                chunk: trapping,
+                alone: "case \"$filter\" in *S/b*) \(trapping) ;; *S/*) ;; *) \(trapping) ;; esac\npass 'Listed_Tests.S/a()'; close"
+            )
+            _ = try await part.sweep()
+            #expect(try part.said("listed") == "green: its tests pass but those census lists as a difference: Listed_Tests.S/b()")
+            #expect(try part.results()["listed"]?.tests == 1)
+        }
+
+        @Test
         func `a failed test in a nested suite is named, in a run with others and among the tests that run apart`() async throws {
             let tests = ["Nest_Tests.S/Inner/a()", "Nest_Tests.S/Inner/b()"]
             var part = try Tested()

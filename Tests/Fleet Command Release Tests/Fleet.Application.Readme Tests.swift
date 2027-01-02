@@ -22,6 +22,12 @@
                 #expect(help.contains("\n\(family): \(family.meaning). \(family.choice)"))
             }
 
+            @Test func `the help says who writes a README and where --write is for`() {
+                let help = Fleet.Application.Readme.configuration.discussion
+                #expect(help.contains("No session writes or commits a README that the sweep writes"))
+                #expect(help.contains("--write is for a person, and for a private repository"))
+            }
+
             @Test(.hang) func `an interface record is stale when Sources or Package.swift changed since its commit`() async throws {
                 typealias Fixture = Fleet.Application.Lint.Comparison.Fixture
                 let fixture = try Fixture()

@@ -3,6 +3,7 @@
 
     extension Fleet.Sweep {
         package struct XUnit: Swift.Sendable, Swift.Equatable {
+
             package var modules: [Swift.String: Module]
 
             package init(modules: [Swift.String: Module] = [:]) {
@@ -90,5 +91,9 @@
             let value = element[range.upperBound...]
             return value.prefix { $0 != "\"" }
         }
+    }
+
+    extension Fleet.Sweep.XUnit {
+        package static let unended = "it did not end"
     }
 #endif

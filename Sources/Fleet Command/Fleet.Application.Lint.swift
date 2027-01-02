@@ -112,6 +112,12 @@
                     declaration and \(Fleet::Fleet.Compare.Candidates.push) of a push and asks whether one call to one would \
                     leave nothing of the body. It is no finding and changes no exit status. When census does not answer, \
                     or holds an older interface of a package than the one taken, a line says so. \
+                    With --changed, a README.md at the root of a repository whose README the sweep writes (by rule.codes' \
+                    inventory: a public, unarchived repository of \(Fleet.organization), \(Fleet.interfaces), \(Fleet.products) or, with an \
+                    original stated, \(Fleet.forks), and no .github) is an error when it differs from origin/main, and --fix \
+                    puts back the file of origin/main, or removes it where origin/main has none. A `## Start` section, and \
+                    in a fork all but the opening, the licence and the differences, is a person's and may change; a README \
+                    that origin/main holds with a person's text elsewhere is not judged. \
                     With --changed, a function, initializer or computed property that the change adds under Sources, \
                     with a body of \(Fleet::Fleet.Compare.Declaration.Body.floor) tokens or more, is an error when a fleet \
                     package this one takes declares a public one with the same name, signature and body, names bound \
@@ -252,19 +258,25 @@
             let (origin, revision, before) = try Self.state(of: root, git: git)
             let messages = rules ? [] : Message.unpushed(at: root, git: git)
             var only: Swift.Set<Git.Path>?
+            var readme = Readme()
             if changed {
                 let comparison = try Comparison(at: root, git: git)
+                let inventory = self.inventory
+                readme = try await Readme.measure(at: root, origin: origin, base: comparison.base, fix: fix, git: git) {
+                    () async throws(Fleet::Fleet.Error) in try await Fleet::Fleet.Inventory.obtain(inventory)
+                }
                 if comparison.files.isEmpty {
                     let counted = comparison.removed ? await Counted.measure(at: root, git: git) : Counted()
-                    for line in counted.notes + messages + counted.failing { say(line) }
+                    for line in readme.said + counted.notes + messages + counted.failing + readme.failing { say(line) }
                     say(
                         comparison.empty(
                             subject: "\(origin)@\(revision.prefix(12))",
                             messages: messages.count,
-                            counts: counted.failing.count
+                            counts: counted.failing.count,
+                            readmes: readme.failing.count
                         )
                     )
-                    return messages.isEmpty && counted.failing.isEmpty ? 0 : 1
+                    return messages.isEmpty && counted.failing.isEmpty && readme.failing.isEmpty ? 0 : 1
                 }
                 only = Swift.Set(comparison.files.compactMap(Git.Path.init(rawValue:)))
             }
@@ -307,8 +319,8 @@
             let counted = changed ? await Counted.measure(at: root, git: git) : Counted()
             let conformed = changed ? await Conformed.measure(at: root, git: git, asking: steps.conformances) : Conformed()
             let copies = changed ? Lower.copies(at: root, git: git) : Lower.Copies()
-            lines += ratchet.notes + lower.said + copies.said + counted.notes + conformed.notes
-            let faults = messages + copies.failing + counted.failing + conformed.failing
+            lines += ratchet.notes + lower.said + copies.said + counted.notes + conformed.notes + readme.said
+            let faults = messages + copies.failing + counted.failing + conformed.failing + readme.failing
             let code = Self.code(
                 Fleet::Fleet.CI.Command.Source.Policy.strict.code(
                     status: status,

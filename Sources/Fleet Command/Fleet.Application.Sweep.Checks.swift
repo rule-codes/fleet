@@ -50,8 +50,9 @@
                     <work>/unused-<shard>.jsonl, and each command's output to <work>/checklogs. With --census and --run, it \
                     also writes with census report what census post --kind unused sends, to <work>/reports/unused/<name>.json. With --hidden, it runs the \
                     hidden-dependency count and the hop count instead, on any platform: swift build -c release in \
-                    <work>/hiddenbuild rule codes hidden --json and, on the same build, rule codes hops --json, with one line for each \
-                    repository to <work>/hidden-<shard>.jsonl and to <work>/hops-<shard>.jsonl, from hidden.json. Without --hidden, each repository's allocation count and unused report may take an \
+                    <work>/hiddenbuild rule codes hidden --json and, on the same build, rule codes hops --json and rule codes secrets --json, which has \
+                    \(secretsLimit / 60) minutes for each repository, with one line for each \
+                    repository to <work>/hidden-<shard>.jsonl, to <work>/hops-<shard>.jsonl and to <work>/secrets-<shard>.jsonl, from hidden.json. Without --hidden, each repository's allocation count and unused report may take an \
                     equal share of the time then left, among those not yet counted; one that its share stops is counted again after the others, with shares of \
                     what they left. The allocation count runs in parts of four targets (--parts), kept in <work>/parts/<name> while its \
                     count is stopped by its time, so that a later run that has that folder goes on with what is left; a count that \
@@ -79,7 +80,7 @@
                 Command::Command.Flag(
                     \.hidden,
                     name: .long(.literal("hidden")),
-                    help: .init(abstract: "Run the hidden-dependency count and the hop count of each repository instead of the two checks.")
+                    help: .init(abstract: "Run the hidden-dependency count, the hop count and the secrets check of each repository instead of the two checks.")
                 )
                 Command::Command.Positional<Self, Swift.Int>(\.shard, name: "shard", placeholder: "shard", help: .init(abstract: "The shard, counted from 1."))
             }
@@ -137,14 +138,14 @@
                 in: work,
                 id: "\(kind)-\(shard)",
                 measuring: measuring,
-                kinds: hidden ? ["hidden", "hops"] : ["allocations", "validate"]
+                kinds: hidden ? Self.counted : ["allocations", "validate"]
             )
             pinned.versions = listed?.listing.list.resolved
             if hidden {
                 var keys: [Swift.String: Swift.String] = [:]
                 for (name, key) in chosen["keys"].object ?? [] { keys[name] = Swift.String(key) }
                 try await count(
-                    ["hidden", "hops"],
+                    Self.counted,
                     names,
                     heads: heads,
                     keys: keys,
@@ -474,7 +475,13 @@
                 print("\(name): \(kind) \(Swift.String(said["state"])) (\(Swift.String(said["detail"])))")
             }
             func check(_ kind: Swift.String) -> Swift.String {
-                Fleet.Application.Sweep.Measuring.check(kind == "hidden" ? .hidden : .hops, [Fleet.Application.Compose.platformName])
+                let method: Fleet::Fleet.Sweep.Method =
+                    switch kind {
+                    case "hidden": .hidden
+                    case "secrets": .secrets
+                    default: .hops
+                    }
+                return Fleet.Application.Sweep.Measuring.check(method, [Fleet.Application.Compose.platformName])
             }
             for kind in kinds { try Fleet.Application.Compose.write("", at: "\(work)/\(kind)-\(shard).jsonl") }
             for name in names {
@@ -494,8 +501,7 @@
                     _ kind: Swift.String,
                     status: Swift.Int,
                     output: Swift.String = "",
-                    error: Swift.String,
-                    secrets: (status: Swift.Int, output: Swift.String, error: Swift.String)? = nil
+                    error: Swift.String
                 ) throws(Fleet::Fleet.Error) -> JSON {
                     try Self.line(
                         kind,
@@ -507,7 +513,6 @@
                         status: status,
                         output: output,
                         error: error,
-                        secrets: secrets,
                         partial: partial
                     )
                 }
@@ -540,26 +545,14 @@
                         try keep(try line(kind, status: 2, error: unbuilt), kind, of: name)
                         continue
                     }
-                    let counted = try await step([rule, "codes", kind, "--json", "--build", build], root, end)
+                    let limit = kind == "secrets" ? Swift.min(end, .now + .seconds(Self.secretsLimit)) : end
+                    let counted = try await step([rule, "codes", kind, "--json", "--build", build], root, limit)
                     try Fleet.Application.Compose.write(counted.out + counted.err, at: "\(logs)/\(name).\(kind).txt")
                     guard !counted.late else {
-                        try keep(try line(kind, status: 2, error: Self.cut), kind, of: name)
+                        try keep(try line(kind, status: 2, error: limit < end && Swift.ContinuousClock.now >= limit ? Self.overran : Self.cut), kind, of: name)
                         continue
                     }
-                    guard kind == "hidden", counted.code == 0 else {
-                        try keep(try line(kind, status: counted.code, output: counted.out, error: counted.err), kind, of: name)
-                        continue
-                    }
-                    let secrets = try await step([rule, "codes", "secrets", "--json", "--build", build], root, end)
-                    try Fleet.Application.Compose.write(secrets.out + secrets.err, at: "\(logs)/\(name).secrets.txt")
-                    let said = try line(
-                        kind,
-                        status: counted.code,
-                        output: counted.out,
-                        error: counted.err,
-                        secrets: secrets.late ? (2, "", Self.cut) : (secrets.code, secrets.out, secrets.err)
-                    )
-                    try keep(said, kind, of: name)
+                    try keep(try line(kind, status: counted.code, output: counted.out, error: counted.err), kind, of: name)
                 }
                 Fleet.Application.Sweep.remove(root)
             }
@@ -569,6 +562,9 @@
             graph.reversed().reduce(into: [:]) { nodes, node in nodes[node.name] = node }
         }
 
+        static let counted = ["hidden", "hops", "secrets"]
+        static let secretsLimit = 1800
+        static let overran = "rule codes secrets took longer than \(secretsLimit / 60) minutes"
         static let unpinned = "a dependency did not resolve at the sweep's head: "
         static let late = "the shard's time ran out before this repository"
         static let unbuilt = "not built in release"
@@ -584,24 +580,20 @@
             status: Swift.Int,
             output: Swift.String,
             error: Swift.String,
-            secrets: (status: Swift.Int, output: Swift.String, error: Swift.String)?,
             partial: Swift.String?
         ) throws(Fleet::Fleet.Error) -> JSON {
             let note = partial.map { "; \($0)" } ?? ""
             if kind == "hidden" {
                 var counted = Fleet::Fleet.Sweep.Checks.hidden(name: name, owner: owner, sha: sha, key: key, status: status, output: output, error: error)
-                if let secrets {
-                    counted = Fleet::Fleet.Sweep.Checks.secrets(
-                        counted,
-                        name: name,
-                        status: secrets.status,
-                        output: secrets.output,
-                        error: secrets.error
-                    )
-                }
                 counted.check.measurement = measurement
                 counted.check.detail += note
                 return try counted.written()
+            }
+            if kind == "secrets" {
+                var checked = Fleet::Fleet.Sweep.Checks.secrets(name: name, owner: owner, sha: sha, status: status, output: output, error: error)
+                checked.measurement = measurement
+                checked.detail += note
+                return try checked.written()
             }
             var counted = Fleet::Fleet.Sweep.Checks.hops(name: name, owner: owner, sha: sha, key: key, status: status, output: output, error: error)
             counted.check.measurement = measurement

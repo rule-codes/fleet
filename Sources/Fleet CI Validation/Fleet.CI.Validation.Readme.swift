@@ -6,9 +6,11 @@
     extension Fleet.CI.Validation {
         package struct Readme: Sendable {
             package let family: Family?
+            package let swept: Bool
 
-            package init(family: Family?) {
+            package init(family: Family?, swept: Bool = false) {
                 self.family = family
+                self.swept = swept
             }
         }
     }
@@ -336,7 +338,7 @@
                 ]
             }
             guard let content else {
-                if family == .placeholder {
+                if family == .placeholder || swept && family != .profile {
                     return []
                 }
                 return [

@@ -151,7 +151,7 @@
                 refuse("package validate could not read the tracked paths: \(error)")
             }
             let family = Fleet.CI.Validation.Readme.Family.holding(stated: row?.readme, offersProduct: !evaluation.products.isEmpty)
-            if readmeFindings(repository: repository, root: root, family: family) { refused = true }
+            if readmeFindings(repository: repository, root: root, family: family, swept: row?.swept ?? false) { refused = true }
 
             if refused { terminate(1) }
         }
@@ -159,9 +159,10 @@
         private static func readmeFindings(
             repository: Fleet::Fleet.Repository.Slug,
             root: Swift.String,
-            family: Fleet.CI.Validation.Readme.Family?
+            family: Fleet.CI.Validation.Readme.Family?,
+            swept: Swift.Bool
         ) -> Swift.Bool {
-            let findings = Fleet.CI.Validation.Readme(family: family).findings(in: .init(repository: repository, root: root))
+            let findings = Fleet.CI.Validation.Readme(family: family, swept: swept).findings(in: .init(repository: repository, root: root))
             for finding in findings { print(finding.tsv) }
             return !findings.isEmpty
         }

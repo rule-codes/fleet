@@ -10,4 +10,6 @@ extension Fleet {
     package static var products: Swift.String { Instance.current.products }
 
     package static var organizations: [Swift.String] { Instance.current.organizations }
+
+    package static var swept: [Swift.String] { Instance.stated([organization, interfaces, products, forks]) }
 }

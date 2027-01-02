@@ -50,6 +50,11 @@
             return counted > 0 ? .tests(ran: counted, passed: counted) : .builds(because: "each test that ran is one census lists as a difference")
         }
 
+        package static func apart(listed: Swift.Int, unpassed: [Sweep::Sweep.Unpassed], excused: Swift.Int) -> Self {
+            let ran = Fleet.Sweep.rest(of: listed, without: [unpassed.count { $0.outcome == .skipped }])
+            return Self.tests(ran: ran, passed: Fleet.Sweep.rest(of: ran, without: [excused])).excusing(excused)
+        }
+
         package static func + (first: Self, second: Self) -> Self {
             switch (first, second) {
             case (.tests(let ran, let passed), .tests(let more, let good)): .tests(ran: Fleet.Sweep.sum([ran, more]), passed: Fleet.Sweep.sum([passed, good]))

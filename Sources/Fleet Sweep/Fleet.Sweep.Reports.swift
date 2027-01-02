@@ -4,6 +4,7 @@
     package import Fleet
     package import Fleet_Composition
     package import Sweep
+    package import Version
 
     extension Fleet.Sweep {
         package enum Reports {}
@@ -26,6 +27,10 @@
             checking: Swift.Bool = true
         ) -> [Swift.String] {
             [rule, "codes", "readme", "--repository", repository.description] + (checking ? ["--check", "--json"] : []) + (interface.map { ["--interface", $0] } ?? [])
+        }
+
+        package static func release(rule: Swift.String, repository: Fleet.Repository.Slug, version: Version.Semantic) -> [Swift.String] {
+            [rule, "codes", "readme", "--repository", repository.description, "--released", "\(version)"]
         }
 
         package static func writes(_ readme: Sweep::Sweep.Readme, output: Swift.String) -> Swift.Bool {

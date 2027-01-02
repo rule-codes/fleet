@@ -27,7 +27,7 @@
             @Default(nil)
             package let keeping: Fleet.Required.Keeping?
             @Default(nil)
-            package let payload: Swift.String?
+            package let reading: Fleet.Required.Reading?
             @Default(false)
             package let isFixed: Swift.Bool
             @Default(nil)

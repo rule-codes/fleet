@@ -1,4 +1,6 @@
 #if Command
+    internal import Source_Identity
+    internal import Source
     import Test
     import Test_Apple_Stream
     import Test_Mutation
@@ -12,6 +14,8 @@
             var untried: [Test::Test.Mutation] = []
             var failure: Fleet::Fleet.Error? = nil
             var reasoned: [(Test::Test.Mutation, Swift.String)] = []
+            var answered: [Test::Test.Mutation] = []
+            var shared: Swift.Set<Source::Source.Identity> = []
             var judged = Fleet::Fleet.Reason.Judged([], at: [])
             var unsteady: [(Test::Test.Apple.Stream.Function, Fleet.Application.Test.Limits.Configuration)] = []
             var switched: [(Test::Test.Apple.Stream.Function, Fleet.Application.Test.Limits.Configuration)] = []

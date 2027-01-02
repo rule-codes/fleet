@@ -10,7 +10,6 @@
             let name: Swift.String
             let parameters: [Swift.String]
             let isUnconstrained: Swift.Bool
-            let holds: [Swift.String: Swift.String]
         }
     }
 
@@ -21,7 +20,6 @@
             else { return nil }
             let parameters = clause.parameters.map(\.name.text)
             var held: [Swift.String] = []
-            var holds: [Swift.String: Swift.String] = [:]
             held.reserveCapacity(cases.count)
             for entry in cases {
                 let member = Self.declaration("enum E { \(entry.declaration) }", as: EnumDeclSyntax.self)?.memberBlock.members.first
@@ -29,10 +27,9 @@
                     values.count == 1, let value = values.first
                 else { return nil }
                 held.append(value.type.trimmedDescription)
-                holds[element.name.text.filter { $0 != "`" }] = value.type.trimmedDescription
             }
             guard held.count == parameters.count, Swift.Set(held) == Swift.Set(parameters) else { return nil }
-            self.init(name: name, parameters: parameters, isUnconstrained: type.constraints.isEmpty, holds: holds)
+            self.init(name: name, parameters: parameters, isUnconstrained: type.constraints.isEmpty)
         }
 
         static func declaration<Declaration: SyntaxProtocol>(_ text: Swift.String, as type: Declaration.Type) -> Declaration? {
@@ -114,14 +111,6 @@
             let generics = node.genericParameterClause?.parameters.map(\.name.text) ?? []
             let left = clause.arguments.map(\.argument.trimmedDescription).filter { $0 != "Never" && $0 != "Swift.Never" }
             return left == [result] && generics == [result]
-        }
-
-        func gives(payload name: Swift.String, of member: Compiler.Symbol) -> Swift.Bool {
-            guard let held = holds[name], parameters.contains(held), !member.requirements.contains(where: { $0.contains("==") }),
-                let property = Self.declaration(member.declaration, as: VariableDeclSyntax.self), !Self.isStatic(property.modifiers),
-                property.bindings.count == 1, let type = property.bindings.first?.typeAnnotation?.type.as(OptionalTypeSyntax.self)
-            else { return false }
-            return type.wrappedType.trimmedDescription == held
         }
 
         func gives(onlyValueOf member: Compiler.Symbol) -> Swift.Bool {

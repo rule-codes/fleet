@@ -46,7 +46,7 @@
                     thread or actor uses it), synchronized (what is wrapped synchronizes by itself), runtime (a check \
                     traps when the claim is wrong), upstream (a module from outside says nothing about concurrency) or caller (the caller of an API marked \
                     unsafe keeps it safe). It reports and gates nothing. --json prints instead \
-                    one JSON object per place and per reason that does not count, and a last one with the number of reasons. The exit status is 0 when it ran, and 2 when it could not run.
+                    one JSON object per place and per reason that does not count, and a last one with the numbers of places and reasons. The exit status is 0 when it ran, and 2 when it could not run.
 
                     \(Fleet.Application.Reasons.help)
                     """
@@ -115,22 +115,41 @@
                 for row in Fleet.Application.Reasons.rows(bare, report: "waivers", of: try await question.slug()) { print(row) }
                 return
             }
+            let shared = Fleet.Application.Reasons.shared(places.map(\.identity))
+            var lists: [Swift.String] = []
             for place in places {
                 if json {
                     let reason = judged.reason(at: place.identity)
+                    let list = reason == nil ? "unreasoned" : "reasoned"
+                    lists.append(list)
+                    let head = Fleet.Application.Reasons.place(
+                        "waivers",
+                        list: list,
+                        at: place.identity,
+                        file: place.file.description,
+                        line: place.line,
+                        code: place.text,
+                        shared: shared
+                    )
                     print(
-                        JSON.object([
-                            ("kind", .string(place.kind.rawValue)), ("file", .string(place.file.description)), ("line", .number(place.line)),
-                            ("subject", .string(place.subject)), ("text", .string(place.text)), ("place", .string(place.identity.name)),
-                            ("digest", .string(place.identity.digest.description)), ("claim", .string(reason?.claim.spelled ?? "")),
-                            ("reason", .string(reason?.text ?? "")), ("fault", .string(judged.fault(at: place.identity)?.spelled ?? "")),
-                        ]).serialize()
+                        JSON.object(
+                            head + [
+                                ("kind", .string(place.kind.rawValue)), ("subject", .string(place.subject)),
+                                ("claim", .string(reason?.claim.spelled ?? "")), ("reason", .string(reason?.text ?? "")),
+                                ("fault", .string(judged.fault(at: place.identity)?.spelled ?? "")),
+                            ]
+                        ).serialize()
                     )
                 } else {
                     print("\(place.file):\(place.line)\t\(place.kind.rawValue)\t\(place.identity.name)\t\(place.identity.digest)\t\(judged.said(at: place.identity))")
                 }
             }
-            for line in Fleet.Application.Reasons.lines(judged, json: json) { print(line) }
+            if json {
+                for line in Fleet.Application.Reasons.refused(judged, json: true) { print(line) }
+                print(JSON.object(Fleet.Application.Reasons.closing(lists, judged)).serialize())
+            } else {
+                for line in Fleet.Application.Reasons.lines(judged, json: false) { print(line) }
+            }
             if !json {
                 let explained = places.count { judged.reason(at: $0.identity) != nil }
                 print("\(places.count) opt-outs in \(sources.count) files, \(explained) with a reason that counts")

@@ -136,8 +136,11 @@
 
         static func isSwap(_ line: Swift.Substring) -> Swift.Bool {
             line.allSatisfy(\.isWhitespace)
-                || ["```", "// The original", "// This fork", ".package(url: ", ".product(name: ", "The `package:` name", "swift package config set-mirror ", "swift package update", "git -C .build/checkouts/"]
-                    .contains { line.hasPrefix($0) }
+                || [
+                    "```", "// The original", "// This fork", ".package(url: ", ".product(name: ", "The `package:` name", "swift package config set-mirror ", "swift package update",
+                    "git -C .build/checkouts/",
+                ]
+                .contains { line.hasPrefix($0) }
         }
 
     }

@@ -21,13 +21,49 @@
             #expect(Self.built(text) == .init(built: built, declared: declared))
         }
 
+        @Test(arguments: [
+            ("var a: B { B() }", ["B"], ["B"]),
+            ("var a: Kit.B { .init() }", [], ["Kit", "B"]),
+            ("static var a: Self { Self() }", ["Self"], ["Self"]),
+            ("func a() -> B<Int> { return B<Int>() }", ["B"], ["B"]),
+        ])
+        func `a call without an argument is said to take nothing`(text: Swift.String, built: [Swift.String], declared: [Swift.String]) {
+            #expect(Self.built(text) == .init(built: built, declared: declared, takesNothing: true))
+        }
+
+        @Test(arguments: ["var a: some P { B() }", "var a: B? { B() }", "func a(_ c: () -> Int) -> B { B() }"])
+        func `a call without an argument builds nothing where the signature does not name the type`(text: Swift.String) {
+            #expect(Self.built(text) == nil)
+        }
+
+        @Test(arguments: [
+            ("struct B {}", "var a: B { B() }", []),
+            ("struct B { static let b = 1\n var c: Int { 1 } }", "static var a: B { .init() }", []),
+            ("struct B { let c = 1 }", "var a: B { B() }", ["a | example | "]),
+            ("struct B { var c = 1 { didSet {} } }", "var a: B { B() }", ["a | example | "]),
+            ("@Stored struct B {}", "var a: B { B() }", ["a | example | "]),
+            ("struct B {}", "var a: B { B(b.c) }", ["a | example | "]),
+            ("struct B {}", "var a: any P { B() }", ["a | example | "]),
+        ])
+        func `a new value of an empty struct the signature names owes nothing`(type: Swift.String, member: Swift.String, owed: [Swift.String]) {
+            typealias Kit = `Fleet.Required.Package Tests`
+            let line = Text.Line.Number(UInt(type.split(separator: "\n", omittingEmptySubsequences: false).count + 1))
+            let said = Kit.said(
+                Kit.report(
+                    [Kit.file: "\(type)\n\(member)"],
+                    [Kit.symbol("s:3Kit1BV", "struct", "B", line: 1), Kit.symbol("s:3Kit1a", "var", "a", line: line)]
+                )
+            )
+            #expect(said == owed)
+        }
+
         @Test func `an opaque result has no declared type`() {
             #expect(Self.built("var a: some P { B(self) }") == .init(built: ["B"], declared: nil))
             #expect(Self.built("var a: any P { B(self) }") == .init(built: ["B"], declared: nil))
         }
 
         @Test(arguments: [
-            "var a: B { b(self) }", "var a: B { B() }", "var a: B { let b = 1; return B(self) }", "var a: B { return }", "var a: B { let b = 1 }", "var a: B { while true {} }",
+            "var a: B { b(self) }", "var a: B { let b = 1; return B(self) }", "var a: B { return }", "var a: B { let b = 1 }", "var a: B { while true {} }",
             "var a: B { B(b.c) }", "var a: B { B(.c) }", "var a: B { B(1) }", "var a: B { B(b().self) }", "var a: B { b().C(self) }", "var a: B { .C(self) }", "var a: B { b[0](self) }",
             "var a: B { b[0].C(self) }",
             "var a: B { B(self) { b in C() } }", "var a: B { B(self) { C(1) } }", "var a: B { B(self) { C() {} } }", "var a: B { B(self) { c() } }", "var a: B { B(self) { C() } d: { C() } }",

@@ -132,6 +132,30 @@
         }
 
         @Test
+        func `a law that takes an @Interface type belongs to the protocols of the @Interface types it requires, and theirs`() {
+            let library = """
+                public enum Room {}
+
+                extension Room {
+                    @Interface(.concrete)
+                    public struct Store: Store.Interface { public protocol Interface { var shelf: Shelf { get } } }
+
+                    @Interface(.concrete)
+                    public struct Shelf: Shelf.Interface { public protocol Interface { var box: Room.Box { get } } }
+
+                    @Interface(.concrete)
+                    public struct Box: Box.Interface { public protocol Interface { func read() -> Int } }
+
+                    @Interface(.concrete)
+                    public struct Yard: Yard.Interface { public protocol Interface { func read() -> Int } }
+                }
+                """
+            let support = "extension Room.Laws { public static func reads(_ store: Room.Store) -> Bool { true } }"
+            let laws = Fleet.Laws(supports: [(Self.path("Room.Laws.swift"), support)], libraries: [(Self.path("Room.swift"), library)])
+            #expect(laws.functions.map(\.protocols) == [["Room.Box.Interface", "Room.Shelf.Interface", "Room.Store.Interface"]])
+        }
+
+        @Test
         func `a function is a law where it answers violations, or is static and answers Bool inside Laws`() {
             let support = """
                 extension Feed.Laws {

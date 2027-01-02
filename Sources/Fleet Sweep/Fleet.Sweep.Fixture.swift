@@ -38,6 +38,8 @@
 
         package static let reason = "the package that must fail"
 
+        static let macOS = "27"
+
         package static let readme = "README-161"
 
         package static let source = "Sources/Must Fail/Must Fail.swift"
@@ -102,6 +104,10 @@
             - `.package(url: "https://github.com/\(Fleet.organization)/\(name)", \(requirement))`
             - `.product(name: "Must Fail", package: "\(name)")`
 
+            ## Platforms
+
+            - macOS \(macOS)
+
             """
         }
 
@@ -127,7 +133,7 @@
 
                 let package = Package(
                     name: "\(name)",
-                    platforms: [.macOS(.v27)],
+                    platforms: [.macOS(.v\(Self.macOS))],
                     products: [.library(name: "Must Fail", targets: ["Must Fail"])],
                     targets: [
                 \(targets)

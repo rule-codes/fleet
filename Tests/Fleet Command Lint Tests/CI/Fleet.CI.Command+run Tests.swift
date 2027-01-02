@@ -144,7 +144,7 @@
 
         @Test
         func `the tracked files are judged by their names, and a folder that is no repository has none to read`() async throws {
-            let stage = try await Self.package(Self.plain, files: ["Sources/Kit/kit.swift": "\n", "README.md": "# Kit\n\nIt is RFC 1 compliant.\n"])
+            let stage = try await Self.package(Self.plain, files: ["Sources/Kit/aux.swift": "\n", "README.md": "# Kit\n\nIt is RFC 1 compliant.\n"])
             let out = try await Self.validate(stage, exit: 1).out
             #expect(out.contains("rule-codes/kit\tFILE-NAME-001\t"), "\(out)")
             _ = try await Fleet.Application.Sweep.Lint.run(["rm", "-rf", "\(stage.root)/kit/.git"])

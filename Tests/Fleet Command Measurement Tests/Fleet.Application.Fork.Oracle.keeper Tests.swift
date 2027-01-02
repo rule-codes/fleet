@@ -27,7 +27,7 @@
             let stage = try Fleet.Application.Stage()
             for (side, text) in [("a", "\u{0}1"), ("b", "\u{0}2")] { try stage.write(text, to: "\(side)/x") }
             #expect(try await Oracle.difference(of: "x", from: "\(stage.root)/a", to: "\(stage.root)/b") == ["the two are not the same, and are no text"])
-            let long = Swift.String(repeating: "x", count: 200_000)
+            let long = Swift.String(repeating: "x", count: 2_000_000)
             let error = await #expect(throws: Fleet.Error.self) { try await Oracle.difference(of: long, from: stage.root, to: stage.root) }
             #expect(error.map { "\($0)".hasPrefix("cannot run git diff on \(long): ") } == true)
         }

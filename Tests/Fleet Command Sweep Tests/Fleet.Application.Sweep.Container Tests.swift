@@ -122,7 +122,8 @@
                             try Fleet.Application.Stage.enter(root, in: "\(root)")
                             #expect(try await Fleet.Application.Sweep.Container(image: "swift:6.4", naming: isNamed).run(["rule", "codes"]) == 0)
                         }
-                        #expect(try stage.text("calls").hasSuffix("-test-runner codes\(image)\n"))
+                        let program = try Fleet.Application.Conformances.absolute("/proc/self/exe")
+                        #expect(try stage.text("calls").hasSuffix(" \(program) codes\(image)\n"))
                     }
                 #endif
 

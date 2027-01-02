@@ -9,10 +9,12 @@
         package struct Laws: Sendable, Hashable {
             package let functions: [Function]
             package let protocols: [Subject]
+            package let unjudged: [Subject]
 
-            package init(functions: [Function] = [], protocols: [Subject] = []) {
+            package init(functions: [Function] = [], protocols: [Subject] = [], unjudged: [Subject] = []) {
                 self.functions = functions
                 self.protocols = protocols
+                self.unjudged = unjudged
             }
         }
     }
@@ -30,9 +32,14 @@
                 function.protocols = names.protocols(of: found).sorted()
                 return function
             }
+            let subjects = names.subjects
+            func sorted(testable: Swift.Bool) -> [Subject] {
+                subjects.filter { $0.isTestable == testable }.map(\.subject).sorted { ($0.name, $0.file) < ($1.name, $1.file) }
+            }
             self.init(
                 functions: functions.sorted { ($0.name, $0.file, $0.line) < ($1.name, $1.file, $1.line) },
-                protocols: names.subjects.sorted { ($0.name, $0.file) < ($1.name, $1.file) }
+                protocols: sorted(testable: true),
+                unjudged: sorted(testable: false)
             )
         }
 

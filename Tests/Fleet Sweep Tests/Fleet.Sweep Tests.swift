@@ -437,7 +437,7 @@
                 owner: "stack",
                 sha: sha,
                 status: 0,
-                output: #"{"package":"rule-codes/pair","state":"green","README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#,
+                output: #"{"package":"rule-codes/pair","state":"green","README-GENERATED":0,"README-INTERFACE-STALE":0}"#,
                 error: ""
             )
             #expect(green.check.state == .green)
@@ -446,7 +446,7 @@
                 owner: "stack",
                 sha: sha,
                 status: 1,
-                output: #"{"package":"rule-codes/sql","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#,
+                output: #"{"package":"rule-codes/sql","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0}"#,
                 error: ""
             )
             #expect(found.check.state == .red)

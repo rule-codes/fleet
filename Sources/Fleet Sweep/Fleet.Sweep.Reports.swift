@@ -150,12 +150,14 @@
             guard passed || never == 0 else {
                 return line(name: name, owner: owner, sha: sha, state: .notrun, detail: "the tests failed, so which laws they run is not known")
             }
+            let unjudged = Fleet.Sweep.count(package["not judged"])
+            let excluded = unjudged == 0 ? "" : "; \(unjudged) protocols not judged"
             guard state != .empty else {
-                return line(name: name, owner: owner, sha: sha, state: state, detail: "no public protocol that others can conform to")
+                return line(name: name, owner: owner, sha: sha, state: state, detail: "no public protocol to judge\(excluded)")
             }
             let lawless = Fleet.Sweep.count(package["without laws"])
             let counts =
-                "\(lawless) of \(Fleet.Sweep.count(package["protocols"])) protocols have no law function; \(never) of \(Fleet.Sweep.count(package["laws"])) law functions never ran"
+                "\(lawless) of \(Fleet.Sweep.count(package["protocols"])) protocols have no law function; \(never) of \(Fleet.Sweep.count(package["laws"])) law functions never ran\(excluded)"
             return line(name: name, owner: owner, sha: sha, state: state, detail: listed(findings(in: output), after: counts, by: ", "), limit: 1000)
         }
 

@@ -30,6 +30,24 @@
         }
 
         @Test
+        func `every fork that the resolved graph takes is mirrored, not one the manifest alone names`() throws {
+            let resolved = try JSON.parse(
+                """
+                {"pins": [
+                    {"identity": "swift-system", "location": "https://github.com/rule-forks/swift-system.git"},
+                    {"identity": "kernel", "location": "https://github.com/rule-codes/kernel"},
+                    {"identity": "local", "location": "/tmp/local"}
+                ], "version": 3}
+                """
+            )
+            let upstreams = [
+                "rule-forks/swift-system": "https://github.com/apple/swift-system.git",
+                "rule-forks/swift-atomics": "https://github.com/apple/swift-atomics",
+            ]
+            #expect(Swap.taken(by: resolved) { upstreams[$0] } == [Self.system])
+        }
+
+        @Test
         func `each original is mirrored to its fork, with .git and without`() {
             let pins = Swap.mirrors([Self.system])["object"].array ?? []
             #expect(

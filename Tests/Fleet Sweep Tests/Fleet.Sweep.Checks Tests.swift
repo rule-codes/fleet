@@ -96,7 +96,6 @@
             #expect(red.check.detail == "README-GENERATED 1; the generator does not write its history")
             let two = #"{"state":"red","README-GENERATED":2,"README-INTERFACE-STALE":0}"#
             #expect(readme(two, status: 1).check.detail == "README-GENERATED 2")
-            #expect(readme(two, status: 1).findings?.notice == .zero)
         }
 
         @Test func `a repository that is not fetched is notrun in each of its checks`() {

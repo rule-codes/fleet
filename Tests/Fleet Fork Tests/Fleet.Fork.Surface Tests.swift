@@ -407,11 +407,48 @@
             #expect(Surface.gaps(upstream: check("#file"), fork: check("#fileID"), sides: modes).map(\.module) == ["Box"])
         }
 
-        @Test func `a manifest's language modes, else its tools version, say what #file is`() {
-            #expect(!Surface.Side.concise(manifest: "// swift-tools-version:6.0\nlet package = Package(name: \"Box\", swiftLanguageModes: [.v5])"))
-            #expect(Surface.Side.concise(manifest: "// swift-tools-version: 6.4\nlet package = Package(name: \"Box\", swiftLanguageModes: [.v6])"))
-            #expect(Surface.Side.concise(manifest: "// swift-tools-version: 6.0\nlet package = Package(name: \"Box\")"))
-            #expect(!Surface.Side.concise(manifest: "// swift-tools-version:5.9\nlet package = Package(name: \"Box\")"))
+        static func dump(_ fields: Swift.String, targets: Swift.String = "") throws -> Surface.Side {
+            Surface.Side(dump: try JSON.parse("{\(fields), \"targets\": [\(targets)]}"), roots: ["/box"])
+        }
+
+        @Test(arguments: [
+            (#""toolsVersion": {"_version": "6.0.0"}, "swiftLanguageVersions": ["5"]"#, false),
+            (#""toolsVersion": {"_version": "5.9.0"}, "swiftLanguageVersions": ["5", "6"]"#, true),
+            (#""toolsVersion": {"_version": "6.4.0"}, "swiftLanguageVersions": null"#, true),
+            (#""toolsVersion": {"_version": "5.9.0"}"#, false),
+        ])
+        func `a package's language modes, else its tools version, say what #file is`(fields: Swift.String, concise: Swift.Bool) throws {
+            #expect(try Self.dump(fields).mode == .init(nonsending: false, concise: concise))
+        }
+
+        @Test func `a target's own settings decide where its async functions run and what its #file is`() throws {
+            func target(_ name: Swift.String, _ kinds: Swift.String, path: Swift.String = "") -> Swift.String {
+                let settings = kinds.isEmpty ? "" : #"{"tool": "swift", "kind": \#(kinds)}"#
+                return #"{"name": "\#(name)", "type": "regular"\#(path.isEmpty ? "" : #", "path": "\#(path)""#), "settings": [\#(settings)]}"#
+            }
+            let side = try Self.dump(
+                #""toolsVersion": {"_version": "6.4.0"}"#,
+                targets: [
+                    target("Box", #"{"enableUpcomingFeature": {"_0": "MemberImportVisibility"}}"#),
+                    target("Lid", #"{"enableUpcomingFeature": {"_0": "NonisolatedNonsendingByDefault"}}"#),
+                    target("Old", #"{"swiftLanguageMode": {"_0": "5"}}"#, path: "./Code/Old/"),
+                    target("A-B", #"{"unsafeFlags": {"_0": ["-enable-upcoming-feature", "NonisolatedNonsendingByDefault"]}}"#, path: "Sources/Lid/Inner"),
+                ].joined(separator: ", ")
+            )
+            func mode(_ path: Swift.String, in module: Swift.String? = nil) -> Surface.Side.Mode {
+                side.mode(of: Self.function("func sleep() async", location: path.isEmpty ? "" : "file:///box/\(path)"), in: module)
+            }
+            #expect(mode("Sources/Box/Box.swift") == .init(nonsending: false, concise: true))
+            #expect(mode("Sources/Lid/Lid.swift") == .init(nonsending: true, concise: true))
+            #expect(mode("Sources/Lidded/Lid.swift") == side.mode)
+            #expect(mode("Code/Old/Old.swift") == .init(nonsending: false, concise: false))
+            #expect(mode("Sources/Lid/Inner/A.swift", in: "Box").nonsending)
+            #expect(mode("", in: "A_B").nonsending)
+
+            let plain = { (module: Swift.String) in [Self.graph([Self.function("func sleep() async", location: "file:///box/Sources/\(module)/A.swift")], module: module)] }
+            let original = Surface.Side(roots: ["/box"])
+            #expect(Surface.gaps(upstream: plain("Box"), fork: plain("Box"), sides: (original, side)).isEmpty)
+            #expect(Surface.gaps(upstream: plain("Lid"), fork: plain("Lid"), sides: (original, side)).map(\.message) == ["the declaration differs"])
         }
 
         @Test func `a bare protocol type is the same existential as one spelled with any`() {
@@ -679,13 +716,6 @@
         @Test func `an identifier of C is without its module's extension only where it names one`() {
             #expect(Surface.placeless("c:@CM@A@objc(cs)B") == "c:@M@A@objc(cs)B")
             for identifier in ["s:3Box", "c:@CM@@objc(cs)B", "c:@CM@A@@objc(cs)B", "c:@CM@A"] { #expect(Surface.placeless(identifier) == identifier) }
-        }
-
-        @Test func `a manifest's modes are read under either name and past a word that is no argument`() {
-            #expect(Surface.Side.concise(manifest: "// swift-tools-version:5.9\nPackage(swiftLanguageVersions : [.v5, .version(\"6\")])"))
-            #expect(!Surface.Side.concise(manifest: "// swift-tools-version:6.0\n// swiftLanguageModes\nPackage(swiftLanguageModes: [.v5], a: 6)"))
-            #expect(Surface.Side.concise(manifest: "// swift-tools-version:6.0\nPackage(swiftLanguageModes: modes)"))
-            #expect(!Surface.Side.concise(manifest: "let package = Package(name: \"Box\")"))
         }
 
         @Test func `a side declares what stands below its roots, and nothing it built or that only begins alike`() {

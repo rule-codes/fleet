@@ -1,7 +1,7 @@
 #if Command
     import Fleet
     package import Compiler
-    package import Compiler_Symbol_Graph
+    package import Compiler_Symbol
     package import Compiler_Symbol_Index
 
     extension Fleet.Required {

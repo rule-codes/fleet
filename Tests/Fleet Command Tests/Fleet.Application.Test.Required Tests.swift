@@ -2,7 +2,7 @@
     #if os(Linux)
         import Fleet_Command_Test_Support
         import Compiler
-        import Compiler_Symbol_Graph
+        import Compiler_Symbol
         import JSON
         import Path
         import Fleet

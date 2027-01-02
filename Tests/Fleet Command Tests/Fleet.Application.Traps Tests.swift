@@ -3,7 +3,10 @@
     import JSON
     import Path
     import Fleet
-    import Fleet_Trap
+    import Fleet_Reason
+    import Source
+    import Source_Identity
+    import Source_Trap
     import Standard_Library_Extensions_Test_Support
     import Fleet_Test_Support
     import Testing
@@ -42,6 +45,18 @@
             )
             #expect(read.module.files.map(\.path.description) == ["Sources/a.swift", "Sources/c.swift"])
             #expect(read.unread == [sources[1]])
+        }
+
+        @Test func `a written reason steers the reading only by the claims a trap can have, and each fault keeps its words`() throws {
+            let writer = try #require(Fleet::Fleet.Reason.Job(1))
+            let reasons = Fleet::Fleet.Reason.Claim.allCases.map { claim in
+                Fleet::Fleet.Reason(place: .init(name: claim.spelled, digest: "d"), claim: claim, text: "a", writer: writer)
+            }
+            let stated = Fleet.Application.Traps.stated(reasons)
+            #expect(stated.map(\.place.name) == ["safe", "precondition"])
+            #expect(stated.map(\.claim) == [.safe, .precondition])
+            #expect(Fleet.Application.Traps.fault(.shared) == .shared)
+            #expect(Fleet.Application.Traps.fault(.needless) == .needless)
         }
 
         typealias Invocation = Fleet.Application.Traps.Invocation
@@ -494,7 +509,7 @@
                     try await Invocation(module: "A", program: ["echo", "nothing"]).alone(["a.swift"], of: ["a.swift"], at: "\(stage.root)/list")
                 }
                 #expect(silent.map { "\($0)".contains("the compiler named no call of its own for one file of A") } == true)
-                let long = Swift.String(repeating: "a", count: 1 << 18)
+                let long = Swift.String(repeating: "a", count: 1 << 21)
                 let refused = await #expect(throws: Fleet.Error.self) {
                     try await Invocation(module: "A", program: ["echo", "swiftc -frontend -primary-file a.swift"]).alone([long], of: [long], at: "\(stage.root)/list")
                 }

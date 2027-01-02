@@ -808,9 +808,9 @@
         ) async throws(Fleet::Fleet.Error) {
             let excluded = Fleet.Application.Traps.Package(root: build).name
             let script =
-                "rm -rf \(quoted(destination)) && mkdir -p \(quoted(destination)) && tar -C \(quoted(root)) --exclude .build --exclude .git "
+                "set -o pipefail; rm -rf \(quoted(destination)) && mkdir -p \(quoted(destination)) && tar -C \(quoted(root)) --exclude .build --exclude .git "
                 + "--exclude \(quoted(excluded)) \(links ? "-h " : "")-cf - . | tar -C \(quoted(destination)) -xf -"
-            let result = try await Fleet.Application.Sweep.Lint.run(["sh", "-c", script])
+            let result = try await Fleet.Application.Sweep.Lint.run(["bash", "-c", script])
             guard result.code == 0 else { throw .filesystem("cannot copy the package to \(destination): \(result.err)") }
         }
 

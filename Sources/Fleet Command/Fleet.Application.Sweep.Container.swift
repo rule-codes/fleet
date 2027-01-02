@@ -4,6 +4,10 @@
     import Product_Macro
     package import Fleet
 
+    #if os(macOS)
+        import Darwin
+    #endif
+
     extension Fleet.Application.Sweep {
         @Memberwise
         package struct Container: Sendable {
@@ -34,8 +38,20 @@
 
         package func run(_ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.Int32 {
             let digest = try await pull()
-            let program = try Fleet.Application.Conformances.absolute("/proc/self/exe")
+            let program = try Fleet.Application.Conformances.absolute(Self.running())
             return try await run(program, Self.inside(arguments, image: naming ? (digest.isEmpty ? image : digest) : nil))
+        }
+
+        private static func running() -> Swift.String {
+            #if os(macOS)
+                var size: Swift.UInt32 = 0
+                _ = unsafe _NSGetExecutablePath(nil, &size)
+                var path = [CChar](repeating: 0, count: Swift.Int(size))
+                guard unsafe _NSGetExecutablePath(&path, &size) == 0 else { return "" }
+                return Swift.String(decoding: path.prefix { $0 != 0 }.map(Swift.UInt8.init(bitPattern:)), as: Swift.UTF8.self)
+            #else
+                return "/proc/self/exe"
+            #endif
         }
 
         package func run(_ program: Swift.String, _ arguments: [Swift.String]) async throws(Fleet::Fleet.Error) -> Swift.Int32 {

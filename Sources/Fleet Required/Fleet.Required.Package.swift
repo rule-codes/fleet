@@ -1,7 +1,7 @@
 #if Command
     import Git
     import Compiler
-    import Compiler_Symbol_Graph
+    import Compiler_Symbol
     package import Fleet
     import Compiler_Symbol_Index
     import SwiftSyntax

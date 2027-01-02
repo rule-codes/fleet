@@ -28,6 +28,7 @@
             carried: [Clash] = [],
             standard: Fleet.Standard? = nil,
             suites: [Suite] = [],
+            start source: Swift.String? = nil,
             existing: Swift.String? = nil,
             noticed: Swift.Bool = false,
             released version: Version.Semantic? = nil
@@ -48,7 +49,7 @@
             for clash in clashes + carried where said.insert(clash).inserted {
                 lines += beside(clash, repository: repository, package: name, manifest: manifest)
             }
-            if let start = start(in: existing) { lines += [start, ""] }
+            if let start = source ?? start(in: existing) { lines += [start, ""] }
             section(.products, manifest.products.map { "\(code($0.name)) (\($0.kind))" })
             section(.traits, manifest.traits.map { code($0) })
             section(.platforms, manifest.platforms)

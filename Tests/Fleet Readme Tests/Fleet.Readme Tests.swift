@@ -962,7 +962,7 @@
             ```
             """
 
-        static func started(existing: Swift.String?) -> Swift.String {
+        static func started(existing: Swift.String?, source: Swift.String? = nil) -> Swift.String {
             let manifest = Fleet.Readme.Manifest(
                 "let package = Package(name: \"clock\", platforms: [.macOS(.v27)], products: [.library(name: \"Clock\", targets: [\"Clock\"])])"
             )
@@ -972,8 +972,28 @@
                 manifest: manifest,
                 interface: nil,
                 laws: .init(),
+                start: source,
                 existing: existing
             )
+        }
+
+        @Test
+        func `the Start section is written from the package's file and not from the old README`() throws {
+            let source = "\nRun it.\n\n```sh\n# no heading\n```\n\n### Then\n\nRead it.\n\n"
+            let section = try #require(try Fleet.Readme.start(of: source))
+            #expect(section == "## Start\n\nRun it.\n\n```sh\n# no heading\n```\n\n### Then\n\nRead it.")
+            let readme = Self.started(existing: "# clock\n\n## Start\n\nAn old text.\n", source: section)
+            #expect(readme.contains("`\n\n" + section + "\n\n## Products\n"))
+            #expect(!readme.contains("An old text."))
+            #expect(Self.started(existing: nil, source: section) == readme)
+            #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
+        }
+
+        @Test
+        func `a Start file with a heading of the README's own levels is refused, and an empty one gives no section`() throws {
+            #expect(throws: Fleet.Error.self) { try Fleet.Readme.start(of: "Run it.\n\n## Laws\n") }
+            #expect(throws: Fleet.Error.self) { try Fleet.Readme.start(of: "# clock\n") }
+            #expect(try Fleet.Readme.start(of: "\n  \n") == nil)
         }
 
         @Test

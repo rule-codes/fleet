@@ -146,6 +146,27 @@
             }
         #endif
 
+        @Test(.hang)
+        func `a package with no README gets its first one committed`() async throws {
+            let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-first-readme-tests", key: "", suffix: "")
+            let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-sweep-first-readme-"))"
+            defer { Fleet.Application.Sweep.remove(root) }
+            let site = "\(root)/site"
+            let work = "\(root)/work"
+            try Fleet.Application.Compose.make("\(work)/readmes")
+            let head = try await Fleet.Application.Sweep.Push.Test.remote("new", site: site, scratch: "\(root)/scratch")
+            try Fleet.Application.Compose.write("# new\n", at: "\(work)/readmes/new.md")
+            try Fleet.Application.Compose.write(
+                #"{"name":"new","owner":"rule-codes","sha":"\#(head)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
+                at: "\(work)/readme-1.jsonl"
+            )
+            var command = Fleet.Application.Sweep.Readmes(work: work, site: "file://\(site)", run: "")
+            try await command.run()
+            let main = "\(site)/rule-codes/new"
+            let written = try await Fleet.Application.Sweep.Lint.run(["git", "-C", main, "show", "main:README.md"]).out
+            #expect(written == "# new\n")
+        }
+
         @Test
         func `the commit's message names the workflow run only where there is one`() {
             let message = Fleet.Application.Sweep.Readmes.message(run: "")

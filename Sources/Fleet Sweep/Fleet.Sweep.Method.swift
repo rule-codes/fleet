@@ -9,6 +9,7 @@
             case validate
             case hops
             case hidden
+            case secrets
             case interface
             case readme
             case coverage
@@ -46,7 +47,10 @@
                     counting + [command + "Hops", command + "Allocations"]
 
                 case .hidden:
-                    counting + [command + "Hidden", command + "Secrets", command + "Allocations", command + "Coverage"]
+                    counting + [command + "Hidden", command + "Allocations", command + "Coverage"]
+
+                case .secrets:
+                    counting + [command + "Secrets", command + "Allocations", command + "Coverage"]
 
                 case .interface:
                     reporting
@@ -87,7 +91,7 @@
             case .tests, .package, .standard: []
             case .allocations, .hops: counting
             case .validate: ["lint", "package", "package-manager"]
-            case .hidden, .coverage: testing
+            case .hidden, .secrets, .coverage: testing
             case .interface: reading
             case .readme: testing + reading + ["markdown"]
             case .conformances: counting

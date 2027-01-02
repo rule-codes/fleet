@@ -57,11 +57,11 @@
 
                 try await Fleet.Application.Sweep.Checks(shard: 1, work: work, hidden: true, deadline: 0).check()
 
-                for kind in ["hidden", "hops"] {
+                for kind in ["hidden", "hops", "secrets"] {
                     let text = try Fleet::Fleet.Composition.text(at: File.Path("\(work)/\(kind)-1.jsonl"))
                     let lines = try text.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }
                     #expect(lines.map { Swift.String($0["name"]) } == ["a", "b"], "\(kind)")
-                    #expect(lines.map { Swift.String($0["key"]) } == ["one", "two"], "\(kind)")
+                    if kind != "secrets" { #expect(lines.map { Swift.String($0["key"]) } == ["one", "two"], "\(kind)") }
                     #expect(lines.allSatisfy { Swift.String($0["state"]) == "notrun" }, "\(kind)")
                 }
             }
@@ -317,24 +317,22 @@
                 fleet.answers["build"] = (0, "built\n", "warned\n", false)
                 let lines = try await fleet.check(hidden: true)
                 #expect(try fleet.text("checklogs/core.build.txt") == "built\nwarned\n")
-                for kind in ["hidden", "hops"] {
+                for kind in ["hidden", "hops", "secrets"] {
                     let check = Swift.String(lines[kind]?["measurement"]["check"] ?? .null)
                     #expect(check.contains(" \(kind):"), "\(kind)")
                 }
-                #expect(
-                    Repositories.said(lines["hidden"])
-                        == "green: 0 of 4 functions read state they are not given, 1 could not be followed; 2 functions take a secret: 0 steps depend on it, 1 unknown (rule codes secrets)"
-                )
+                #expect(Repositories.said(lines["hidden"]) == "green: 0 of 4 functions read state they are not given, 1 could not be followed")
+                #expect(Repositories.said(lines["secrets"]) == "green: 2 functions take a secret: 0 steps depend on it, 1 unknown")
                 #expect(Repositories.said(lines["hops"]) == "green: 2 of 4 functions can change executor")
-                #expect(lines.values.map { Swift.String($0["key"]) } == ["one", "one"])
+                #expect(["hidden", "hops"].map { Swift.String(lines[$0]?["key"] ?? .null) } == ["one", "one"])
                 #expect(lines.values.allSatisfy { !Swift.String($0["measurement"]["key"]).isEmpty })
                 let root = "WORK/checkfleet/core"
                 #expect(
                     fleet.asked == [
                         ["swift", "build", "-c", "release", "--build-path", "WORK/hiddenbuild", root],
                         ["rule", "codes", "hidden", "--json", "--build", "WORK/hiddenbuild", root],
-                        ["rule", "codes", "secrets", "--json", "--build", "WORK/hiddenbuild", root],
                         ["rule", "codes", "hops", "--json", "--build", "WORK/hiddenbuild", root],
+                        ["rule", "codes", "secrets", "--json", "--build", "WORK/hiddenbuild", root],
                     ]
                 )
                 for kind in ["hidden", "secrets", "hops"] { #expect(try fleet.text("checklogs/core.\(kind).txt") == fleet.answers[kind]?.out) }
@@ -363,7 +361,7 @@
                 let lines = try await fleet.check(hidden: true)
                 #expect(Repositories.said(lines["hidden"]) == hidden)
                 #expect(Repositories.said(lines["hops"]) == hops)
-                #expect(!fleet.asked.contains { $0[2] == "secrets" })
+                #expect(fleet.asked.contains { $0[2] == "secrets" } == (name == "hidden"))
             }
 
             @Test(.hang)
@@ -424,7 +422,7 @@
                 var fleet = try await Repositories()
                 defer { fleet.remove() }
                 fleet.answers["secrets"] = (124, "", "", true)
-                #expect(Repositories.said(try await fleet.check(hidden: true)["hidden"]).hasSuffix("; secrets: \(Checks.cut)"))
+                #expect(Repositories.said(try await fleet.check(hidden: true)["secrets"]) == "notrun: \(Checks.cut)")
                 let sha = try #require(fleet.heads["core"]).sha
                 fleet.heads["core"] = .init(sha: sha, isUnreadable: true)
                 #expect(try await fleet.check(hidden: true).values.allSatisfy { Repositories.said($0) == "notrun: it takes a repository this runner cannot read" })
@@ -446,7 +444,7 @@
                 let baselines = try #require(fleet.asked.first { $0.contains("--baselines") }.flatMap { asked in asked.firstIndex(of: "--baselines").map { asked[$0 + 1] } })
                 #expect(baselines.hasPrefix("WORK/baselines-"))
                 let counted = try await fleet.check(hidden: true)
-                for (kind, id) in [("allocations", "checks"), ("validate", "checks"), ("hidden", "hidden"), ("hops", "hidden")] {
+                for (kind, id) in [("allocations", "checks"), ("validate", "checks"), ("hidden", "hidden"), ("hops", "hidden"), ("secrets", "hidden")] {
                     try fleet.write(try fleet.text("keyed-\(kind)--\(id)-2.jsonl"), at: "listed-\(kind).jsonl")
                 }
                 let note = ": nothing it was measured on has changed)"
@@ -470,10 +468,10 @@
                 Fleet.Application.Sweep.remove("\(fleet.work)/reasons.json")
                 let recounted = try await fleet.check(hidden: true)
                 #expect(fleet.asked.isEmpty)
-                for kind in ["hidden", "hops"] {
+                for kind in ["hidden", "hops", "secrets"] {
                     #expect(Repositories.said(recounted[kind]).hasPrefix(Repositories.said(counted[kind]) + " (reused from "))
-                    #expect(Swift.String(recounted[kind]?["key"] ?? .null) == "one")
                 }
+                for kind in ["hidden", "hops"] { #expect(Swift.String(recounted[kind]?["key"] ?? .null) == "one") }
                 #expect(try fleet.text("keyed-hops--hidden-2.jsonl").split(separator: "\n").count == 2)
 
                 fleet.heads["benchmark"] = nil
@@ -556,8 +554,9 @@
                 #expect(
                     out.split(separator: "\n").map { Swift.String($0).replacing(/\ [0-9]+ s$/, with: " some s") } == [
                         "core: allocations green (\(calls)), validate green, unused green (1 of 3 public names used by none of 1 dependents), some s", shard,
-                        "core: hidden green (0 of 4 functions read state they are not given, 1 could not be followed; 2 functions take a secret: 0 steps depend on it, 1 unknown (rule codes secrets))",
+                        "core: hidden green (0 of 4 functions read state they are not given, 1 could not be followed)",
                         "core: hops green (2 of 4 functions can change executor)",
+                        "core: secrets green (2 functions take a secret: 0 steps depend on it, 1 unknown)",
                         "core: \(Checks.late)", shard,
                         "core: allocations green (\(calls)), validate notrun, unused green (1 of 3 public names used by none of 1 dependents), some s", shard,
                         "core: allocations green (\(calls)), validate green, unused notrun (a sweep of a list reads no unused name), some s", shard,
@@ -585,7 +584,7 @@
                 try await fleet.prepare("hidden")
                 var checks = Checks(shard: 1, work: fleet.work, hidden: true)
                 try await checks.run()
-                #expect(try ["hidden-1.jsonl", "hops-1.jsonl"].map(fleet.text) == ["", ""])
+                #expect(try ["hidden-1.jsonl", "hops-1.jsonl", "secrets-1.jsonl"].map(fleet.text) == ["", "", ""])
             }
 
             @Test func `the first of two nodes of one name is the graph's`() {

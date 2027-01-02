@@ -2,6 +2,8 @@
     import Fleet_Command_Test_Support
     import Test_Apple_Stream
     import Test
+    import Path
+    import Test_Coverage
     import Test_Mutation
     import Source_Identity
     import Command
@@ -141,10 +143,18 @@
             let scene = try await Self.scene(runner: #"[ "$TEST_MUTATION" != 1 ]"#)
             defer { scene.remove() }
             let (lines, _) = try await Self.run(.init(json: true), in: scene, exits: 0)
-            #expect(lines.contains { $0.hasPrefix(#"{"state":"unrun","kind":"unrun","file":"Sources/Kit/Kit.swift","line":4,"column":38,"last line":4,"last column":43,"text":""#) }, "\(lines)")
+            let objects = try lines.map { try JSON.parse($0) }
+            let gap = try #require(objects.first { Swift.String($0["list"] as JSON?) == "unrun" })
+            #expect(["state", "check", "file", "kind"].map { Swift.String(gap[$0]) } == ["place", "break", "Sources/Kit/Kit.swift", "unrun"])
+            #expect(["line", "column", "last line", "last column"].map { Swift.Int(gap[$0]) } == [4, 38, 4, 43])
+            let unnoticed = try #require(objects.first { Swift.String($0["list"] as JSON?) == "unnoticed" })
+            #expect(Swift.String(unnoticed["code"]) == "public static func isLong(_ length: Int) -> Bool { length > 10 }")
+            let closing = try #require(objects.last)
+            #expect(["places", "reasons that count", "reasons that do not count"].map { Swift.Int(closing[$0]) } == [2, 0, 0])
+            #expect(["unrun", "unnoticed"].map { Swift.Int(closing["places per list"][$0]) } == [1, 1])
             #expect(lines.contains { $0.hasPrefix(#"{"stretches":3,"unrun":1,"outermost":1,"unrun with a reason":0,"coverage processor":"#) })
             #expect(
-                lines.contains { $0.hasPrefix(#"{"state":"unnoticed","kind":""#) && $0.contains(#""line":2,"change":"`length > 10` returned false""#) && $0.hasSuffix(#""recorded":"no reason"}"#) }
+                lines.contains { $0.contains(#""list":"unnoticed""#) && $0.contains(#""change":"`length > 10` returned false""#) && $0.hasSuffix(#""recorded":"no reason"}"#) }
             )
             #expect(lines.last?.hasPrefix(#"{"breaks":2,"refused":0,"tried":2,"noticed":1,"stopped":0,"unnoticed":1,"reasoned":0,"builds":1,"#) == true)
         }
@@ -167,8 +177,8 @@
             #expect(said.contains("rule codes break: CKit is not measured: Sources/CKit holds no Swift file\nrule codes break: Kit Macro is not measured: the tests are built without its code\n"))
             #expect(!said.contains("Names") && !said.contains("Support"))
             if json {
-                #expect(lines.contains { $0.contains(#""state":"unnoticed""#) && $0.contains(#""file":"Sources/Inner/Inner.swift","line":1"#) }, "\(lines)")
-                #expect(lines.contains { $0.contains(#""state":"unrun""#) && $0.contains(#""file":"Sources/Inner/Inner.swift","line":2"#) })
+                #expect(lines.contains { $0.contains(#""list":"unnoticed""#) && $0.contains(#""file":"Sources/Inner/Inner.swift","line":1"#) }, "\(lines)")
+                #expect(lines.contains { $0.contains(#""list":"unrun""#) && $0.contains(#""file":"Sources/Inner/Inner.swift","line":2"#) })
                 #expect(lines.count { $0.contains(#""targets not measured":["CKit","Kit Macro"]"#) } == 2)
             } else {
                 #expect(lines.contains { $0.hasPrefix("unnoticed\tSources/Inner/Inner.swift:1\t") }, "\(lines)")
@@ -209,6 +219,8 @@
             let (lines, _) = try await Self.run(.init(unrun: true), in: scene, exits: 0)
             #expect(lines.first?.hasPrefix("unrun\tSources/Kit/Kit.swift:4:38-4:43\t") == true)
             #expect(lines.last == "reasons that count: 0; that do not: 0")
+            let closing = try JSON.parse(try #require(try await Self.run(.init(unrun: true, json: true), in: scene, exits: 0).lines.last))
+            #expect(Swift.Int(closing["places"]) == 1 && Swift.Int(closing["places per list"]["unrun"]) == 1)
             #expect(!scene.calls.contains { $0.hasPrefix("build ") && !$0.contains("--enable-code-coverage") && !$0.contains("--show-bin-path") })
         }
 
@@ -362,7 +374,7 @@
             )
             defer { scene.remove() }
             let (lines, _) = try await Self.run(.init(json: true), in: scene, exits: 0)
-            #expect(lines.contains { $0.hasPrefix(#"{"state":"refused","kind":""#) && $0.contains(#""line":2,"#) }, "\(lines)")
+            #expect(lines.contains { $0.contains(#""list":"refused""#) && $0.contains(#""line":2,"#) }, "\(lines)")
             #expect(lines.last?.hasPrefix(#"{"breaks":2,"refused":1,"tried":1,"noticed":0,"stopped":0,"unnoticed":1,"reasoned":0,"builds":2,"#) == true)
             #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/written")?.split(separator: "\n") == ["2", "1", "1"])
         }
@@ -391,9 +403,9 @@
             )
             defer { scene.remove() }
             let lines = try await Self.run(.init(json: true), in: scene, exits: 0).lines
-            #expect(lines.count { $0.hasPrefix(#"{"state":"not measured","kind":"#) && $0.contains(#""line":2,"#) } == 1, "\(lines)")
+            #expect(lines.count { $0.contains(#""list":"not measured""#) && $0.contains(#""line":2,"#) } == 1, "\(lines)")
             #expect(lines.last?.hasPrefix(#"{"breaks":2,"refused":0,"tried":1,"noticed":0,"stopped":0,"unnoticed":1,"#) == true)
-            #expect(lines.last?.hasSuffix(#""not measured":1}"#) == true)
+            #expect(Swift.Int(try JSON.parse(try #require(lines.last))["not measured"]) == 1)
         }
 
         @Test
@@ -432,9 +444,9 @@
             defer { scene.remove() }
             let (lines, said) = try await Self.run(.init(json: json), in: scene, exits: 2)
             #expect(said.contains("fails with every break switched off, and names no test"), "\(said)")
-            let kept = json ? #"{"state":"not tried in debug","kind":"# : "not tried in debug\tSources/Kit/Kit.swift:3\t"
-            #expect(lines.count { $0.hasPrefix(kept) } == 1, "\(lines)")
-            #expect(!lines.contains { $0.hasPrefix("unnoticed\t") || $0.hasPrefix(#"{"state":"unnoticed""#) })
+            let kept = json ? #""list":"not tried in debug""# : "not tried in debug\tSources/Kit/Kit.swift:3\t"
+            #expect(lines.count { $0.contains(kept) } == 1, "\(lines)")
+            #expect(!lines.contains { $0.hasPrefix("unnoticed\t") || $0.contains(#""list":"unnoticed""#) })
         }
 
         @Test
@@ -529,11 +541,50 @@
                 return #"{"place": "\#(place)", "digest": "\#(digest)", "claim": "\#(kind == "unrun" ? "unreachable" : "unnoticeable")", "reason": "none comes", "writer": 1}"#
             }
             #expect(gaps.count == 3)
-            try scene.write(["Tests/Fixtures/Reasons.json": "[\(gaps.joined(separator: ", "))]"])
+            let changed = #"{"place": "gone", "digest": "ab", "claim": "unnoticeable", "reason": "old", "writer": 1}"#
+            try scene.write(["Tests/Fixtures/Reasons.json": "[\((gaps + [changed]).joined(separator: ", "))]"])
             let lines = try await Self.run(.init(json: true, build: "\(scene.root)/elsewhere"), in: scene, exits: 0).lines
-            #expect(lines.count { $0.hasPrefix(#"{"state":"reasoned","kind":"unrun","#) } == 1, "\(lines)")
-            #expect(lines.count { $0.hasPrefix(#"{"state":"reasoned","file":"Sources/Kit/Kit.swift","line":"#) && $0.hasSuffix(#""reason":"none comes"}"#) } == 2)
+            #expect(lines.count { $0.contains(#""list":"reasoned""#) && $0.contains(#""kind":"unrun""#) } == 1, "\(lines)")
+            #expect(lines.count { $0.contains(#""list":"reasoned""#) && $0.hasSuffix(#""reason":"none comes"}"#) } == 2)
+            let refused = try #require(lines.map { try JSON.parse($0) }.first { Swift.String($0["state"] as JSON?) == "reason that does not count" })
+            #expect(["place", "cause"].map { Swift.String(refused[$0]) } == ["gone", "its code changed or is gone"])
+            let closing = try JSON.parse(try #require(lines.last))
+            #expect(["places", "reasons that count", "reasons that do not count"].map { Swift.Int(closing[$0]) } == [3, 3, 1])
             #expect(try Fleet.Application.Sweep.Graph.entries(of: "\(scene.root)/elsewhere").contains("break"))
+        }
+
+        @Test
+        func `in JSON a reason of a break that a test notices keeps its place in the list`() async throws {
+            let scene = try await Self.scene(runner: #"[ -z "$TEST_MUTATION" ]"#)
+            defer { scene.remove() }
+            let breaks = Test::Test.Mutation.Source(Self.source, file: "Sources/Kit/Kit.swift").mutations
+            let long = try #require(breaks.first { $0.change == "`length > 10` returned false" }?.identity)
+            try scene.write([
+                "Tests/Fixtures/Reasons.json": #"[{"place": "\#(long.name)", "digest": "\#(long.digest)", "claim": "unnoticeable", "reason": "10 never comes", "writer": 1}]"#
+            ])
+            let lines = try await Self.run(.init(json: true), in: scene, exits: 0).lines
+            let answered = try lines.map { try JSON.parse($0) }.filter { Swift.String($0["list"] as JSON?) == "answered" }
+            #expect(answered.map { Swift.String($0["digest"]) } == ["\(long.digest)"], "\(lines)")
+        }
+
+        @Test
+        func `two unrun places with one digest are both printed and marked shared`() async throws {
+            let scene = try await Self.scene(runner: "exit 0")
+            defer { scene.remove() }
+            let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = scene.checkout as Swift.String] in
+                let trial = try await Trial(root: root, build: "\(root)/.build", bodies: false)
+                let source = "func depth() -> Int { 8 }\nfunc depth() -> Int { 8 }\n"
+                let file = Path::Path(checking: "Sources/Kit/Twice.swift")!
+                let regions = [1, 2].map { line in
+                    Test::Test.Coverage.Region(file: file, start: .init(line: line, column: 21), end: .init(line: line, column: 26), count: 0)
+                }
+                let found = Test::Test.Mutation.Unrun.outermost(regions, in: [file.description: source])
+                trial.show((regions, regions, .zero), (found, .init([], at: [])), [], json: true)
+            }
+            let output = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
+            let places = try output.split(separator: "\n").map { try JSON.parse(Swift.String($0)) }.filter { Swift.String($0["state"] as JSON?) == "place" }
+            #expect(places.map { Swift.Bool($0["shared"]) } == [true, true], "\(output)")
+            #expect(Swift.Set(places.map { Swift.String($0["digest"]) }).count == 1)
         }
 
         @Test

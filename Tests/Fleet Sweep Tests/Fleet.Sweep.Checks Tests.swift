@@ -63,13 +63,12 @@
         }
 
         @Test func `a check of secrets that fails is notrun, and one without its numbers counts none`() {
-            let hidden = Sweep.Hidden(check: .init(name: "kit", owner: "stack", sha: sha, state: .green, detail: "read"), key: "")
-            let silent = Fleet.Sweep.Checks.secrets(hidden, name: "kit", status: 2, output: #"{"package":"kit","marked":1}"#, error: "")
-            #expect(silent.check.state == .notrun)
-            #expect(silent.check.detail == "read; secrets: rule codes secrets --json ended with 2")
-            let bare = Fleet.Sweep.Checks.secrets(hidden, name: "kit", status: 0, output: #"{"package":"kit","marked":1}"#, error: "")
-            #expect(bare.check.state == .green)
-            #expect(bare.check.detail == "read; 1 functions take a secret: 0 steps depend on it, 0 unknown (rule codes secrets)")
+            let silent = Fleet.Sweep.Checks.secrets(name: "kit", owner: "stack", sha: sha, status: 2, output: #"{"package":"kit","marked":1}"#, error: "")
+            #expect(silent.state == .notrun)
+            #expect(silent.detail == "rule codes secrets --json ended with 2")
+            let bare = Fleet.Sweep.Checks.secrets(name: "kit", owner: "stack", sha: sha, status: 0, output: #"{"package":"kit","marked":1}"#, error: "")
+            #expect(bare.state == .green)
+            #expect(bare.detail == "1 functions take a secret: 0 steps depend on it, 0 unknown")
         }
 
         @Test func `a README check without its counts or its state is notrun with how it ended`() {

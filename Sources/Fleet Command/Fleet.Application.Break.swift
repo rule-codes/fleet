@@ -222,12 +222,12 @@
                 }
                 trial.show(trial.narrowed(regions), stretches, unmeasured, json: json)
                 if unrun {
-                    trial.show(stretches.judged, json: json)
+                    trial.show(unrun: stretches, json: json)
                 } else {
                     var outcome = try await trial.tried(regions.all)
                     outcome.judged = outcome.judged.joined(stretches.judged)
                     outcome.unmeasured = unmeasured.map(\.target)
-                    trial.show(outcome, json: json)
+                    trial.show(outcome, unrun: stretches, json: json)
                     if let failure = outcome.failure { throw failure }
                 }
             } catch {

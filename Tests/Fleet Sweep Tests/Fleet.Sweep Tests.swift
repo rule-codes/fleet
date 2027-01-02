@@ -514,21 +514,19 @@
             #expect(unread.check.detail == "not built in release")
         }
 
-        @Test func `a package that marks a secret is red on a leak, and one that marks none keeps its count`() {
-            let output = #"{"package":"kit","functions":9,"hidden":4,"unknown":2,"clean":3,"task local":1,"global":2,"clock":1,"random":0,"environment":0,"files":1,"network":0,"processes":0}"#
-            let counted = Fleet.Sweep.Checks.hidden(name: "kit", owner: "stack", sha: sha, status: 0, output: output, error: "")
-            func joined(_ status: Swift.Int, marked: Swift.Int, leaks: Swift.Int) -> (state: Sweep.State, detail: Swift.String) {
+        @Test func `a package that marks a secret is red on a leak, and one that marks none has nothing to judge`() {
+            func checked(_ status: Swift.Int, marked: Swift.Int, leaks: Swift.Int) -> Sweep.Check {
                 let output = #"{"package":"kit","marked":\#(marked),"leaks":\#(leaks),"unknown":0,"traps":0,"releases":1,"clean":0}"#
-                let check = Fleet.Sweep.Checks.secrets(counted, name: "kit", status: status, output: output, error: "").check
-                return (check.state, check.detail)
+                return Fleet.Sweep.Checks.secrets(name: "kit", owner: "stack", sha: sha, status: status, output: output, error: "")
             }
-            #expect(joined(0, marked: 0, leaks: 0) == (.green, counted.check.detail))
-            #expect(joined(0, marked: 1, leaks: 0).state == .green)
-            let leaking = joined(1, marked: 1, leaks: 2)
+            #expect(checked(0, marked: 0, leaks: 0).state == .empty)
+            #expect(checked(0, marked: 1, leaks: 0).state == .green)
+            let leaking = checked(1, marked: 1, leaks: 2)
             #expect(leaking.state == .red)
-            #expect(leaking.detail.hasSuffix("1 functions take a secret: 2 steps depend on it, 0 unknown (rule codes secrets)"))
-            let unread = Fleet.Sweep.Checks.secrets(counted, name: "kit", status: 2, output: "", error: "cannot read the object files\n")
-            #expect(unread.check.state == .notrun)
+            #expect(leaking.detail == "1 functions take a secret: 2 steps depend on it, 0 unknown")
+            let unread = Fleet.Sweep.Checks.secrets(name: "kit", owner: "stack", sha: sha, status: 2, output: "", error: "cannot read the object files\n")
+            #expect(unread.state == .notrun)
+            #expect(unread.detail == "cannot read the object files")
         }
 
         @Test func `a sweep after a push tests the moved repositories and every repository that depends on them`() {

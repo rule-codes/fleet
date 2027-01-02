@@ -123,7 +123,7 @@
                 return answers[name] ?? (0, "", "", false)
             }
             var lines: [Swift.String: JSON] = [:]
-            for kind in hidden ? ["hidden", "hops"] : ["allocations", "validate", "unused"] {
+            for kind in hidden ? ["hidden", "hops", "secrets"] : ["allocations", "validate", "unused"] {
                 lines[kind] = try JSON.parse(try text("\(kind)-2.jsonl"))
             }
             return lines

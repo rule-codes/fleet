@@ -86,15 +86,18 @@
             as form: Sweep::Sweep.Release,
             known: [Swift.String: [Version.Semantic]],
             in fleet: Swift.String,
-            into directory: Swift.String
+            into directory: Swift.String,
+            generating: @escaping Generating = Self.generated
         ) async throws(Fleet::Fleet.Error) -> [Swift.String: [Swift.String]] {
             Fleet.Application.Sweep.remove(directory)
             try Fleet.Application.Compose.make(directory)
             let found: [Swift.Result<Form, Fleet::Fleet.Error>] = await Async.Fanout().map(rows) { row in
                 do throws(Fleet::Fleet.Error) {
+                    let checkout = "\(fleet)/\(row.name)"
+                    let generated = await Self.missing("\(row.name)", as: form, in: checkout, generating: generating)
                     return .success(
                         try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
-                            try check(row, as: form, in: "\(fleet)/\(row.name)", into: "\(directory)/\(row.name)")
+                            try check(row, as: form, in: checkout, into: "\(directory)/\(row.name)", generated: generated)
                         }
                     )
                 } catch {
@@ -116,7 +119,8 @@
             _ row: Fleet::Fleet.Composition.Member,
             as form: Sweep::Sweep.Release,
             in checkout: Swift.String,
-            into directory: Swift.String
+            into directory: Swift.String,
+            generated: Swift.Result<Swift.String, Fleet::Fleet.Error>?
         ) throws(Fleet::Fleet.Error) -> Form {
             try Fleet.Application.Compose.make(directory)
             var texts: [Swift.String] = []
@@ -133,7 +137,12 @@
                 texts.append(released)
             }
             do throws(Fleet::Fleet.Error) {
-                let readme = try Self.readme(of: "\(row.name)", as: form, in: checkout)
+                let readme =
+                    switch generated {
+                    case .success(let text): text
+                    case .failure(let error): throw error
+                    case nil: try Self.readme(of: "\(row.name)", as: form, in: checkout)
+                    }
                 try Fleet.Application.Compose.write(readme, at: "\(directory)/README.md")
             } catch {
                 reasons.append("\(error)")
@@ -146,6 +155,46 @@
                 return .init(taken: [], reasons: reasons + ["SwiftPM cannot read its manifest with the versions: \(error)"])
             }
             return .init(taken: Fleet.Application.Release.taken(in: texts, evaluated: evaluation), reasons: reasons)
+        }
+
+        typealias Generating =
+            @Sendable (_ repository: Fleet::Fleet.Repository.Slug, _ version: Version.Semantic, _ checkout: Swift.String)
+            async throws(Fleet::Fleet.Error) -> Swift.String
+
+        static let generated: Generating = { repository, version, checkout async throws(Fleet::Fleet.Error) in
+            let ran = try await Fleet.Application.Sweep.Reports.run(
+                Fleet::Fleet.Sweep.Reports.release(
+                    rule: Swift.CommandLine.arguments.prefix(1).joined(),
+                    repository: repository,
+                    version: version
+                ),
+                in: checkout
+            )
+            guard ran.code == 0, !ran.out.isEmpty else {
+                let reason = ran.err.split(separator: "\n").last.map { Swift.String($0) } ?? "`rule codes readme` ended with \(ran.code)"
+                throw .configuration("its README could not be generated: \(reason)")
+            }
+            return ran.out
+        }
+
+        private static func missing(
+            _ name: Swift.String,
+            as form: Sweep::Sweep.Release,
+            in checkout: Swift.String,
+            generating: Generating
+        ) async -> Swift.Result<Swift.String, Fleet::Fleet.Error>? {
+            do throws(Fleet::Fleet.Error) {
+                guard !File(try Fleet.Application.Compose.path("\(checkout)/README.md")).stat.isFile else { return nil }
+                let version: Version.Semantic
+                do throws(Sweep::Sweep.Release.Error) {
+                    version = try form.version(of: name)
+                } catch {
+                    throw .configuration("\(name) has no version: \(error)")
+                }
+                return .success(try await generating(.init(owner: form.organization, name: name), version, checkout))
+            } catch {
+                return .failure(error)
+            }
         }
 
         static func readme(of name: Swift.String, as form: Sweep::Sweep.Release, in checkout: Swift.String) throws(Fleet::Fleet.Error) -> Swift.String {

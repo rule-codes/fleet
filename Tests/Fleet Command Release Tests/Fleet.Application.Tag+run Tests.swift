@@ -186,6 +186,27 @@
         }
 
         @Test
+        func `a package with no README gets the one of its tag generated, and it is committed in the release form`() async throws {
+            let stage = try Stage()
+            try stage.write(Self.manifest("kit", taking: []), to: "fleet/kit/Package.swift")
+            try stage.write("public enum A {}\n", to: "fleet/kit/Sources/kit/A.swift")
+            _ = try await stage.repository("fleet/kit")
+            let member = try Fleet.Composition.Member(checkout: File.Directory(Fleet.Application.Compose.path("\(stage.root)/fleet/kit")))
+            let form = Fleet.Application.Tag.Release.form(of: [.init(name: "kit", sha: "", version: .init(major: 0, minor: 1, patch: 0))])
+            let found = try await Fleet.Application.Tag.Release.check([member], as: form, known: [:], in: "\(stage.root)/fleet", into: "\(stage.root)/made") {
+                repository,
+                version,
+                _ async throws(Fleet.Error) in
+                "# \(repository) \(version)\n"
+            }
+            #expect(found["kit"] == [])
+            #expect(try stage.text("made/kit/README.md") == "# rule-codes/kit 0.1.0\n")
+            let release = try await Fleet.Application.Release.Derived.commit("\(stage.root)/fleet/kit", manifests: "\(stage.root)/made/kit", as: form)
+            let shown = try await Fleet.Application.Release.Derived.git(["-C", "\(stage.root)/fleet/kit", "show", "\(release):README.md"])
+            #expect(shown == "# rule-codes/kit 0.1.0")
+        }
+
+        @Test
         func `a member that cannot be fetched or read is named`() async throws {
             let stage = try Stage()
             let fleet = "\(stage.root)/fleet"

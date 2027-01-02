@@ -37,6 +37,12 @@
                 #expect(findings.first?.message.contains("family=E") == true)
             }
 
+            @Test func `a missing readme is no finding where the sweep writes it, except an organization page`() throws {
+                let repository = Scratch()
+                #expect(Fleet.CI.Validation.Readme(family: .package, swept: true).findings(in: repository.subject).isEmpty)
+                #expect(Fleet.CI.Validation.Readme(family: .profile, swept: true).findings(in: repository.subject).map(\.rule) == ["README-presence"])
+            }
+
             @Test func `a missing family F readme is a namespace reservation`() throws {
                 let repository = Scratch()
                 #expect(Fleet.CI.Validation.Readme(family: .placeholder).findings(in: repository.subject).isEmpty)

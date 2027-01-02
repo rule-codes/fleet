@@ -1,4 +1,5 @@
 #if Command
+    internal import Source
     internal import Source_Identity
     package import Command
     import Console
@@ -128,7 +129,7 @@
                     run again before you copy the digest of a call above them. Functions that reach each other are one \
                     here: the digest of a call within such a loop covers the whole loop, whether or not its other calls \
                     have a reason, so their reasons are written together. --json prints one JSON object a place, with \
-                    its list, one a reason that does not count, and at the end the number of reasons and the totals. The \
+                    its list, one a reason that does not count, and at the end the numbers of places and reasons and the totals. The \
                     exit status is 0, or 2 when the package could not be measured, as when no line of its own sources was read.
 
                     \(Fleet.Application.Reasons.help)
@@ -227,13 +228,13 @@
             var written = below
             written[Package(root: root).name] = recorded
             var listing = reader.listing(reasons: written, exposed: part?.exposed ?? [])
+            let shared = Fleet.Application.Reasons.shared(listing.all.map(\.place))
             if let part { listing = listing.filtered { part.holds($0.file.description) } }
             let held = recorded.filter { part?.holds($0.place.name) ?? true }
             let judged = Fleet::Fleet.Reason.Judged(held, at: Swift.Set((listing.stated + listing.harmless).map(\.place)), faults: listing.faults)
             if state, let slug {
                 let bare = listing.places + listing.undecided
-                let counts = Swift.Dictionary(grouping: listing.all, by: \.place).mapValues(\.count)
-                let stated = bare.filter { !$0.partial && counts[$0.place] == 1 }.map(\.place)
+                let stated = bare.filter { !$0.partial && !shared.contains($0.place) }.map(\.place)
                 for row in Fleet.Application.Reasons.rows(stated, report: "traps", of: slug) { print(row) }
                 let rest = bare.count - stated.count
                 if rest > 0 {
@@ -241,7 +242,7 @@
                 }
                 return
             }
-            show(listing, judged, unread: unread, lines: lines, duration: Swift.ContinuousClock.now - start)
+            show(listing, judged, shared: shared, unread: unread, lines: lines, duration: Swift.ContinuousClock.now - start)
         }
 
         private static func empty(_ root: Swift.String) async throws(Fleet::Fleet.Error) {
@@ -301,6 +302,7 @@
         private func show(
             _ listing: Fleet::Fleet.Trap.Listing,
             _ judged: Fleet::Fleet.Reason.Judged,
+            shared: Swift.Set<Source::Source.Identity>,
             unread: [Swift.String],
             lines: Swift.Int,
             duration: Swift.Duration
@@ -308,8 +310,8 @@
             let listed =
                 listing.places.map { ("finding", $0) } + listing.undecided.map { ("undecided", $0) }
                 + listing.stated.map { ("stated", $0) } + listing.harmless.map { ("harmless", $0) }
-            for (list, place) in listed { print(line(list, place, judged)) }
-            for line in Fleet.Application.Reasons.lines(judged, json: json) { print(line) }
+            for (list, place) in listed { print(line(list, place, judged, shared: shared)) }
+            for line in json ? Fleet.Application.Reasons.refused(judged, json: true) : Fleet.Application.Reasons.lines(judged, json: false) { print(line) }
             let partial = listed.count { $0.1.partial }
             let thousandths = lines > 0 ? listing.places.count &* 1000 / lines : 0
             if json {
@@ -320,7 +322,8 @@
                             ("stated", .number(listing.stated.count)), ("harmless", .number(listing.harmless.count)),
                             ("reasons that count in the packages below", .number(listing.below)), ("lines", .number(lines)),
                             ("findings per 1000 lines", .number(thousandths)), ("milliseconds", .number(duration.milliseconds)),
-                            ("unread", .array(unread.map { .string($0) })),
+                        ] + Fleet.Application.Reasons.closing(listed.map(\.0), judged) + [
+                            ("unread", .array(unread.map { .string($0) }))
                         ] + (partial == 0 ? [] : [("only a whole run gives", .number(partial))])
                     ).serialize()
                 )
@@ -333,7 +336,12 @@
             }
         }
 
-        private func line(_ list: Swift.String, _ place: Fleet::Fleet.Trap, _ judged: Fleet::Fleet.Reason.Judged) -> Swift.String {
+        private func line(
+            _ list: Swift.String,
+            _ place: Fleet::Fleet.Trap,
+            _ judged: Fleet::Fleet.Reason.Judged,
+            shared: Swift.Set<Source::Source.Identity>
+        ) -> Swift.String {
             guard json else {
                 let code = place.code.prefix { $0 != "\n" }
                 let rest = place.causes.count > 1 ? " and \(place.causes.dropFirst().count) more" : ""
@@ -348,12 +356,19 @@
                     ("place", .string(cause.place.name)), ("digest", .string(cause.place.digest.description)),
                 ])
             }
+            let head = Fleet.Application.Reasons.place(
+                "traps",
+                list: list,
+                at: place.place,
+                file: place.file.description,
+                line: place.line,
+                code: place.code,
+                shared: shared
+            )
             return JSON.object(
-                [
-                    ("list", .string(list)), ("kind", .string(place.kind.rawValue)), ("file", .string(place.file.description)), ("line", .number(place.line)),
-                    ("column", .number(place.column)), ("code", .string(place.code)), ("reason", .string(place.reason)),
-                    ("place", .string(place.place.name)), ("digest", .string(place.place.digest.description)), ("recorded", .string(judged.said(at: place.place))),
-                    ("below", .array(below)),
+                head + [
+                    ("kind", .string(place.kind.rawValue)), ("column", .number(place.column)), ("reason", .string(place.reason)),
+                    ("recorded", .string(judged.said(at: place.place))), ("below", .array(below)),
                 ] + (place.partial ? [("only a whole run decides its digest", JSON.bool(true))] : [])
             ).serialize()
         }

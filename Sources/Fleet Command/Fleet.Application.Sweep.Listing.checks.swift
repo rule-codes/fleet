@@ -6,7 +6,7 @@
     import Sweep
 
     extension Fleet.Application.Sweep.Listing {
-        static let checks = ["results", "allocations", "validate", "hops", "hidden", "readme", "interface", "coverage", "conformances", "laws", "standard"]
+        static let checks = ["results", "allocations", "validate", "hops", "hidden", "secrets", "readme", "interface", "coverage", "conformances", "laws", "standard"]
 
         func hold() throws(Fleet::Fleet.Error) {
             for file in try Fleet.Application.Sweep.Graph.entries(of: work).sorted()

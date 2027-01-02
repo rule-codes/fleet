@@ -102,6 +102,7 @@
             }
             let date = try await git(["-C", root, "show", "--no-patch", "--format=%cI", "HEAD"])
             _ = try await git(["-C", root, "add", "--update"])
+            _ = try await git(["-C", root, "add", "--", "README.md"])
             if try await git(["-C", root, "status", "--porcelain", "--untracked-files=no"]).isEmpty { return try await git(["-C", root, "rev-parse", "HEAD"]) }
             let identity = ["-c", "user.name=rule", "-c", "user.email=rule@rule.codes", "-c", "commit.gpgsign=false"]
             _ = try await git(

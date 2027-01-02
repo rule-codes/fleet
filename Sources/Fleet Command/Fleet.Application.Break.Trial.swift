@@ -1,4 +1,7 @@
 #if Command
+    internal import Cardinal
+    internal import Tagged
+    internal import Text
     import Test
     import Test_Apple_Stream
     import Test_Coverage
@@ -558,15 +561,15 @@
                         list: state,
                         at: stretch.identity,
                         file: region.file.description,
-                        line: region.start.line,
+                        line: Swift.Int(clamping: region.start.line.underlying),
                         code: stretch.text,
                         shared: shared
                     )
                     print(
                         JSON.object(
                             head + [
-                                ("kind", .string("unrun")), ("column", .number(region.start.column)), ("last line", .number(region.end.line)),
-                                ("last column", .number(region.end.column)), ("recorded", .string(unrun.judged.said(at: stretch.identity))),
+                                ("kind", .string("unrun")), ("column", .number(Swift.Int(bitPattern: region.start.column))), ("last line", .number(Swift.Int(clamping: region.end.line.underlying))),
+                                ("last column", .number(Swift.Int(bitPattern: region.end.column))), ("recorded", .string(unrun.judged.said(at: stretch.identity))),
                             ]
                         ).serialize()
                     )
@@ -607,18 +610,18 @@
 
         private func printed(_ found: Test::Test.Mutation, list: Swift.String, _ outcome: Fleet.Application.Break.Outcome, _ more: [(Swift.String, JSON)]) {
             let text = sources[found.file.description].flatMap { source in
-                source.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(Swift.max(0, found.position.line - 1)).first
+                source.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(Swift.max(0, Swift.Int(clamping: found.position.line.underlying) - 1)).first
             }
             let head = Fleet.Application.Reasons.place(
                 "break",
                 list: list,
                 at: found.identity,
                 file: found.file.description,
-                line: found.position.line,
+                line: Swift.Int(clamping: found.position.line.underlying),
                 code: Swift.String((text ?? "").drop(while: \.isWhitespace)),
                 shared: outcome.shared
             )
-            print(JSON.object(head + [("kind", .string(found.kind.spelled)), ("column", .number(found.position.column)), ("change", .string(found.change))] + more).serialize())
+            print(JSON.object(head + [("kind", .string(found.kind.spelled)), ("column", .number(Swift.Int(bitPattern: found.position.column))), ("change", .string(found.change))] + more).serialize())
         }
 
         func show(_ outcome: Fleet.Application.Break.Outcome, unrun: Unrun? = nil, json: Swift.Bool) {

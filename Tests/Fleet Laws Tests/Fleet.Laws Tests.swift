@@ -1,4 +1,7 @@
 #if Command
+    import Cardinal
+    import Tagged
+    import Text
     import Test
     import Test_Coverage
     import Git
@@ -156,6 +159,26 @@
         }
 
         @Test
+        func `a contract that refines a covered one, or that no covered one requires, stays without a law`() {
+            let library = """
+                public enum Room {}
+
+                extension Room {
+                    @Interface(.concrete)
+                    public struct API: API.Interface { public protocol Interface { func read() -> Int } }
+
+                    @Interface(.concrete)
+                    public struct Uploads: Uploads.Interface { public protocol Interface { func upload() } }
+
+                    public protocol Refined: Room.API.Interface {}
+                }
+                """
+            let support = "extension Room.Laws { public static func reads(_ api: Room.API) -> Bool { true } }"
+            let laws = Fleet.Laws(supports: [(Self.path("Room.Laws.swift"), support)], libraries: [(Self.path("Room.swift"), library)])
+            #expect(Fleet.Laws.Verdict(laws) { _ in true }.lawless.map(\.name) == ["Room.Refined", "Room.Uploads.Interface"])
+        }
+
+        @Test
         func `a function is a law where it answers violations, or is static and answers Bool inside Laws`() {
             let support = """
                 extension Feed.Laws {
@@ -252,11 +275,11 @@
         func `a law ran when the coverage record of its own body was counted`() throws {
             let law = try #require(Self.laws(Self.count).functions.first)
             let body = try #require(law.body)
-            func record(_ line: Swift.Int, _ column: Swift.Int, _ count: Swift.Int, file: Path::Path = "Tests/Support/Feed.Laws.swift") -> Test::Test.Coverage.Function {
+            func record(_ line: Text::Text.Line.Number, _ column: Text::Text.Line.Column, _ count: Cardinal, file: Path::Path = "Tests/Support/Feed.Laws.swift") -> Test::Test.Coverage.Function {
                 .init(target: "Tests/Support", mangled: "$s\(line)\(column)\(count)", file: file, line: line, column: column, count: count)
             }
             #expect(law.count(in: [record(body.line, body.column, 0), record(body.line, body.column, 3)]) == 3)
-            #expect(law.count(in: [record(body.line, body.column + 1, 3), record(body.line, body.column, 3, file: "Other.swift")]) == nil)
+            #expect(law.count(in: [record(body.line, 1, 3), record(body.line, body.column, 3, file: "Other.swift")]) == nil)
         }
     }
 #endif

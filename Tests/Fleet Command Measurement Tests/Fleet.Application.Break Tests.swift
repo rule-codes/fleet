@@ -1,4 +1,7 @@
 #if Command
+    import Cardinal
+    import Tagged
+    import Text
     import Test_Coverage
     import Test_Apple_Stream
     #if os(Linux)
@@ -119,7 +122,7 @@
 
                 var trial = try await Fleet.Application.Break.Trial(root: root, build: "\(root)/.build", bodies: false)
                 let regions = try await trial.regions()
-                #expect(regions.unrun.map(\.start.line).reduce(into: []) { if $0.last != $1 { $0.append($1) } } == [7, 18, 19, 35])
+                #expect(regions.unrun.map(\.start.line).reduce(into: [Text::Text.Line.Number]()) { if $0.last != $1 { $0.append($1) } } == [7, 18, 19, 35])
 
                 let breaks = Test::Test.Mutation.Source(Self.source, file: "Sources/Shapes/Side.swift").mutations
                 let place = try #require(breaks.first { $0.change == "`length > 10`: > became >=" }?.identity)

@@ -264,7 +264,7 @@
                 #expect(throws: (any Swift.Error).self) { try Command.parse(Allocations.self, from: ["--limit", text], initial: .init()) }
             }
             #expect(Allocations().limit.seconds == Benchmark.Suite.limit)
-            #expect(Allocations().limit.quiet == Benchmark.Suite.patience(Benchmark.Suite.limit) + 240)
+            #expect(Allocations().limit.quiet == Swift.Int(Benchmark.Suite.patience(Benchmark.Suite.limit).components.seconds) + 240)
             #expect(Swift.Int(Allocations().repeats) + 1 == Benchmark.Suite.runs)
             #expect(Allocations.Limit(argument: "7")?.argument == "7")
         }

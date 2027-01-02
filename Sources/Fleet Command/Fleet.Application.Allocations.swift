@@ -816,7 +816,7 @@
                 }
             }
             guard removed else {
-                let errors = Benchmark.Suite.Outcome.reasons(build.err + "\n" + build.out, signal: build.signal)
+                let errors = Benchmark.Suite.Outcome.reasons(build.err + "\n" + build.out, signal: build.signal.map { Swift.Int32(truncatingIfNeeded: $0) })
                 let broken = Benchmark.Suite.Outcome.dependencies(build.err + "\n" + build.out, package: source.package)
                 return (false, broken.isEmpty ? .failed(errors) : .notbuilt(broken, errors))
             }

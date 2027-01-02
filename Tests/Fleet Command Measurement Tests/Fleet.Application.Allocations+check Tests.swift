@@ -20,7 +20,7 @@
                 @Suite(.instance, .serialized)
                 struct Performance {
                     static func count(_ body: () -> Void) -> UInt {
-                        Linux.Memory.Allocation.Count.measure(body).calls.rawValue
+                        Linux.Kernel.Memory.Allocation.Count.measure(body).calls.rawValue
                     }
                 }
             #endif

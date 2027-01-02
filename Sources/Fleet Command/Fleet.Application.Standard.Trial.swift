@@ -1,4 +1,5 @@
 #if Command
+    internal import Cardinal
     import Test
     import Test_Apple_Stream
     import Test_Coverage
@@ -123,7 +124,7 @@
                 passed: passed,
                 executed: runs.mapValues { functions in
                     Dictionary(
-                        functions.map { (Fleet::Fleet.Standard.Evidence.function(names[$0.mangled] ?? $0.mangled), $0.count) },
+                        functions.map { (Fleet::Fleet.Standard.Evidence.function(names[$0.mangled] ?? $0.mangled), Swift.Int(clamping: $0.count)) },
                         uniquingKeysWith: Swift.max
                     )
                 },

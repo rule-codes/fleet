@@ -676,6 +676,8 @@ let package = Package(
             name: "Fleet Coverage Tests",
             dependencies: [
                 .target(name: "Fleet Test Support"),
+                .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Coverage"),
                 .target(name: "Fleet"),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
@@ -717,6 +719,9 @@ let package = Package(
         .target(
             name: "Fleet Laws",
             dependencies: [
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
+                .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
@@ -734,6 +739,9 @@ let package = Package(
             name: "Fleet Laws Tests",
             dependencies: [
                 .target(name: "Fleet Test Support"),
+                .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
+                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
+                .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Laws"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
@@ -922,6 +930,8 @@ let package = Package(
         .target(
             name: "Fleet Command",
             dependencies: [
+                .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
+                .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark Suite", package: "benchmark", condition: .when(traits: ["Command"])),
@@ -1143,6 +1153,7 @@ let package = Package(
             name: "Fleet Command Measurement Tests",
             dependencies: [
                 .target(name: "Fleet Test Support"),
+                .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark Suite", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),

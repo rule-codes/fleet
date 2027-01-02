@@ -1,4 +1,6 @@
 #if Command
+    internal import Cardinal
+    internal import Text
     internal import Test
     internal import Test_Apple_Stream
     internal import Test_Coverage
@@ -186,7 +188,7 @@
                             print(
                                 JSON.object([
                                     ("target", .string(function.target)), ("function", .string(function.name)), ("file", .string(function.file.description)),
-                                    ("line", .number(function.line)), ("reason", .string(exception.spelled)), ("state", .string("exception")),
+                                    ("line", .number(Swift.Int(clamping: function.line.underlying))), ("reason", .string(exception.spelled)), ("state", .string("exception")),
                                 ]).serialize()
                             )
                             continue
@@ -194,7 +196,7 @@
                         print(
                             JSON.object([
                                 ("target", .string(function.target)), ("function", .string(function.name)), ("file", .string(function.file.description)),
-                                ("line", .number(function.line)), ("count", .number(function.count)),
+                                ("line", .number(Swift.Int(clamping: function.line.underlying))), ("count", .number(Swift.Int(clamping: function.count))),
                                 ("state", .string(function.count > 0 ? "executed" : "never executed")),
                             ]).serialize()
                         )

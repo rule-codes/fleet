@@ -1,4 +1,7 @@
 #if Command && os(Linux)
+    import Cardinal
+    import Tagged
+    import Text
     import Fleet_Command_Test_Support
     import Test_Apple_Stream
     import Test

@@ -57,6 +57,10 @@
                     "xcrun",
                     #"case "$*" in "-f swift") echo '\#(folder)/bin/swift' ;; "-f xctest") echo '\#(folder)/bin/xctest' ;; *) PATH=${PATH#*:}; export PATH; exec xcrun "$@" ;; esac"#
                 )
+                try await stage.program(
+                    "#!/bin/sh\nfor word; do shift; case \"$word\" in DYLD_INSERT_LIBRARIES=*) ;; *) set -- \"$@\" \"$word\" ;; esac; done\nexec /usr/bin/env \"$@\"\n",
+                    at: "bin/env"
+                )
                 try await stage.program("#!/bin/sh\nexec \"$3/Contents/MacOS/$(basename \"$3\" .xctest)\" \"$2\"\n", at: "toolchain/bin/xctest")
                 try await stage.program("#!/bin/sh\nexec \"$5\" --testing-library \"$7\" --filter \"$4\"\n", at: "toolchain/libexec/swift/pm/swiftpm-testing-helper")
             }

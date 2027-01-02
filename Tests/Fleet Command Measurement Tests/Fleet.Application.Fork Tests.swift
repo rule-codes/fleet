@@ -12,11 +12,12 @@
     import Fleet_Fork
     import Fleet_Source
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Fork Tests` {
+    @Suite(.instance) struct `Fleet.Application.Fork Tests` {
         typealias Fork = Fleet.Application.Fork
         typealias Issue = Fleet.Application.Issue
 
@@ -160,13 +161,15 @@
                 let stage = try Fleet.Application.Stage()
                 #expect(try Fork.work("\(stage.root)/given", tool: "own", for: "a/b") == "\(stage.root)/given/a-b")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Environment.write("TMPDIR", to: "\(root)/")
-                    #expect(try Fleet.Application.Fork.work("", tool: "own", for: "a/b") == "\(root)/rule-fork-own/a-b")
-                    try Environment.write.unset("TMPDIR")
-                    let name = Swift.String(root.dropFirst())
-                    let folder = try Fleet.Application.Fork.work("", tool: "own", for: name)
-                    #expect(folder.hasSuffix("/tmp/rule-fork-own/\(name.replacing("/", with: "-"))"))
-                    Fleet.Application.Sweep.remove(folder)
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try Environment.write("TMPDIR", to: "\(root)/")
+                        #expect(try Fleet.Application.Fork.work("", tool: "own", for: "a/b") == "\(root)/rule-fork-own/a-b")
+                        try Environment.write.unset("TMPDIR")
+                        let name = Swift.String(root.dropFirst())
+                        let folder = try Fleet.Application.Fork.work("", tool: "own", for: name)
+                        #expect(folder.hasSuffix("/tmp/rule-fork-own/\(name.replacing("/", with: "-"))"))
+                        Fleet.Application.Sweep.remove(folder)
+                    }
                 }
             }
 
@@ -230,25 +233,27 @@
                 try stage.write(Self.inventory(#"{"repository": "rule-codes/box", "class": "atom"}"#), to: "inventory.json")
                 try stage.tool("gh", "echo open")
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    typealias Fork = Fleet.Application.Fork
-                    let subject = Fleet::Fleet.Fork.Oracle.Subject(
-                        repository: .init(owner: "rule-forks", name: "a-m"),
-                        revision: try Fleet.Application.Sweep.Head(sha: Swift.String(repeating: "a", count: 40)).commit(of: ""),
-                        upstream: "a/m",
-                        matches: "1.0.0"
-                    )
-                    let accepted = Fleet::Fleet.Fork.Accepted(stated: ["wrong `A`: x", "fallback `B.b`: outside/box#7", "fallback `C.c`: rule-codes/box#7"])
-                    let stale = Fleet::Fleet.Fork.Difference(kind: .fallback, subject: "S", number: 9, text: "stale")
-                    let lines = Fork.lines(accepted, stale: [stale], of: subject)
-                    #expect(lines == ([stale] + accepted.faulty).map { $0.json(of: subject).serialize() + "\n" }.joined())
-                    let unfinished = try await Fork.unfinished(accepted, of: subject, inventory: "\(root)/inventory.json", tool: "own")
-                    #expect(unfinished.failed)
-                    #expect(unfinished.lines.hasSuffix("\n"))
-                    #expect(unfinished.lines.contains("outside/box#7"))
-                    let finished = try await Fork.unfinished(.init(), of: subject, inventory: "\(root)/gone.json", tool: "own")
-                    #expect(finished.lines.isEmpty && !finished.failed)
-                    Fork.tell("Working copy of https://a/b resolved at main (1)\nBuilding\n")
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        typealias Fork = Fleet.Application.Fork
+                        let subject = Fleet::Fleet.Fork.Oracle.Subject(
+                            repository: .init(owner: "rule-forks", name: "a-m"),
+                            revision: try Fleet.Application.Sweep.Head(sha: Swift.String(repeating: "a", count: 40)).commit(of: ""),
+                            upstream: "a/m",
+                            matches: "1.0.0"
+                        )
+                        let accepted = Fleet::Fleet.Fork.Accepted(stated: ["wrong `A`: x", "fallback `B.b`: outside/box#7", "fallback `C.c`: rule-codes/box#7"])
+                        let stale = Fleet::Fleet.Fork.Difference(kind: .fallback, subject: "S", number: 9, text: "stale")
+                        let lines = Fork.lines(accepted, stale: [stale], of: subject)
+                        #expect(lines == ([stale] + accepted.faulty).map { $0.json(of: subject).serialize() + "\n" }.joined())
+                        let unfinished = try await Fork.unfinished(accepted, of: subject, inventory: "\(root)/inventory.json", tool: "own")
+                        #expect(unfinished.failed)
+                        #expect(unfinished.lines.hasSuffix("\n"))
+                        #expect(unfinished.lines.contains("outside/box#7"))
+                        let finished = try await Fork.unfinished(.init(), of: subject, inventory: "\(root)/gone.json", tool: "own")
+                        #expect(finished.lines.isEmpty && !finished.failed)
+                        Fork.tell("Working copy of https://a/b resolved at main (1)\nBuilding\n")
+                    }
                 }
                 let said = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self).split(separator: "\n")
                 #expect(said.count { $0.hasPrefix("difference ") } == 4)
@@ -284,38 +289,40 @@
                 try stage.write("## What is kept from it\n\n- `Sources/M`: the same\n", to: "fork/README.md")
                 try stage.write("public struct Kept {}\n", to: "fork/Sources/M/M.swift")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, head = head as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    let fork = Fleet::Fleet.Repository.Standing(kind: "fork")
-                    let repository = Fleet::Fleet.Repository.Slug(owner: "rule-forks", name: "a-m")
-                    let url = "file://\(root)/upstream"
-                    let whole = Fleet.Application.Fork.standing(
-                        fork,
-                        of: .init(repository: repository, upstream: url, matches: "1.0.0", baseline: head),
-                        at: "\(root)/fork"
-                    )
-                    #expect(whole.line == nil)
-                    #expect(whole.standing.defaults == ["A"])
-                    let expected = Fleet::Fleet.Source.Surface.upstream(
-                        of: [(path: "Sources/M/M.swift", text: "public struct Kept {}\n")],
-                        beside: ["Package.swift", "Sources/M/M.swift"],
-                        in: ["Sources/M": "M"]
-                    )
-                    var surface = try #require(whole.standing.upstream)
-                    #expect(surface.kept == ["Sources/M/M.swift"])
-                    surface.kept = expected.kept
-                    #expect(surface == expected)
-                    for folder in ["upstream", "baseline"] {
-                        #expect(try !File.System.Stat.exists(at: Fleet.Application.Compose.path("\(root)/rule-fork-\(folder)/rule-forks-a-m")))
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        let fork = Fleet::Fleet.Repository.Standing(kind: "fork")
+                        let repository = Fleet::Fleet.Repository.Slug(owner: "rule-forks", name: "a-m")
+                        let url = "file://\(root)/upstream"
+                        let whole = Fleet.Application.Fork.standing(
+                            fork,
+                            of: .init(repository: repository, upstream: url, matches: "1.0.0", baseline: head),
+                            at: "\(root)/fork"
+                        )
+                        #expect(whole.line == nil)
+                        #expect(whole.standing.defaults == ["A"])
+                        let expected = Fleet::Fleet.Source.Surface.upstream(
+                            of: [(path: "Sources/M/M.swift", text: "public struct Kept {}\n")],
+                            beside: ["Package.swift", "Sources/M/M.swift"],
+                            in: ["Sources/M": "M"]
+                        )
+                        var surface = try #require(whole.standing.upstream)
+                        #expect(surface.kept == ["Sources/M/M.swift"])
+                        surface.kept = expected.kept
+                        #expect(surface == expected)
+                        for folder in ["upstream", "baseline"] {
+                            #expect(try !File.System.Stat.exists(at: Fleet.Application.Compose.path("\(root)/rule-fork-\(folder)/rule-forks-a-m")))
+                        }
+                        let bare = Fleet.Application.Fork.standing(
+                            fork,
+                            of: .init(repository: repository, upstream: url, matches: "1.0.0", baseline: head),
+                            at: "\(root)/gone"
+                        )
+                        #expect(bare.standing.upstream?.kept == [])
+                        let atom = Fleet::Fleet.Repository.Standing(kind: "atom")
+                        #expect(Fleet.Application.Fork.standing(atom, of: .init(repository: repository), at: root).standing == atom)
+                        #expect(Fleet.Application.Fork.standing(fork, of: nil, at: root).line == nil)
                     }
-                    let bare = Fleet.Application.Fork.standing(
-                        fork,
-                        of: .init(repository: repository, upstream: url, matches: "1.0.0", baseline: head),
-                        at: "\(root)/gone"
-                    )
-                    #expect(bare.standing.upstream?.kept == [])
-                    let atom = Fleet::Fleet.Repository.Standing(kind: "atom")
-                    #expect(Fleet.Application.Fork.standing(atom, of: .init(repository: repository), at: root).standing == atom)
-                    #expect(Fleet.Application.Fork.standing(fork, of: nil, at: root).line == nil)
                 }
             }
 
@@ -381,42 +388,44 @@
                 try stage.write("struct Added {}\n", to: "fork/Kit/Tests/Added.swift")
                 let head = try await stage.repository("upstream")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, head = head as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    let row = Fleet::Fleet.Inventory.Row(
-                        repository: .init(owner: "rule-forks", name: "a-m"),
-                        upstream: "file://\(root)/upstream",
-                        baseline: head
-                    )
-                    let found = Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: "\(root)/fork")
-                    #expect(found.standing.upstream?.kept == ["Kit/Tests/Unchanged.swift"])
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        let row = Fleet::Fleet.Inventory.Row(
+                            repository: .init(owner: "rule-forks", name: "a-m"),
+                            upstream: "file://\(root)/upstream",
+                            baseline: head
+                        )
+                        let found = Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: "\(root)/fork")
+                        #expect(found.standing.upstream?.kept == ["Kit/Tests/Unchanged.swift"])
 
-                    let files = ["Kit/Tests/Unchanged.swift", "Kit/Tests/Changed.swift", "Kit/Tests/Added.swift"]
-                    let findings = ["real clock", "test run trait"].flatMap { rule in
-                        files.map { file in
-                            Lint.Check.Finding(
-                                rule: .init(engine: .init("swift-linter"), token: rule),
-                                diagnostic: .init(
-                                    location: .init(fileID: file, filePath: "\(root)/fork/\(file)", line: 1, column: 1),
-                                    severity: .warning,
-                                    identifier: rule,
-                                    message: rule
-                                ),
-                                repair: .unavailable(.init(code: "unavailable", detail: file))
-                            )
+                        let files = ["Kit/Tests/Unchanged.swift", "Kit/Tests/Changed.swift", "Kit/Tests/Added.swift"]
+                        let findings = ["real clock", "test run trait"].flatMap { rule in
+                            files.map { file in
+                                Lint.Check.Finding(
+                                    rule: .init(engine: .init("swift-linter"), token: rule),
+                                    diagnostic: .init(
+                                        location: .init(fileID: file, filePath: "\(root)/fork/\(file)", line: 1, column: 1),
+                                        severity: .warning,
+                                        identifier: rule,
+                                        message: rule
+                                    ),
+                                    repair: .unavailable(.init(code: "unavailable", detail: file))
+                                )
+                            }
                         }
+                        let revision = Swift.String(repeating: "a", count: 40)
+                        let measurement = Lint.Check.Measurement(
+                            engine: .init("swift-linter"),
+                            subject: .init(identity: "rule-forks/a-m@\(revision)", root: "\(root)/fork", artifacts: []),
+                            rules: .init(active: [], applicable: []),
+                            files: files.map { "\(root)/fork/\($0)" },
+                            verdict: .findings(findings)
+                        )
+                        let application = Fleet::Fleet.Source.Application(standing: found.standing)
+                        let passed = application.passing([measurement], root: "\(root)/fork/").flatMap(\.suppressions)
+                        #expect(passed.map(\.rule.token) == ["real clock", "test run trait"])
+                        #expect(passed.allSatisfy { $0.diagnostic.location.file.path?.string.hasSuffix("/Unchanged.swift") == true })
                     }
-                    let revision = Swift.String(repeating: "a", count: 40)
-                    let measurement = Lint.Check.Measurement(
-                        engine: .init("swift-linter"),
-                        subject: .init(identity: "rule-forks/a-m@\(revision)", root: "\(root)/fork", artifacts: []),
-                        rules: .init(active: [], applicable: []),
-                        files: files.map { "\(root)/fork/\($0)" },
-                        verdict: .findings(findings)
-                    )
-                    let application = Fleet::Fleet.Source.Application(standing: found.standing)
-                    let passed = application.passing([measurement], root: "\(root)/fork/").flatMap(\.suppressions)
-                    #expect(passed.map(\.rule.token) == ["real clock", "test run trait"])
-                    #expect(passed.allSatisfy { $0.diagnostic.location.file.path?.string.hasSuffix("/Unchanged.swift") == true })
                 }
             }
 
@@ -425,26 +434,28 @@
                 let (stage, _) = try await Self.upstream("let package = Package(name: \"m\", traits: traits)")
                 try stage.write(#"{"traits": [{"name": "default", "enabledTraits": ["B"]}]}"#, to: "answers/dump")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
-                    let fork = Fleet::Fleet.Repository.Standing(kind: "fork")
-                    let url = "file://\(root)/upstream"
-                    func standing(upstream: Swift.String?, matches: Swift.String?, baseline: Swift.String? = nil) -> (defaults: Swift.Set<Swift.String>?, lines: [Swift.Substring]) {
-                        let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: upstream, matches: matches, baseline: baseline)
-                        let found = Fleet.Application.Fork.standing(fork, of: row, at: root)
-                        return (found.standing.defaults, (found.line ?? "").split(separator: "\n"))
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
+                        let fork = Fleet::Fleet.Repository.Standing(kind: "fork")
+                        let url = "file://\(root)/upstream"
+                        func standing(upstream: Swift.String?, matches: Swift.String?, baseline: Swift.String? = nil) -> (defaults: Swift.Set<Swift.String>?, lines: [Swift.Substring]) {
+                            let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: upstream, matches: matches, baseline: baseline)
+                            let found = Fleet.Application.Fork.standing(fork, of: row, at: root)
+                            return (found.standing.defaults, (found.line ?? "").split(separator: "\n"))
+                        }
+                        let unstated = "rule codes lint: cannot read an upstream's default traits: rule.codes' inventory states no upstream and matched version for rule-forks/a-m"
+                        let unmeasured = "rule codes lint: rule.codes' inventory states no baseline of \(url), so findings on its API count"
+                        #expect(standing(upstream: nil, matches: "1.0.0").lines == [Swift.Substring(unstated)])
+                        #expect(standing(upstream: url, matches: nil).lines == [Swift.Substring(unstated), Swift.Substring(unmeasured)])
+                        let computed = standing(upstream: url, matches: "1.0.0")
+                        #expect(computed.defaults == ["B"])
+                        #expect(computed.lines == [Swift.Substring(unmeasured)])
+                        let gone = standing(upstream: url, matches: "9.0.0", baseline: "main").lines
+                        #expect(gone.first?.hasPrefix("rule codes lint: cannot read the default traits of \(url) 9.0.0: ") == true)
+                        #expect(gone.last?.hasPrefix("rule codes lint: cannot read \(url) at main, so findings on its API count: ") == true)
+                        Fleet.Application.Sweep.remove("\(root)/answers/dump")
+                        #expect(standing(upstream: url, matches: "1.0.0").lines.first == "rule codes lint: \(url) 1.0.0 states no one list of default traits")
                     }
-                    let unstated = "rule codes lint: cannot read an upstream's default traits: rule.codes' inventory states no upstream and matched version for rule-forks/a-m"
-                    let unmeasured = "rule codes lint: rule.codes' inventory states no baseline of \(url), so findings on its API count"
-                    #expect(standing(upstream: nil, matches: "1.0.0").lines == [Swift.Substring(unstated)])
-                    #expect(standing(upstream: url, matches: nil).lines == [Swift.Substring(unstated), Swift.Substring(unmeasured)])
-                    let computed = standing(upstream: url, matches: "1.0.0")
-                    #expect(computed.defaults == ["B"])
-                    #expect(computed.lines == [Swift.Substring(unmeasured)])
-                    let gone = standing(upstream: url, matches: "9.0.0", baseline: "main").lines
-                    #expect(gone.first?.hasPrefix("rule codes lint: cannot read the default traits of \(url) 9.0.0: ") == true)
-                    #expect(gone.last?.hasPrefix("rule codes lint: cannot read \(url) at main, so findings on its API count: ") == true)
-                    Fleet.Application.Sweep.remove("\(root)/answers/dump")
-                    #expect(standing(upstream: url, matches: "1.0.0").lines.first == "rule codes lint: \(url) 1.0.0 states no one list of default traits")
                 }
             }
 
@@ -452,10 +463,12 @@
             func `an upstream without a manifest is said to have none`() async throws {
                 let (stage, _) = try await Self.upstream("")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: "file://\(root)/upstream", matches: "1.0.0")
-                    let found = Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: root)
-                    #expect(found.line?.hasPrefix("rule codes lint: file://\(root)/upstream 1.0.0 has no readable Package.swift\n") == true)
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: "file://\(root)/upstream", matches: "1.0.0")
+                        let found = Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: root)
+                        #expect(found.line?.hasPrefix("rule codes lint: file://\(root)/upstream 1.0.0 has no readable Package.swift\n") == true)
+                    }
                 }
             }
 
@@ -465,12 +478,14 @@
                 try stage.write("import Foundation\npublic struct Kit {}\n", to: "upstream/Sources/Kit/Kit.swift")
                 let head = try await stage.repository("upstream")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, head = head as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: "file://\(root)/upstream", baseline: head)
-                    let found = Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: "\(root)/upstream")
-                    let surface = try #require(found.standing.upstream)
-                    #expect(surface.folders == [:])
-                    #expect(surface.imports == ["Kit": ["Foundation"]])
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: "file://\(root)/upstream", baseline: head)
+                        let found = Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: "\(root)/upstream")
+                        let surface = try #require(found.standing.upstream)
+                        #expect(surface.folders == [:])
+                        #expect(surface.imports == ["Kit": ["Foundation"]])
+                    }
                 }
             }
 
@@ -481,19 +496,21 @@
                 try stage.write("let traits = 1", to: "other/Package@swift-6.4.swift")
                 try stage.write("traits", to: "text/Package.md")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
-                    typealias Fork = Fleet.Application.Fork
-                    #expect(try await !Fork.declares("\(root)/upstream"))
-                    #expect(try await !Fork.declares("\(root)/text"))
-                    #expect(try await Fork.declares("\(root)/other"))
-                    try Fleet.Application.Compose.write("{\"traits\": []}", at: "\(root)/answers/dump")
-                    #expect(try await !Fork.declares("\(root)/other"))
-                    try Fleet.Application.Compose.write("no object", at: "\(root)/answers/dump")
-                    let torn = await #expect(throws: Fleet.Error.self) { try await Fork.dumped("\(root)/other") }
-                    #expect(torn.map { "\($0)".contains("swift package dump-package in \(root)/other wrote no JSON: ") } == true)
-                    Fleet.Application.Sweep.remove("\(root)/answers/dump")
-                    let failed = await #expect(throws: Fleet.Error.self) { try await Fork.dumped("\(root)/other") }
-                    #expect(failed.map { "\($0)".contains("swift package dump-package in \(root)/other exited with 1") } == true)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
+                        typealias Fork = Fleet.Application.Fork
+                        #expect(try await !Fork.declares("\(root)/upstream"))
+                        #expect(try await !Fork.declares("\(root)/text"))
+                        #expect(try await Fork.declares("\(root)/other"))
+                        try Fleet.Application.Compose.write("{\"traits\": []}", at: "\(root)/answers/dump")
+                        #expect(try await !Fork.declares("\(root)/other"))
+                        try Fleet.Application.Compose.write("no object", at: "\(root)/answers/dump")
+                        let torn = await #expect(throws: Fleet.Error.self) { try await Fork.dumped("\(root)/other") }
+                        #expect(torn.map { "\($0)".contains("swift package dump-package in \(root)/other wrote no JSON: ") } == true)
+                        Fleet.Application.Sweep.remove("\(root)/answers/dump")
+                        let failed = await #expect(throws: Fleet.Error.self) { try await Fork.dumped("\(root)/other") }
+                        #expect(failed.map { "\($0)".contains("swift package dump-package in \(root)/other exited with 1") } == true)
+                    }
                 }
             }
 
@@ -501,9 +518,11 @@
             func `without swift no default traits are read`() async throws {
                 let (stage, _) = try await Self.upstream("let package = Package(name: \"m\", traits: traits)")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: "file://\(root)/upstream", matches: "1.0.0")
-                    #expect(Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: root).standing.defaults == nil)
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        let row = Fleet::Fleet.Inventory.Row(repository: .init(owner: "rule-forks", name: "a-m"), upstream: "file://\(root)/upstream", matches: "1.0.0")
+                        #expect(Fleet.Application.Fork.standing(.init(kind: "fork"), of: row, at: root).standing.defaults == nil)
+                    }
                 }
             }
         #endif

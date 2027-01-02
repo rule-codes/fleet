@@ -3,11 +3,12 @@
     import Fleet
     import Fleet_CI_Canon
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.CI.Command+run Tests` {
+    @Suite(.instance, .hang) struct `Fleet.CI.Command+run Tests` {
         typealias Stage = Fleet.Application.Stage
 
         static func ci(_ stage: Stage, _ arguments: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Stage.Ended {

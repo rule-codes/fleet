@@ -4,6 +4,7 @@
     import Environment
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -75,17 +76,19 @@
                 processExitsWith: .exitCode(code),
                 observing: [\.standardOutputContent, \.standardErrorContent]
             ) { [scene = scene as Scene, stated = stated as Stated] in
-                try scene.enter()
-                try Scene.redirect("file://\(scene.root)/origin/")
-                try Environment.write("RUNNER_TEMP", to: scene.root)
-                try Environment.write("GITHUB_RUN_ID", to: "42")
-                try Environment.write("GITHUB_ENV", to: "\(scene.root)/env")
-                try Environment.write("GITHUB_EVENT_PATH", to: stated.event ? "\(scene.root)/event.json" : "")
-                if stated.isBare {
-                    for name in ["RUNNER_TEMP", "GITHUB_RUN_ID", "GITHUB_ENV"] { try Environment.write.unset(name) }
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    try Scene.redirect("file://\(scene.root)/origin/")
+                    try Environment.write("RUNNER_TEMP", to: scene.root)
+                    try Environment.write("GITHUB_RUN_ID", to: "42")
+                    try Environment.write("GITHUB_ENV", to: "\(scene.root)/env")
+                    try Environment.write("GITHUB_EVENT_PATH", to: stated.event ? "\(scene.root)/event.json" : "")
+                    if stated.isBare {
+                        for name in ["RUNNER_TEMP", "GITHUB_RUN_ID", "GITHUB_ENV"] { try Environment.write.unset(name) }
+                    }
+                    var command = Macos(task: stated.task, only: stated.only, into: stated.into.isEmpty ? "" : "\(scene.root)/\(stated.into)", built: "0123456789", rule: "\(scene.root)/bin/rule")
+                    try await command.run()
                 }
-                var command = Macos(task: stated.task, only: stated.only, into: stated.into.isEmpty ? "" : "\(scene.root)/\(stated.into)", built: "0123456789", rule: "\(scene.root)/bin/rule")
-                try await command.run()
             }
             let result = try #require(ended)
             return (Swift.String(decoding: result.standardOutputContent, as: Swift.UTF8.self), Swift.String(decoding: result.standardErrorContent, as: Swift.UTF8.self))

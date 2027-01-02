@@ -1,13 +1,14 @@
 #if Command
     import Fleet
     import Git
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Compare
 
     extension Fleet.Compare {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             static let source = """
                 extension Host.Name {
                     init(lowercasing text: String) {

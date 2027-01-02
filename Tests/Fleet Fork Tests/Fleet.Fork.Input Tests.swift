@@ -2,11 +2,12 @@
     import Git
     import JSON
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Fork
 
-    @Suite struct `Fleet.Fork.Input Tests` {
+    @Suite(.instance) struct `Fleet.Fork.Input Tests` {
         typealias Input = Fleet.Fork.Input
         typealias Answers = Fleet.Fork.Input.Answers
 

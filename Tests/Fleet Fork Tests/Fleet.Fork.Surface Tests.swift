@@ -4,12 +4,13 @@
     import Git
     import JSON
     import Fleet
+    import Fleet_Test_Support
     import Testing
     import Text
 
     @testable import Fleet_Fork
 
-    @Suite struct `Fleet.Fork.Surface Tests` {
+    @Suite(.instance) struct `Fleet.Fork.Surface Tests` {
         typealias Surface = Fleet.Fork.Surface
         typealias Symbol = Compiler.Symbol
 

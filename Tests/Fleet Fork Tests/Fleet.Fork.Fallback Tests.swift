@@ -2,11 +2,12 @@
     import Git
     import JSON
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Fork
 
-    @Suite struct `Fleet.Fork.Fallback Tests` {
+    @Suite(.instance) struct `Fleet.Fork.Fallback Tests` {
         typealias Accepted = Fleet.Fork.Accepted
         typealias Fallback = Fleet.Fork.Fallback
         typealias Oracle = Fleet.Fork.Oracle

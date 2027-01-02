@@ -6,11 +6,12 @@
     import Fleet
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Fork.Follow Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Fork.Follow Tests` {
         struct Fixture {
             let root: File.Directory
             let upstream: Swift.String
@@ -283,9 +284,11 @@
                 try await fixture.git(["config", "user.name", "Rule Tests"], at: fixture.fork)
                 try await fixture.git(["config", "user.email", "workspace@swift.institute"], at: fixture.fork)
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = "\(fixture.root.path)" as Swift.String] in
-                    try Scene(root: root).enter("fork")
-                    var follow = Fleet.Application.Fork.Follow(tag: "1.1.0", work: "\(root)/work", inventory: "\(root)/placement.json")
-                    try await follow.run()
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Scene(root: root).enter("fork")
+                        var follow = Fleet.Application.Fork.Follow(tag: "1.1.0", work: "\(root)/work", inventory: "\(root)/placement.json")
+                        try await follow.run()
+                    }
                 }
                 let out = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self)
                 #expect(out.hasPrefix("rule codes fork follow: rule-forks/outside-box from \(fixture.upstream) 1.0.0 to 1.1.0, commit "))

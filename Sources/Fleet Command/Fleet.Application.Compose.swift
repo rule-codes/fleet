@@ -57,16 +57,16 @@
                 abstract: "Write one package that builds and tests a list of repositories.",
                 discussion: """
                     Each argument is a directory that holds a Package.swift, or the name of a repository in \
-                    rule-codes, which is cloned into <directory>/checkouts unless it is there already. The package \
+                    \(Fleet.organization), which is cloned into <directory>/checkouts unless it is there already. The package \
                     is written into --into (default: composition). In that directory, swift build builds every \
                     target of every repository, its executables too, and swift test runs every test: each repository's tests are one \
                     test target, named "<repository>-composed", so a failing run names its repository, and a \
                     compiler's message carries the path of the checkout. A dependency on a repository of the list \
                     is taken from its checkout; any other dependency is fetched from the address its manifest \
-                    states. A repository of rule-codes that one of the list takes from its address and that the list \
+                    states. A repository of \(Fleet.organization) that one of the list takes from its address and that the list \
                     does not name is cloned and added, and named, because a fetched package that names one of the \
                     list by address keeps SwiftPM 6.4 from ever loading the graph; --test stops, with the names, when \
-                    a fetched package outside rule-codes does so. Every trait a repository declares is on, because a test of a target behind a trait needs \
+                    a fetched package outside \(Fleet.organization) does so. Every trait a repository declares is on, because a test of a target behind a trait needs \
                     it; one graph has one set of traits for each package, so when a trait of one repository breaks \
                     another, --without-traits <repository> turns on that repository's default traits only, and \
                     --default-traits does so for all. A repository that treats warnings as errors stops the build at its first \
@@ -238,7 +238,7 @@
                     name: "repositories",
                     placeholder: "repository",
                     arity: .atLeast(1),
-                    help: .init(abstract: "A checkout's directory, or the name of a repository in rule-codes.")
+                    help: .init(abstract: "A checkout's directory, or the name of a repository in \(Fleet.organization).")
                 )
             }
         }

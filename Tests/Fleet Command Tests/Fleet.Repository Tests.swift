@@ -6,12 +6,13 @@
     import Process
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Repository {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             static let moved = Fleet.Inventory(rows: [
                 .init(repository: .init(owner: "rule-works", name: "coordination"), kind: "product"),
                 .init(repository: .init(owner: "rule-codes", name: "rule"), kind: "composition"),

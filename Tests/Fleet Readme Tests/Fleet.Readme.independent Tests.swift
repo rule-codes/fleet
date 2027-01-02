@@ -2,9 +2,10 @@
     import Fleet
     import Fleet_Laws
     import Fleet_Readme
+    import Fleet_Test_Support
     import Testing
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Readme.independent Tests` {
         static func line(_ name: Swift.String, of owner: Swift.String = "rule-codes", kind: Swift.String? = "standard", product: Swift.String) -> Swift.String? {
             let repository = Fleet.Repository.Slug(owner: owner, name: name)

@@ -11,12 +11,13 @@
     import Fleet_Shader
     import Fleet_Policy
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Package.Run {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             static let warning = "warning: '--build-system native' has been deprecated and will be removed in a future release"
 
             @Test
@@ -644,7 +645,7 @@
             try stage.write(#"{"parts": [{"id": "g", "tested": [], "members": [], "files": 0}]}"#, to: "plan.json")
             try stage.tool("curl", "exit 22")
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                try await Fleet.Policy.$current.withValue(.tested) {
+                try await Fleet.Policy.tested.bound {
                     try Fleet.Application.Stage.enter(root)
                     var run = try Fleet.Application.Sweep.Package.Run(.init(platform: "embedded", part: "g", work: root))
                     try await run.equip(logs: root)

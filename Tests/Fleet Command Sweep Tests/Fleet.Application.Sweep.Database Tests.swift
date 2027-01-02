@@ -5,6 +5,7 @@
     import Fleet
     import Synchronization
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -63,11 +64,13 @@
                     try stage.tool("docker", "case \"$*\" in *pg_isready*) exit 1;; logs*) echo 'no space';; esac")
                     let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardOutputContent, \.standardErrorContent]) {
                         [root = stage.root as Swift.String, variables = Self.variables as [Swift.String: Swift.String], isCancelled = isCancelled as Swift.Bool] in
-                        try Fleet.Application.Stage.enter(root, variables)
-                        let clock = Fleet.Application.Stage.Still(isCancelled: isCancelled)
-                        let code = try await Fleet.Application.Sweep.Database(image: "i").start(clock: clock)
-                        #expect(clock.slept.withLock { $0 } == Swift.Array(repeating: .seconds(1), count: isCancelled ? 0 : 60))
-                        Process.Exit.normal(code)
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, variables)
+                            let clock = Fleet.Application.Stage.Still(isCancelled: isCancelled)
+                            let code = try await Fleet.Application.Sweep.Database(image: "i").start(clock: clock)
+                            #expect(clock.slept.withLock { $0 } == Swift.Array(repeating: .seconds(1), count: isCancelled ? 0 : 60))
+                            Process.Exit.normal(code)
+                        }
                     }
                     let ended = try #require(result)
                     #expect(Swift.String(decoding: ended.standardOutputContent, as: Swift.UTF8.self) == "no space\n")

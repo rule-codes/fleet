@@ -10,12 +10,13 @@
     import Fleet_Sweep
     import Sweep
     import Synchronization
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Release Tests` {
+    @Suite(.instance) struct `Fleet.Application.Release Tests` {
         typealias Release = Fleet.Application.Release
 
         static func refusals(_ dependencies: Swift.String, after more: Swift.String = "") async throws -> [Swift.String] {

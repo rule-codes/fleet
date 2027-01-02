@@ -54,7 +54,7 @@
             case .qualifying: nil
             case .refused(let name): "its licence is \(name), which is never forked (F1)"
             case .absent: "it has no licence, and a package without one is never forked (F1)"
-            case .custom(let name): "its licence is \(name), which does not qualify by itself (F1): read it in full, and ask Coen with what it demands"
+            case .custom(let name): "its licence is \(name), which does not qualify by itself (F1): read it in full, and ask the owner with what it demands"
             }
         }
     }

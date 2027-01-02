@@ -6,6 +6,7 @@
     import Git_Client
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -55,10 +56,12 @@
                 let (root, failing, notes) = (stage.root, expected.failing, expected.notes)
                 await #expect(processExitsWith: .success, sourceLocation: sourceLocation) {
                     [root = root as Swift.String, failing = failing as [Swift.String], notes = notes as [Swift.String]] in
-                    try Stage.enter(root)
-                    let counted = await Counted.measure(at: try Fleet.Application.Compose.path("\(root)/core"), git: Git.Client(executable: "\(root)/git"))
-                    #expect(counted.failing == failing)
-                    #expect(counted.notes == notes)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Stage.enter(root)
+                        let counted = await Counted.measure(at: try Fleet.Application.Compose.path("\(root)/core"), git: Git.Client(executable: "\(root)/git"))
+                        #expect(counted.failing == failing)
+                        #expect(counted.notes == notes)
+                    }
                 }
             }
 

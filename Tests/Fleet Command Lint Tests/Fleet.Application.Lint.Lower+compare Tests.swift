@@ -6,12 +6,13 @@
     import Fleet
     import Fleet_Compare
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Lint.Lower.Test {
-        @Suite(.hang) struct `Compare Test` {
+        @Suite(.instance, .hang) struct `Compare Test` {
             typealias Lower = Fleet.Application.Lint.Lower
             typealias Fixture = Fleet.Application.Lint.Comparison.Fixture
 
@@ -172,10 +173,12 @@
                 let root = stage.root
                 try stage.tool("curl", #"case "$*" in *good*) echo answer;; *) echo 'curl: (22) 404' >&2; exit 22;; esac"#)
                 await #expect(processExitsWith: .success) { [root = root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    #expect(try await Lower.read("https://rule.codes/good").contains("answer"))
-                    let error = await #expect(throws: Fleet.Error.self) { _ = try await Lower.read("https://rule.codes/bad") }
-                    #expect(error.map { "\($0)".hasPrefix("UNMEASURED: census did not answer: ") } == true)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        #expect(try await Lower.read("https://rule.codes/good").contains("answer"))
+                        let error = await #expect(throws: Fleet.Error.self) { _ = try await Lower.read("https://rule.codes/bad") }
+                        #expect(error.map { "\($0)".hasPrefix("UNMEASURED: census did not answer: ") } == true)
+                    }
                 }
             }
         }

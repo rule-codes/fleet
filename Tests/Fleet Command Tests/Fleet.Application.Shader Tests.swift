@@ -6,6 +6,7 @@
     import NIST_FIPS_180
     import Fleet_Shader
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -111,10 +112,12 @@
                 for (name, reason) in [("HOME", "HOME is not set\n"), ("PATH", "no toolchain of ")] {
                     let bare = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) {
                         [root = stage.root as Swift.String, name = name as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, ["HOME": "/none"], in: "\(root)/kit")
-                        try Environment.write.unset(name)
-                        var shader = Fleet.Application.Shader()
-                        try await shader.run()
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, ["HOME": "/none"], in: "\(root)/kit")
+                            try Environment.write.unset(name)
+                            var shader = Fleet.Application.Shader()
+                            try await shader.run()
+                        }
                     }
                     #expect(Swift.String(decoding: try #require(bare).standardErrorContent, as: Swift.UTF8.self).hasPrefix("rule codes shader: \(reason)"))
                 }

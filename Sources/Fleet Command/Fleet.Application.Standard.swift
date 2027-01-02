@@ -29,7 +29,7 @@
                 name: "standard",
                 abstract: "Say which clauses of its standard the package shows with code and a test, and which it leaves out.",
                 discussion: """
-                    Run it in a package directory (rule-codes/Issues#303). A package asks for it by naming a clause in a \
+                    Run it in a package directory. A package asks for it by naming a clause in a \
                     test; where no test names one, nothing is judged. A test names its clauses with tags of Swift Testing, \
                     declared once in its test target, so that the compiler refuses one that is misspelled:
 

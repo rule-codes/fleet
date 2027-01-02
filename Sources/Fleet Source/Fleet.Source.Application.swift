@@ -137,7 +137,7 @@
                 ),
                 bundle: bundle,
                 linterRules: bundle.rules,
-                repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
+                repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0, in: Fleet.organization) },
                 repair: repair,
                 linterEnvironment: linterEnvironment(swiftFormat: preparation.format.executable)
             )
@@ -533,8 +533,8 @@
         ) async throws(Fleet.Error) -> Swift.String {
             try Self.accept(preparation, for: subject)
             var environment = linterEnvironment(swiftFormat: preparation.format.executable)
-            if let repository = subject.repository.flatMap({ Fleet.Repository.Coordinate($0) }) {
-                environment[Fleet.Repository.Coordinate.variable] = repository.description
+            if let repository = subject.repository.flatMap({ Fleet.Repository.Coordinate($0, in: Fleet.organization) }) {
+                environment[Fleet.Repository.Coordinate.variable] = repository.slug(in: Fleet.organization).description
             }
             let result = await process.run(
                 preparation.linter.executable,
@@ -758,7 +758,7 @@
             let digests = preparation.profiles.sorted { $0.key < $1.key }.map(\.value.hex).joined(separator: ":")
             return .init(
                 scope: scope,
-                profile: .init(NIST.FIPS.`180`.SHA256.digest(digests.utf8.map(Byte.init(_:))).hex),
+                profile: .init(NIST.FIPS.`180`.SHA256.digest([Byte](utf8: digests)).hex),
                 commitment: .init(
                     subjects: [subject, configuration.subject],
                     engines: policy.requiredEngines.map {
@@ -956,7 +956,7 @@
                 bundle.rawValue,
                 policy.linter(bundle: bundle, rules: rules).digest.hex,
             ].joined(separator: "\u{0}")
-            return NIST.FIPS.`180`.SHA256.digest(Swift.Array(text.utf8).map(Byte.init(_:))).hex
+            return NIST.FIPS.`180`.SHA256.digest([Byte](utf8: text)).hex
         }
     }
 

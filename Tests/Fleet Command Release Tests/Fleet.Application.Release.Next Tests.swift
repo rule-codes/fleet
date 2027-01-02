@@ -3,11 +3,12 @@
     import Fleet
     import Fleet_Readme
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Release.Next Tests` {
+    @Suite(.instance) struct `Fleet.Application.Release.Next Tests` {
         typealias Next = Fleet.Application.Release.Next
 
         static func manifest(_ name: Swift.String, taking takes: [Swift.String] = [], traits: Swift.String = "") -> Swift.String {

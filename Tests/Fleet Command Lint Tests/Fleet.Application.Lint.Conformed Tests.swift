@@ -6,6 +6,7 @@
     import Git
     import Git_Client
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -42,10 +43,12 @@
             let stage = try Fleet.Application.Stage()
             try stage.tool("rule", "case \"$*\" in *Bad*) echo first >&2; echo second >&2; exit 2 ;; *) echo \"$PWD $CI\"; exit 1 ;; esac")
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                try Fleet.Application.Stage.enter(root)
-                let asking = Fleet.Application.Lint.Conformed.asking("rule", in: Environment.read("PATH"))
-                #expect(try await asking(root, ["Sources/A.swift"]) == "\(root) true\n")
-                await #expect(throws: Fleet.Error.process("first second")) { try await asking(root, ["Bad.swift"]) }
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    let asking = Fleet.Application.Lint.Conformed.asking("rule", in: Environment.read("PATH"))
+                    #expect(try await asking(root, ["Sources/A.swift"]) == "\(root) true\n")
+                    await #expect(throws: Fleet.Error.process("first second")) { try await asking(root, ["Bad.swift"]) }
+                }
             }
             await #expect { try await Fleet.Application.Lint.Steps.pinned.conformances("\(stage.root)/absent", []) } throws: {
                 "\($0)".contains("cannot change directory to '\(stage.root)/absent'")
@@ -66,9 +69,11 @@
                 """#
             )
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                try Fleet.Application.Stage.enter(root)
-                let asking = Fleet.Application.Lint.Conformed.asking("rule", in: Environment.read("PATH"))
-                #expect(try await asking(root, ["Sources/A.swift"]) == "{\"finding\":\"possible and missing\"}\n")
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    let asking = Fleet.Application.Lint.Conformed.asking("rule", in: Environment.read("PATH"))
+                    #expect(try await asking(root, ["Sources/A.swift"]) == "{\"finding\":\"possible and missing\"}\n")
+                }
             }
         }
 

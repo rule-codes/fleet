@@ -6,9 +6,10 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Sweep.List Tests` {
+    @Suite(.instance) struct `Sweep.List Tests` {
         typealias Node = Fleet.Composition.Plan.Node
 
         static func commit(_ digit: Swift.String) -> Swift.String { Swift.String(repeating: digit, count: 40) }

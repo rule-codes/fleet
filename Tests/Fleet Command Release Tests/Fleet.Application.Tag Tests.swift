@@ -5,13 +5,14 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Sweep
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Tag {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             static let either = "1111111111111111111111111111111111111111"
             static let pair = "2222222222222222222222222222222222222222"
             static let json = "3333333333333333333333333333333333333333"

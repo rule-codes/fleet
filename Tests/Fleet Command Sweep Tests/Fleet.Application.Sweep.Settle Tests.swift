@@ -6,12 +6,13 @@
     import Fleet
     import Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Settle {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             @Test
             func `each option is taken under its name`() throws {
                 let options = ["--work", "w", "--sweeps", "s", "--platform", "p", "--aside"]

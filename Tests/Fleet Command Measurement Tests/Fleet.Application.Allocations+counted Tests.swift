@@ -10,11 +10,12 @@
     import Benchmark
     import Benchmark_Suite
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang)
+    @Suite(.instance, .hang)
     struct `Fleet.Application.Allocations+counted Tests` {
         typealias Scene = Fleet.Application.Allocations.Scene
 
@@ -27,12 +28,14 @@
                 processExitsWith: .exitCode(code),
                 observing: [\.standardOutputContent, \.standardErrorContent]
             ) { [scene = scene as Scene, given = command as Fleet.Application.Allocations.Stated] in
-                try scene.enter()
-                var command = given.command
-                command.reasons = "\(scene.root)/none.json"
-                command.repository = "rule-codes/kit"
-                command.state = given.state
-                try await command.run()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    var command = given.command
+                    command.reasons = "\(scene.root)/none.json"
+                    command.repository = "rule-codes/kit"
+                    command.state = given.state
+                    try await command.run()
+                }
             }
             let result = try #require(ended)
             let output = Swift.String(decoding: result.standardOutputContent, as: Swift.UTF8.self)

@@ -9,12 +9,13 @@
     import Fleet_Sweep
     import Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Sweep.Form Tests` {
+    @Suite(.instance) struct `Fleet.Application.Sweep.Form Tests` {
         @Test
         func `the key of a live result is the key of the same package from a frozen list that holds it and what is beneath it`() async throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-form-tests", key: "", suffix: "")

@@ -11,10 +11,7 @@
 
         public static let package: Swift.Set<Swift.String> = ["README.md", "LICENSE.md", "LICENSE-COMMERCIAL.md", "NOTICE.md"]
 
-        public static let repositories: Swift.Set<Swift.String> = [
-            "\(Fleet.organization)/toolchain-issues",
-            "coenttb/swift-package-manager",
-        ]
+        package static var repositories: Swift.Set<Fleet.Repository.Slug> { Fleet.Instance.current.prose }
 
         public static let organization: Swift.Set<Swift.String> = [
             "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SUPPORT.md", "GOVERNANCE.md",

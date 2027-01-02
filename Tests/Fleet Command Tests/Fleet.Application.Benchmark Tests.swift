@@ -4,6 +4,7 @@
     import JSON
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -151,11 +152,13 @@
             ) async throws -> (out: Swift.String, err: Swift.String) {
                 let result = await #expect(processExitsWith: code, observing: [\.standardOutputContent, \.standardErrorContent]) {
                     [scene = scene as Scene, against = against as Swift.String, json = json as Swift.Bool] in
-                    try scene.enter("kit")
-                    var benchmark = Benchmark()
-                    benchmark.against = against
-                    benchmark.json = json
-                    try await benchmark.run()
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("kit")
+                        var benchmark = Benchmark()
+                        benchmark.against = against
+                        benchmark.json = json
+                        try await benchmark.run()
+                    }
                 }
                 let ended = try #require(result)
                 return (Swift.String(decoding: ended.standardOutputContent, as: UTF8.self), Swift.String(decoding: ended.standardErrorContent, as: UTF8.self))

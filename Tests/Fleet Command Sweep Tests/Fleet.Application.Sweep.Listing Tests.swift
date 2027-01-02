@@ -8,11 +8,12 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Sweep.Listing Tests` {
+    @Suite(.instance) struct `Fleet.Application.Sweep.Listing Tests` {
         typealias Listing = Fleet.Application.Sweep.Listing
 
         static let chain = [("app", "core"), ("core", "leaf"), ("leaf", ""), ("unrelated", "")]

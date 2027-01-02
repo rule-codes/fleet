@@ -1,12 +1,13 @@
 #if Command
     import Fleet
     @testable import Fleet_Composition
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Release.Answer Tests` {
+    @Suite(.instance) struct `Fleet.Application.Release.Answer Tests` {
         typealias Release = Fleet.Application.Release
 
         static func package(

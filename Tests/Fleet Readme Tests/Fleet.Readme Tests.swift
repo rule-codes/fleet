@@ -5,9 +5,10 @@
     import Fleet_Laws
     import Fleet_Readme
     import Fleet_Standard
+    import Fleet_Test_Support
     import Testing
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Readme Tests` {
         static let file = Git.Path(rawValue: "Tests/Support/Laws.swift")!
 

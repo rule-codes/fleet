@@ -3,6 +3,7 @@
     import JSON
     import Fleet
     import Fleet_Fork
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -112,18 +113,20 @@
         {
             let result = await #expect(processExitsWith: .exitCode(code), observing: [\.standardOutputContent, \.standardErrorContent], sourceLocation: sourceLocation) {
                 [root = stage.root as Swift.String, more = more as Swift.Int, silence = silence as Swift.Int, limit = limit as Swift.Int] in
-                try Fleet.Application.Stage.enter(root)
-                var oracle = Fleet.Application.Fork.Oracle(
-                    directories: ["\(root)/checkout"],
-                    work: "\(root)/work",
-                    output: "\(root)/out.jsonl",
-                    inventory: "\(root)/inventory.json",
-                    comparison: "\(root)/comparison.json",
-                    silence: silence,
-                    more: more,
-                    limit: .seconds(limit)
-                )
-                try await oracle.run()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    var oracle = Fleet.Application.Fork.Oracle(
+                        directories: ["\(root)/checkout"],
+                        work: "\(root)/work",
+                        output: "\(root)/out.jsonl",
+                        inventory: "\(root)/inventory.json",
+                        comparison: "\(root)/comparison.json",
+                        silence: silence,
+                        more: more,
+                        limit: .seconds(limit)
+                    )
+                    try await oracle.run()
+                }
             }
             let ended = try #require(result, sourceLocation: sourceLocation)
             let text = Swift.String(decoding: ended.standardOutputContent + ended.standardErrorContent, as: Swift.UTF8.self)

@@ -9,13 +9,14 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Outside {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             static func run(_ command: [Swift.String], in directory: Swift.String) async throws -> Swift.String {
                 try await Script.run(command, in: "\(directory)")
             }

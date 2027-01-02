@@ -3,11 +3,12 @@
     import Source_Identity
     import Fleet
     import Fleet_Reason
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Reasons Tests` {
+    @Suite(.instance) struct `Fleet.Application.Reasons Tests` {
         @Test func `the file of a package is read with every claim, and an absent one holds no reasons`() throws {
             let root = "/tmp/rule-reasons-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Fleet.Application.Sweep.remove(root) }
@@ -49,12 +50,14 @@
                 defer { scene.remove() }
                 try await scene.program("gh", "case \"$*\" in *issues/7*) echo closed ;; *) echo open ;; esac")
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter()
-                    func fault(_ text: Swift.String) async throws -> Swift.String? {
-                        await Fleet.Application.Reasons.fault(in: .init(place: .init(name: "p", digest: "ab"), claim: .toolchain, text: text, writer: try #require(.init(1))))
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter()
+                        func fault(_ text: Swift.String) async throws -> Swift.String? {
+                            await Fleet.Application.Reasons.fault(in: .init(place: .init(name: "p", digest: "ab"), claim: .toolchain, text: text, writer: try #require(.init(1))))
+                        }
+                        #expect(try await fault("rule-codes/toolchain-issues#139") == nil)
+                        #expect(try await fault("rule-codes/toolchain-issues#7") == "its reason names rule-codes/toolchain-issues#7, which is no open issue")
                     }
-                    #expect(try await fault("rule-codes/toolchain-issues#139") == nil)
-                    #expect(try await fault("rule-codes/toolchain-issues#7") == "its reason names rule-codes/toolchain-issues#7, which is no open issue")
                 }
             }
         #endif

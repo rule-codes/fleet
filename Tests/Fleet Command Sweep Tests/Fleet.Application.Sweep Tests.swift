@@ -14,12 +14,13 @@
     import Standard_Library_Extensions_Test_Support
     import Sweep
     import Synchronization
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a long check has what the shard has left, from thirty minutes to two hours`() {
                 #expect(Fleet.Application.Sweep.Reports.bounded(left: .seconds(16200)) == .seconds(7200))

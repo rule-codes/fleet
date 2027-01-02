@@ -48,7 +48,7 @@
                     \.copies,
                     name: .long(.literal("copies")),
                     placeholder: "directory",
-                    help: .init(abstract: "The bare repositories, as rule-codes/<name> (default: release/copies).")
+                    help: .init(abstract: "The bare repositories, as \(Fleet.organization)/<name> (default: release/copies).")
                 )
                 Command::Command.Option(
                     \.into,

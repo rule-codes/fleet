@@ -7,12 +7,13 @@
     import Fleet_Composition
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Plan {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a part tests no more repositories than most, also where its files leave room, and every one is tested once`() {
                 let names = ["a", "b", "c", "d", "e"]

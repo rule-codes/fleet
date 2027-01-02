@@ -16,7 +16,7 @@
                 testCase: Test.Case?,
                 performing function: @Sendable @concurrent () async throws -> Void
             ) async throws {
-                try await Fleet.Policy.$current.withValue(policy) { try await function() }
+                try await policy.bound { try await function() }
             }
         }
     }

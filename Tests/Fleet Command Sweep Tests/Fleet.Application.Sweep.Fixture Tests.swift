@@ -4,12 +4,13 @@
     import Fleet
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Fixture {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `the work of the fixture names one package in one part and one shard`() throws {
                 let work = Fleet.Application.Sweep.Fixture.work(shas: [("must-fail", "1234")])

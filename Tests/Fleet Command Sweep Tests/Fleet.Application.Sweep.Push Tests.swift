@@ -9,12 +9,13 @@
     import Fleet_Sweep
     import Environment
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Push {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `each organization's token is read from its own variable`() {
                 #expect(Fleet.Application.Sweep.Push.variable("rule-codes") == "PUSH_TOKEN_RULE_CODES")
@@ -136,10 +137,12 @@
                     try stage.tool("git", "case \" $* \" in *' remote '*) ;; *' add '*) echo 'fatal: no room' >&2; exit 1;; esac; PATH=${PATH#*:} exec git \"$@\"")
                     try stage.write("text\n", to: "a.md")
                     await #expect(processExitsWith: .success) { [root = root as Swift.String, proven = proven as Swift.String] in
-                        try Fleet.Application.Stage.enter(root)
-                        let outcome = await Fleet.Application.Sweep.Push(site: "file://\(root)/site")
-                            .push("a", owner: "rule-codes", proven: proven, change: .readme("\(root)/a.md"), message: "m", into: "\(root)/into")
-                        #expect(outcome == .refused("git could not take the README: fatal: no room"))
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root)
+                            let outcome = await Fleet.Application.Sweep.Push(site: "file://\(root)/site")
+                                .push("a", owner: "rule-codes", proven: proven, change: .readme("\(root)/a.md"), message: "m", into: "\(root)/into")
+                            #expect(outcome == .refused("git could not take the README: fatal: no room"))
+                        }
                     }
                 }
 
@@ -165,8 +168,10 @@
                     try stage.tool("git", "")
                     let root = stage.root
                     let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, ["PUSH_TOKEN_RULE_WORKS": Swift.String(repeating: "x", count: 4_000_000)])
-                        await Fleet.Application.Sweep.Push().authorize()
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, ["PUSH_TOKEN_RULE_WORKS": Swift.String(repeating: "x", count: 4_000_000)])
+                            await Fleet.Application.Sweep.Push().authorize()
+                        }
                     }
                     let said = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
                     #expect(said.contains("::warning::git could not take the token of rule-works\n"))
@@ -221,8 +226,10 @@
     extension Fleet.Application.Sweep.Push.Test {
         @Test(.hang) func `on GitHub an organization whose token is not set is not authorized`() async {
             await #expect(processExitsWith: .success) {
-                try Environment.write.unset(Fleet.Application.Sweep.Push.variable("rule-codes"))
-                #expect(!Fleet.Application.Sweep.Push(site: "https://github.com").isAuthorized(for: "rule-codes"))
+                try Fleet.Instance.$current.withValue(.tested) {
+                    try Environment.write.unset(Fleet.Application.Sweep.Push.variable("rule-codes"))
+                    #expect(!Fleet.Application.Sweep.Push(site: "https://github.com").isAuthorized(for: "rule-codes"))
+                }
             }
         }
     }

@@ -3,11 +3,12 @@
     import File_System
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Fork.Oracle.keeper Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Fork.Oracle.keeper Tests` {
         typealias Judged = Fleet.Application.Stage.Judged
 
         typealias Oracle = Fleet.Application.Fork.Oracle
@@ -36,9 +37,11 @@
             let stage = try Fleet.Application.Stage()
             try stage.tool("git", "echo broken >&2; exit 128")
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                try Fleet.Application.Stage.enter(root)
-                let error = await #expect(throws: Fleet.Error.self) { try await Fleet.Application.Fork.Oracle.difference(of: "x", from: root, to: root) }
-                #expect(error.map { "\($0)" } == "git diff on x ended exited(code: 128): broken\n")
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    let error = await #expect(throws: Fleet.Error.self) { try await Fleet.Application.Fork.Oracle.difference(of: "x", from: root, to: root) }
+                    #expect(error.map { "\($0)" } == "git diff on x ended exited(code: 128): broken\n")
+                }
             }
         }
 

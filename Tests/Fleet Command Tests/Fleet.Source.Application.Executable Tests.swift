@@ -3,6 +3,7 @@
     import Fleet
     import Fleet_Source
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -38,8 +39,10 @@
                 let stage = try Fleet.Application.Stage()
                 try stage.write("", to: "rule")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, in: "\(root)")
-                    #expect("\(try Executable.path(of: "rule", in: ":"))" == "\(root)/rule")
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root, in: "\(root)")
+                        #expect("\(try Executable.path(of: "rule", in: ":"))" == "\(root)/rule")
+                    }
                 }
             }
 

@@ -56,17 +56,17 @@
                     resolve, and builds nothing. For the package of the current directory it prints how many of its \
                     Swift functions can allocate, how many reach code it cannot see, and how many have no allocation \
                     call; --lines adds each function that can allocate with the source lines of those calls, and --all \
-                    prints the count of every package of the build. The verdicts are rule-codes/object-code's. The exit \
+                    prints the count of every package of the build. The verdicts are object-code's. The exit \
                     status is 0, or 2 when the objects could not be read.
 
-                    --check is the no-allocations check of a package instead (rule-codes/Issues#113): it finds the \
+                    --check is the no-allocations check of a package instead: it finds the \
                     counted suites under Tests (a file guarded by `!DEBUG` that calls `Allocation.Count.measure`), \
                     builds the tests in release, runs those suites with swift-testing's error backtraces off, and \
                     passes when counted tests ran and every count held. Its exit status is 0 on a pass, 1 on a fail \
                     (no counted suite, a failed build, a failed count, or no counted test ran) and 2 when it could not \
                     run.
 
-                    --count counts from outside the package instead (rule-codes/Issues#113, Coen 21:20 UTC): it \
+                    --count counts from outside the package instead: it \
                     reads the public declarations of each library target and writes, for each one it can call, a \
                     counted test into a scratch package under <build>/allocations. Values are built from literals, \
                     the standard library's types (strings, numbers, Bool, Void, optionals, arrays, sets, \
@@ -138,7 +138,7 @@
                     copy <build>/allocations/Package.resolved to .swiftpm/configuration/versions.json first. In a fork each target is kept with its original's counts, and with --baselines the parts are kept \
                     under that folder, so that a run elsewhere goes on with what is left. --keep names the folder the parts are kept in instead.
 
-                    In a fork (rule.codes' inventory, --inventory, or a checkout of rule-forks) each call is judged \
+                    In a fork (rule.codes' inventory, --inventory, or a checkout of \(Fleet.forks)) each call is judged \
                     against the same call of the untouched original at the baseline the inventory states, not against \
                     zero: it is over when the fork allocates more than the original, by any number. The original is \
                     fetched, counted by the same tool with the same calls, hand-written ones included, and its counts \

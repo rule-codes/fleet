@@ -44,7 +44,7 @@
                     Run it in a package directory. It runs `swift build --build-tests --enable-code-coverage` in a \
                     debug build and then `swift test --skip-build`, and again for the package of tests at \
                     Tests/Package.swift when it is there (a function ran when either ran it), and reads what llvm-cov \
-                    exports of the sources of the package's own libraries (rule-codes/Issues#134); the dependencies \
+                    exports of the sources of the package's own libraries; the dependencies \
                     are left out, since their export does not fit in the memory of a runner. Every trait of the \
                     package is enabled, so that code under a trait is measured. For each library target \
                     it prints every function with a coverage record, its file and line, and how often the tests ran \

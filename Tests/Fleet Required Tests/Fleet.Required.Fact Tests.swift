@@ -215,6 +215,27 @@
         }
 
         @Test(arguments: [
+            "self.x = x; self.a = []", "self.x = x; self.a = [:]; self.b = [:]", "self.x = x; self.a = \"\"", "self.a = nil; self.x = x",
+        ])
+        func `an initializer that gives the other properties empty literals assigns`(body: Swift.String) {
+            #expect(Self.bodies("struct A { init(_ x: Int) { \(body) } }") == ["init": .assigning])
+        }
+
+        @Test(arguments: [
+            "self.x = x; self.a = [x]", "self.x = x; self.a = [1]", "self.x = x; self.a = [1: 2]", "self.x = x; self.a = \"a\"",
+            "self.x = x; self.a = 0", "self.x = x; self.a = false", "self.x = x; self.a = Set()", "self.x = x; self.a = .init()",
+            "self.a = []", "self.x = x; self.x = []",
+        ])
+        func `an initializer that chooses a value or drops one has a body`(body: Swift.String) {
+            #expect(Self.bodies("struct A { init(x: Int) { \(body) } }") == ["init": .written])
+        }
+
+        @Test func `a type handed only to say what is meant is no value that is dropped`() {
+            #expect(Self.bodies("struct A { init(x: Int, of type: B.Type) { self.x = x } }") == ["init": .assigning])
+            #expect(Self.bodies("struct A { init(x: Int, y: B) { self.x = x } }") == ["init": .written])
+        }
+
+        @Test(arguments: [
             ("init(default: B, kind: C)", "self.default = `default`; self.kind = kind"),
             ("init(_ `repeat`: B)", "self.repeat = `repeat`"),
         ])

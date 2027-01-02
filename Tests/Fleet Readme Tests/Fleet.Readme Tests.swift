@@ -286,23 +286,12 @@
         @Test
         func `the generated Laws section lists the law functions only`() {
             let laws = Self.laws(in: Self.laws)
-            let existing = """
-                # ietf-rfc-3339
-
-                ## Laws
-
-                - `Store.Laws.violations(of:)`
-                - A write that throws rolls back every statement it ran.
-                - Parsing accepts `t` and `z` in either
-                  case.
-                """
             let readme = Fleet.Readme.render(
                 repository: .init(owner: "rule-codes", name: "ietf-rfc-3339"),
                 row: nil,
                 manifest: .init(),
                 interface: nil,
-                laws: laws,
-                existing: existing
+                laws: laws
             )
             #expect(
                 readme == """
@@ -317,15 +306,6 @@
                     """
             )
             #expect(Fleet.Readme.findings(existing: readme, generated: readme).isEmpty)
-            let again = Fleet.Readme.render(
-                repository: .init(owner: "rule-codes", name: "ietf-rfc-3339"),
-                row: nil,
-                manifest: .init(),
-                interface: nil,
-                laws: laws,
-                existing: readme
-            )
-            #expect(again == readme)
         }
 
         static let pair = """
@@ -691,15 +671,6 @@
                 laws: laws
             )
             #expect(readme == "# iso-8824\n\nLicence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence).\n\n## Laws\n\n- ``ISO.`8824`.Laws.bigEndianBytes(rebuild:)``\n")
-            let again = Fleet.Readme.render(
-                repository: .init(owner: "rule-codes", name: "iso-8824"),
-                row: nil,
-                manifest: .init(),
-                interface: nil,
-                laws: laws,
-                existing: readme
-            )
-            #expect(again == readme)
         }
 
         @Test
@@ -819,8 +790,7 @@
                 ),
                 manifest: .init(),
                 interface: nil,
-                laws: .init(),
-                existing: "# old\n\n## Later documents\n\n- Follows RFC 1: by hand.\n\n## Left out\n\n- A part.\n"
+                laws: .init()
             )
             #expect(
                 readme == """
@@ -962,7 +932,7 @@
             ```
             """
 
-        static func started(existing: Swift.String?, source: Swift.String? = nil) -> Swift.String {
+        static func started(_ start: Swift.String?) -> Swift.String {
             let manifest = Fleet.Readme.Manifest(
                 "let package = Package(name: \"clock\", platforms: [.macOS(.v27)], products: [.library(name: \"Clock\", targets: [\"Clock\"])])"
             )
@@ -972,20 +942,18 @@
                 manifest: manifest,
                 interface: nil,
                 laws: .init(),
-                start: source,
-                existing: existing
+                start: start
             )
         }
 
         @Test
-        func `the Start section is written from the package's file and not from the old README`() throws {
+        func `the Start section is written from the package's file under the install lines`() throws {
             let source = "\nRun it.\n\n```sh\n# no heading\n```\n\n### Then\n\nRead it.\n\n"
             let section = try #require(try Fleet.Readme.start(of: source))
             #expect(section == "## Start\n\nRun it.\n\n```sh\n# no heading\n```\n\n### Then\n\nRead it.")
-            let readme = Self.started(existing: "# clock\n\n## Start\n\nAn old text.\n", source: section)
+            let readme = Self.started(section)
             #expect(readme.contains("`\n\n" + section + "\n\n## Products\n"))
-            #expect(!readme.contains("An old text."))
-            #expect(Self.started(existing: nil, source: section) == readme)
+            #expect(!Self.started(nil).contains("## Start"))
             #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
         }
 
@@ -996,24 +964,14 @@
             #expect(try Fleet.Readme.start(of: "\n  \n") == nil)
         }
 
-        @Test
-        func `rendering keeps a Start section word for word under the install lines`() {
-            let readme = Self.started(existing: "# clock\n\n" + Self.notice + "\n\n" + Self.start + "\n")
-            #expect(readme.contains("`\n\n" + Self.start + "\n\n## Products\n"))
-            #expect(!readme.contains("## Notice"))
-            #expect(Self.started(existing: readme) == readme)
-            #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
-        }
-
-        static func render(_ standard: Fleet.Standard?, existing: Swift.String) -> Swift.String {
+        static func render(_ standard: Fleet.Standard?) -> Swift.String {
             Fleet.Readme.render(
                 repository: .init(owner: "rule-codes", name: "clock"),
                 row: nil,
                 manifest: .init(),
                 interface: nil,
                 laws: .init(),
-                standard: standard,
-                existing: existing
+                standard: standard
             )
         }
 
@@ -1046,12 +1004,11 @@
                 - The old form: obsolete. Nobody asks.
                 - The sentences `1-a` and `2-b`: too hard
                 """
-            let readme = Self.render(standard, existing: "# clock\n\n" + Self.leftOut + "\n\n" + Self.notice + "\n")
+            let readme = Self.render(standard)
             #expect(readme.hasSuffix("\n\n" + written + "\n"))
-            #expect(Self.render(standard, existing: readme) == readme)
             #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
-            #expect(!Self.render(.init(document: .rfc("1")), existing: readme).contains("Left out"))
-            #expect(!Self.render(nil, existing: readme).contains("Left out"))
+            #expect(!Self.render(.init(document: .rfc("1"))).contains("Left out"))
+            #expect(!Self.render(nil).contains("Left out"))
         }
 
         @Test
@@ -1061,8 +1018,7 @@
                 row: nil,
                 manifest: .init(),
                 interface: nil,
-                laws: .init(),
-                existing: "# clock\n"
+                laws: .init()
             )
             #expect(readme == "# clock\n\n" + Fleet.Readme.licence(nil) + "\n")
         }
@@ -1087,8 +1043,6 @@
         @Test
         func `a line inside a fenced block is no heading`() {
             let text = "# iso-8824\n\n" + Self.fenced + "\n\n## Laws\n\n```\n- no law\n## Notice\n```\n\n- `a law`\n"
-            #expect(Fleet.Readme.start(in: text) == nil)
-            #expect(Fleet.Readme.start(in: "## Start\n\n```\n## no heading\n```\n\n## Laws\n") == "## Start\n\n```\n## no heading\n```")
             #expect(Fleet.Readme.bullets(in: text) == ["`a law`"])
         }
 
@@ -1111,7 +1065,6 @@
                     laws: Self.laws(in: Self.laws),
                     clashes: try Fleet.Readme.Clash.stated(clash, of: .init(owner: "rule-codes", name: "ietf-rfc-3339")),
                     standard: .init(document: .rfc("3339"), omissions: [.init(clauses: [.section("1")], reason: "advice", detail: "It asks nothing.")]),
-                    existing: "# x\n\n" + Self.leftOut + "\n\n" + Self.fenced + "\n",
                     noticed: true
                 )
                 #expect(Fleet.Readme.Section.allCases.allSatisfy { readme.contains("\n\($0.rawValue)\n") }, "\(readme)")

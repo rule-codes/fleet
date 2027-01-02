@@ -62,13 +62,15 @@
     }
 
     extension Fleet.Application.Lint.Comparison {
-        package func empty(subject: Swift.String, messages: Swift.Int = 0, counts: Swift.Int = 0) -> Swift.String {
+        package func empty(subject: Swift.String, messages: Swift.Int = 0, counts: Swift.Int = 0, readmes: Swift.Int = 0) -> Swift.String {
             let commit = "\(base)".prefix(12)
             let selection =
                 removed
                 ? "no Swift file that differs from origin/main at \(commit) is left to lint"
                 : "no Swift file differs from origin/main at \(commit)"
-            let errors = (messages > 0 ? ["\(messages) errors in commit messages"] : []) + (counts > 0 ? ["\(counts) errors in hand-written counts"] : [])
+            let errors =
+                (messages > 0 ? ["\(messages) errors in commit messages"] : []) + (counts > 0 ? ["\(counts) errors in hand-written counts"] : [])
+                + (readmes > 0 ? ["\(readmes) errors in README.md"] : [])
             let outcome = errors.isEmpty ? "(exit 0)" : "\(errors.joined(separator: ", ")) (exit 1)"
             return "rule codes lint: \(subject), changed files: \(selection); nothing was linted \(outcome)"
         }

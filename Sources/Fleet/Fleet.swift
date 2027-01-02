@@ -10,4 +10,6 @@ extension Fleet {
     public static let products: Swift.String = "rule-works"
 
     public static let organizations: [Swift.String] = [organization, interfaces, products, forks, "rule-law"]
+
+    public static let swept: [Swift.String] = [organization, interfaces, products, forks]
 }

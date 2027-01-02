@@ -7,11 +7,27 @@
         @Suite struct Test {
             @Test func `a row gives its class and that it is public`() {
                 let standing = Fleet.Repository.Standing(.init(repository: .init(owner: "rule-codes", name: "byte"), kind: "atom"), stated: "product")
-                #expect(standing == .init(kind: "atom", published: true, embedded: .every))
+                #expect(standing == .init(kind: "atom", published: true, embedded: .every, swept: true))
             }
 
             @Test func `no row is not public, of the class stated`() {
                 #expect(Fleet.Repository.Standing(nil, stated: "product") == .init(kind: "product", published: false))
+            }
+
+            @Test func `the sweep writes the README of a public, unarchived package repository`() {
+                func swept(_ owner: Swift.String, _ name: Swift.String = "kit", visibility: Swift.String = "public", archived: Swift.Bool = false, upstream: Swift.String? = nil) -> Swift.Bool {
+                    Fleet.Inventory.Row(repository: .init(owner: owner, name: name), visibility: visibility, archived: archived, upstream: upstream).swept
+                }
+                #expect(swept("rule-codes") && swept("rule-interfaces") && swept("rule-works"))
+                #expect(swept("rule-forks", upstream: "https://github.com/a/b"))
+                #expect(!swept("rule-forks"))
+                #expect(!swept("rule-codes", ".github"))
+                #expect(!swept("rule-codes", visibility: "private"))
+                #expect(!swept("rule-codes", archived: true))
+                #expect(!swept("coenttb"))
+                let standing = Fleet.Repository.Standing(.init(repository: .init(owner: "rule-codes", name: "kit")), stated: "")
+                #expect(standing.swept)
+                #expect(Fleet.Repository.Standing(environment: { standing.environment[$0] }).swept)
             }
 
             @Test func `the runner reads the standing the lint hands it`() {

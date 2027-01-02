@@ -233,6 +233,38 @@
                 }
 
                 @Test(.tested, .hang)
+                func `on a list, a reused lint keeps its counts and rules and leaves out its sites, also from a line kept with them`() async throws {
+                    let finding = #"{"identifier": "rule", "severity": "warning", "fileID": "Sources/A.swift", "line": "3", "column": "1", "message": "m"}"#
+                    let stage = try Self.stage(source: #"{"measurements": [{"engine": "swiftlint", "verdict": {"state": "failed", "findings": [\#(finding)]}}]}"#)
+                    let list = try Sweep::Sweep.List(parsing: #"[{"name": "rule-codes/json", "sha": "\#(Self.sha)", "role": "row"}]"#)
+                    try stage.write(list.text, to: "here/work/list.json")
+                    try stage.write(#"[{"name": "json", "sha": "\#(Self.sha)"}]"#, to: "here/work/graph.json")
+                    _ = try await Self.run(stage)
+                    let measured = try #require(try Fleet.Application.Sweep.lines("\(stage.root)/here/work/lint-1.jsonl").first)
+                    #expect(measured["sites"].array?.count == 1)
+                    let members = (measured.object ?? []).filter { $0.key != "sites" }.map { ($0.key, $0.value) }
+
+                    let listing = Fleet.Application.Sweep.Listing(list: list, work: "\(stage.root)/here/work")
+                    try listing.remember(in: "\(stage.root)/sweeps", run: "runs/7", started: "then")
+                    let small = try stage.text("sweeps/listed/lint.jsonl")
+                    #expect(!small.contains(#""sites""#))
+                    let kept = try JSON.parse(small)
+                    let large = JSON.object((kept.object ?? []).map { ($0.key, $0.key == "line" ? measured : $0.value) }).serialize() + "\n"
+                    #expect(large.contains(#""sites""#))
+
+                    for text in [large, small] {
+                        try stage.write(text, to: "here/work/listed-lint.jsonl")
+                        try stage.write(text, to: "sweeps/listed/lint.jsonl")
+                        let again = try await Self.run(stage)
+                        #expect(again.out.contains("json: reused from runs/7\n"))
+                        let reused = try #require(try Fleet.Application.Sweep.lines("\(stage.root)/here/work/lint-1.jsonl").first)
+                        #expect(reused == .object(members))
+                        try listing.remember(in: "\(stage.root)/sweeps", run: "runs/8", started: "later")
+                        #expect(try stage.text("sweeps/listed/lint.jsonl") == small)
+                    }
+                }
+
+                @Test(.tested, .hang)
                 func `a repository that cannot be fetched has a line that says so`() async throws {
                     let stage = try Self.stage()
                     Fleet.Application.Sweep.remove("\(stage.root)/here/work/lintfleet/json")

@@ -15,9 +15,13 @@
                 self.key = key
                 self.repository = repository
                 self.origin = origin
-                self.line = line
+                self.line = line.object.map { .object($0.filter { $0.key != Self.sites }.map { ($0.key, $0.value) }) } ?? line
             }
         }
+    }
+
+    extension Sweep::Sweep.List.Kept.Line {
+        static let sites = "sites"
     }
 
     extension Sweep::Sweep.List.Kept.Line {

@@ -66,6 +66,19 @@
             }
 
             @Test
+            func `a file above the size the branch takes is refused with its name and size, and the file there stays`() throws {
+                let stage = try Stage()
+                try stage.write("old", to: "kept.jsonl")
+                let file = "\(stage.root)/kept.jsonl"
+                let error = #expect(throws: Fleet::Fleet.Error.self) { try Fleet.Application.Sweep.Remember.write("12345", at: file, most: 4) }
+                #expect(error.map { "\($0)".contains("\(file) would be 5 bytes, more than the 4 it may be") } == true)
+                #expect(try stage.text("kept.jsonl") == "old")
+                try Fleet.Application.Sweep.Remember.write("1234", at: file, most: 4)
+                #expect(try stage.text("kept.jsonl") == "1234")
+                #expect(Fleet.Application.Sweep.Remember.most == 90_000_000)
+            }
+
+            @Test
             func `a run that is not named and a result that cannot be read are refused`() async throws {
                 let stage = try Stage()
                 #expect(try await Self.run(stage, exit: 2).err == "rule codes sweep remember: --platform and --run are needed\n")

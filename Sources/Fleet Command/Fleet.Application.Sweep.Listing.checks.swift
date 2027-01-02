@@ -40,12 +40,12 @@
                 let text = try Fleet::Fleet.Error.configuring("the kept results of \(kind) are not written as JSON") { () throws(JSON.Error) in
                     try lines.text
                 }
-                try Fleet.Application.Compose.write(text, at: file)
+                try Fleet.Application.Sweep.Remember.write(text, at: file)
                 print("\(Self.folder)/\(kind).jsonl keeps \(new.count) results of this list")
             }
         }
 
-        func name(records folder: Swift.String, of run: Swift.String) throws(Fleet::Fleet.Error) -> Swift.Int {
+        func name(records folder: Swift.String, of run: Swift.String, most: Swift.Int = .max) throws(Fleet::Fleet.Error) -> Swift.Int {
             guard let id = run.split(separator: "/").last else { throw .configuration("--run \(run) names no run") }
             var named = 0
             for platform in try Fleet.Application.Sweep.Graph.entries(of: folder).sorted() where !platform.hasPrefix(".") {
@@ -53,7 +53,7 @@
                     let record = "\(folder)/\(platform)/\(file)"
                     guard let object = try Fleet.Application.Sweep.read(record).object else { throw .configuration("\(record) is no record") }
                     let members = object.filter { $0.key != "list" }.map { ($0.key, $0.value) }
-                    try Fleet.Application.Compose.write(JSON.object([("list", .string(list.digest.hex))] + members).serialize() + "\n", at: record)
+                    try Fleet.Application.Sweep.Remember.write(JSON.object([("list", .string(list.digest.hex))] + members).serialize() + "\n", at: record, most: most)
                     named += 1
                 }
             }

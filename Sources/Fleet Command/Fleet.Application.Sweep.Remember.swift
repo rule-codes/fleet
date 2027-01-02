@@ -25,6 +25,16 @@
     }
 
     extension Fleet.Application.Sweep.Remember {
+        static let most = 90_000_000
+
+        static func write(_ text: Swift.String, at file: Swift.String, most: Swift.Int = Self.most) throws(Fleet::Fleet.Error) {
+            let size = text.utf8.count
+            guard size <= most else {
+                throw .configuration("\(file) would be \(size) bytes, more than the \(most) it may be: GitHub refuses a push that holds a file above 100 MiB")
+            }
+            try Fleet.Application.Compose.write(text, at: file)
+        }
+
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "remember",
@@ -37,7 +47,9 @@
                     kept: the test is unstable, or the key misses an input. With --full it writes --started to full/<platform>, \
                     which says when everything was last measured. With <work>/list.json, a sweep of a list, it keeps instead each result \
                     and check the jobs left in <work>/keyed-<kind>--<shard>.jsonl in listed/<kind>.jsonl, for the next list, and writes the \
-                    list's digest as list into each record of --run, which census record wrote before. The exit status is 0, or 2 when a file could not be read or written.
+                    list's digest as list into each record of --run, which census record wrote before. A kept lint line has no sites: its \
+                    counts and rules stay, and the line of the sweep that measured it has them. A file for the branch above \
+                    \(most) bytes is not written. The exit status is 0, or 2 when a file could not be read or written.
                     """
             )
         }
@@ -58,7 +70,7 @@
                 guard !platform.isEmpty, !run.isEmpty else { throw .configuration("--platform and --run are needed") }
                 if let listing = try Fleet.Application.Sweep.Listing(in: work) {
                     try listing.remember(in: sweeps, run: run, started: started)
-                    let named = try listing.name(records: "\(sweeps)/records", of: run)
+                    let named = try listing.name(records: "\(sweeps)/records", of: run, most: Self.most)
                     guard named > 0 else { throw .configuration("\(sweeps)/records holds no record of \(run)") }
                     let posts = "\(work)/post/records"
                     if File.System.Stat.exists(at: try Fleet.Application.Compose.path(posts)) { _ = try listing.name(records: posts, of: run) }
@@ -86,7 +98,7 @@
                 let text = try Fleet::Fleet.Error.configuring("the kept results of \(platform) are not written as JSON") { () throws(JSON.Error) in
                     try stored.text
                 }
-                try Fleet.Application.Compose.write(text, at: file)
+                try Self.write(text, at: file)
                 if full {
                     try Fleet.Application.Compose.make("\(sweeps)/full")
                     try Fleet.Application.Compose.write(started + "\n", at: "\(sweeps)/full/\(platform)")

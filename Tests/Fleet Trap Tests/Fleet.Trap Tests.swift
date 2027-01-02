@@ -2511,6 +2511,13 @@
             #expect(places.filter { $0.hasPrefix("index") } == ["index a[i]", "index b[j]", "index c[k]", "index e[l]"])
         }
 
+        @Test(.bug("https://github.com/rule-codes/fleet/issues/164")) func `an expression nested a hundred calls deep is read`() throws {
+            let calls = Swift.String(repeating: "same(", count: 100)
+            let closed = Swift.String(repeating: ")", count: 100)
+            let source = "func same(_ x: Int) -> Int { x }\npublic func f(_ a: [Int]) -> Int {\n    \(calls)a[0]\(closed)\n}"
+            #expect(try Self.places(source) == ["index a[0]"])
+        }
+
         @Test func `code a macro writes is no place at a position of the file, and the argument it was given is`() throws {
             let source = "import Testing\npublic func f(_ a: [Int]) {\n    #expect(a[0] == 1)\n}"
             #expect(try Self.places(source) == ["index a[0]"])

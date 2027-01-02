@@ -135,11 +135,16 @@
                 }
 
                 @Test
-                func `tests that hang only beside each other are no gap where the original's do too, and one where they do not`() async throws {
+                func `tests that hang only beside each other are no gap where the original's do too`() async throws {
                     let tests = ["M.Tests/B.swift": Self.meeting, "N.Tests/N.swift": "import Testing\n@Test func other() {}\n"]
                     let both = try await Self.check(original: "true", fork: "true", tests: tests, silence: 60)
                     #expect(!both.failed)
                     #expect(both.gaps.isEmpty)
+                }
+
+                @Test
+                func `tests that hang only beside each other are a gap where the original's do not`() async throws {
+                    let tests = ["M.Tests/B.swift": Self.meeting, "N.Tests/N.swift": "import Testing\n@Test func other() {}\n"]
                     let fork = try await Self.check(original: "false", fork: "true", tests: tests, silence: 60)
                     #expect(fork.failed)
                     #expect(fork.gaps.map(\.kind) == ["run"])

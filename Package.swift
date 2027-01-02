@@ -673,6 +673,7 @@ let package = Package(
                 .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
                 .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
+                .product(name: "Kernel Thread", package: "kernel", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Reason"),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),

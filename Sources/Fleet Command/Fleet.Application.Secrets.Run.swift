@@ -8,6 +8,7 @@
             var releases: Swift.Set<Swift.String> = []
             var steps: Swift.Set<Step> = []
             var runtime: Swift.Set<Swift.String> = []
+            var destroys: Swift.Set<Swift.String> = []
             var elsewhere = 0
             var errors = 0
         }
@@ -28,6 +29,7 @@
             releases.formUnion(other.releases)
             steps.formUnion(other.steps)
             runtime.formUnion(other.runtime)
+            destroys.formUnion(other.destroys)
             elsewhere += other.elsewhere
             errors = Swift.max(errors, other.errors)
         }
@@ -38,6 +40,10 @@
             let place = Report.place(report.kind == "ClientCheck" ? Report.callers(report.stack) : report.stack)
             if report.isRuntime {
                 runtime.insert(place?.line ?? "no line of the build")
+                return
+            }
+            if report.isDestroy {
+                destroys.insert(place?.line ?? "no line of the build")
                 return
             }
             let mark = report.isSecret ? Report.place(Report.callers(report.origin)) : nil

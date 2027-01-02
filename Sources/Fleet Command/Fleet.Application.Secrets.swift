@@ -95,7 +95,9 @@
                     of the time of a copy. A mark from which nothing was seen is named: another mark hides it, or it \
                     stands on a copy that the code does not use, as the span of an array in registers is; `CPU.Secret.mark(&value)` \
                     marks the value itself. A value that was never set and that no mark marked is unknown and fails, unless \
-                    the Swift runtime read its own type metadata: that is named as noise and does not fail. Leaks of memory are not \
+                    the Swift runtime read its own type metadata, or a destroy the compiler wrote branched on an enum's case \
+                    number beside spare bits that are never set: those are named as noise and do not fail. Tests run one at a \
+                    time, since valgrind runs one thread at a time. Leaks of memory are not \
                     counted. The exit status is 0 when no step depended on a secret and a marked secret was \
                     seen to arrive somewhere, 1 when not, and 2 when the tests failed or no mark ran.
                     """

@@ -45,10 +45,10 @@
                 let log = "\(folder)/run-\(index).xml"
                 Fleet.Application.Sweep.remove(log)
                 let ended = try await Fleet.Application.Sweep.Lint.run(
-                    ["env", "SWIFT_BACKTRACE=enable=no", "LD_PRELOAD=\(library)"] + Run.command(log: log) + [runner, "--testing-library", "swift-testing"]
+                    Run.environment(preloading: "\(library)") + Run.command(log: log) + [runner, "--testing-library", "swift-testing"]
                         + (filter.isEmpty ? [] : ["--filter", filter])
                 )
-                if ended.code == 69, !filter.isEmpty, runners.count > 1 { continue }
+                if ended.code == 69 { continue }
                 guard ended.code == 0 else {
                     throw .process("\(Run.failure(ended.err)) (\(ended.code)), in \(runner): \(Fleet.Application.Fork.Eval.Counter.tail(ended.out + "\n" + ended.err))")
                 }
@@ -56,7 +56,7 @@
                 run.add(try Run(text))
                 tested = true
             }
-            guard tested else { throw .configuration("no test of any test runner under \(products) matches --filter \(filter)") }
+            guard tested else { throw .configuration("no test of any test runner under \(products) ran" + (filter.isEmpty ? "" : " that matches --filter \(filter)")) }
             return run
         }
     }
@@ -80,6 +80,7 @@
                     ("package", .string(package)), ("build", .string(origin.folder)), ("compiler", .string(origin.name)), ("marks", .number(run.marks.count)),
                     ("leaks", .number(leaks)),
                     ("unknown", .number(count(.unknown))), ("traps", .number(count(.trap))), ("releases", .number(run.releases.count)), ("runtime", .number(run.runtime.count)),
+                    ("destroys", .number(run.destroys.count)),
                     ("proven", .bool(run.isProven)), ("coarse", .bool(isCoarse)), ("compared", .bool(unrun != nil)), ("clean", .bool(run.isClean)),
                 ])
                 return [head.serialize()]
@@ -104,6 +105,9 @@
             }
             lines += run.releases.sorted().map { "    release \(named($0))" }
             lines += run.runtime.sorted().map { "    noise \(named($0)): the Swift runtime read its own type metadata before it was set; no mark reaches it and it does not fail the run" }
+            lines += run.destroys.sorted().map {
+                "    noise \(named($0)): a destroy the compiler wrote read an enum's case number beside spare bits that are never set; no mark reaches it and it does not fail the run"
+            }
             lines += run.unseen.map { "    mark \(named($0)): nothing was seen of its secret; another mark hides it, or it stands on a copy" }
             lines += (unrun ?? []).map { "    only the reading: \($0.kind.rawValue) \($0.line) in \($0.function)" }
             if !run.isProven { lines.append("not proven: no marked secret was seen to arrive anywhere, so the marks may stand on copies") }

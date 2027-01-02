@@ -20,7 +20,7 @@
                 discussion: """
                     --list is the snapshot.json that rule codes tag writes. For each row the command fetches the commit, \
                     writes the release form of its manifests and README as one commit on top of it, and makes the bare \
-                    repository <into>/copies/rule-codes/<name>, whose main is the commit of the list and whose tag, the row's \
+                    repository <into>/copies/\(Fleet.organization)/<name>, whose main is the commit of the list and whose tag, the row's \
                     version, is the release commit. The same list always gives the same commits. A row rule codes release check refuses is \
                     not copied and is named. Nothing leaves this machine. The exit status is 0 when every row was copied, \
                     1 when one was not, 2 when the command could not do its work.

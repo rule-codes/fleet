@@ -48,14 +48,14 @@ extension Fleet.Repository.Standing {
     internal static let embeddedVariable: Swift.String = "RULE_EMBEDDED"
     internal static let beneathVariable: Swift.String = "RULE_BENEATH"
     internal static let sweptVariable: Swift.String = "RULE_README_SWEPT"
-    internal static let vocabulary: [Fleet.Repository.Slug] = [.init(owner: Fleet.organization, name: "byte")]
+    internal static var vocabulary: [Fleet.Repository.Slug] { [.init(owner: Fleet.organization, name: "byte")] }
     public static let kernelRole: Swift.String = "kernel"
 
     public var fork: Swift.Bool { kind == "fork" }
 
     public var product: Swift.Bool { kind == "product" }
 
-    public init(
+    package init(
         _ row: Fleet.Inventory.Row?,
         stated: Swift.String = "",
         roles: Fleet.Roles = .init(),
@@ -75,8 +75,8 @@ extension Fleet.Repository.Standing {
             layer: row.layer ?? (kernel == true ? .kernel : nil),
             namespaces: inventory.map { $0.namespaces(of: row.repository.name) },
             neighbours: row.kind == Fleet.Kind.standard.name ? inventory?.neighbours(of: row.repository.name) ?? [] : [],
-            title: row.repository.title,
-            publication: row.repository.publication,
+            title: row.repository.title(in: Fleet.interfaces),
+            publication: row.repository.publication(in: Fleet.interfaces),
             original: row.upstream.flatMap(Fleet.Repository.Slug.init(remote:)),
             embedded: Fleet.Repository.Embedded(row),
             beneath: inventory.map { inventory in

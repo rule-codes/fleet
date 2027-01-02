@@ -2,6 +2,7 @@
     import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -41,8 +42,10 @@
                 @Test(.hang)
                 func `a branch whose name no program takes ends with the status 1 and the reason`() async throws {
                     let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardErrorContent]) {
-                        var checkout = Fleet.Application.Sweep.Checkout(branch: "a\0b")
-                        try await checkout.run()
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            var checkout = Fleet.Application.Sweep.Checkout(branch: "a\0b")
+                            try await checkout.run()
+                        }
                     }
                     let said = Swift.String(decoding: try #require(result).standardErrorContent, as: Swift.UTF8.self)
                     #expect(said.hasPrefix("rule codes sweep checkout: cannot run git ls-remote --exit-code origin refs/heads/a"))

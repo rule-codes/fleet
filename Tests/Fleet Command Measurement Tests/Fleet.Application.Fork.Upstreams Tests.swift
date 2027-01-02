@@ -4,12 +4,13 @@
     import JSON
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Upstreams {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a line of three or four words is a fork, and any other is left out`() {
                 let rows = Fleet.Application.Fork.Upstreams.rows("a/b 1 2\na/c 1 2 u/c\na/d 1\na/e 1 2 u/e more\n\n")

@@ -2,9 +2,10 @@
     import Fleet
     import Fleet_Laws
     import Fleet_Readme
+    import Fleet_Test_Support
     import Testing
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Readme.covered Tests` {
         static func line(_ texts: [Swift.String], kind: Swift.String = "standard") -> Swift.String? {
             let repository = Fleet.Repository.Slug(owner: "rule-codes", name: "ietf-rfc-3339")

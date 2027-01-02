@@ -9,11 +9,12 @@
         import Compiler_Symbol_Index
         import Fleet_Required
         import Standard_Library_Extensions_Test_Support
+        import Fleet_Test_Support
         import Testing
 
         @testable import Fleet_Command
 
-        @Suite struct `Fleet.Application.Test.Required Tests` {
+        @Suite(.instance) struct `Fleet.Application.Test.Required Tests` {
             static let manifest = """
                 import PackageDescription
                 let package = Package(
@@ -544,13 +545,15 @@
                 let scene = try Scene()
                 try scene.write("", at: "gone/x")
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter("gone")
-                    scene.remove()
-                    do throws(Fleet.Error) {
-                        _ = try Fleet.Application.Test.Required.here(json: false)
-                        Issue.record("a folder that is gone was resolved")
-                    } catch {
-                        #expect("\(error)".contains("cannot resolve the current directory: "))
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("gone")
+                        scene.remove()
+                        do throws(Fleet.Error) {
+                            _ = try Fleet.Application.Test.Required.here(json: false)
+                            Issue.record("a folder that is gone was resolved")
+                        } catch {
+                            #expect("\(error)".contains("cannot resolve the current directory: "))
+                        }
                     }
                 }
             }
@@ -560,21 +563,25 @@
                 let stage = try Fleet.Application.Stage()
                 try stage.tool("swift", "shift 2; for name; do echo \"$name!\"; done; exit \"${CODE:-0}\"")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    let identifiers = Swift.Set((0..<401).map { "s:\($0)" })
-                    let names = try await Fleet.Application.Test.Required.demangled(identifiers)
-                    #expect(names.count == 401)
-                    #expect(names["s:400"] == "$s400!" && names["s:0"] == "$s0!")
-                    #expect(try await Fleet.Application.Test.Required.demangled([]).isEmpty)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        let identifiers = Swift.Set((0..<401).map { "s:\($0)" })
+                        let names = try await Fleet.Application.Test.Required.demangled(identifiers)
+                        #expect(names.count == 401)
+                        #expect(names["s:400"] == "$s400!" && names["s:0"] == "$s0!")
+                        #expect(try await Fleet.Application.Test.Required.demangled([]).isEmpty)
+                    }
                 }
                 #expect(try stage.calls.count == 3)
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, ["CODE": "1"])
-                    do throws(Fleet.Error) {
-                        _ = try await Fleet.Application.Test.Required.demangled(["s:1"])
-                        Issue.record("a failed demangle gave names")
-                    } catch {
-                        #expect("\(error)".contains("swift demangle failed: "))
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root, ["CODE": "1"])
+                        do throws(Fleet.Error) {
+                            _ = try await Fleet.Application.Test.Required.demangled(["s:1"])
+                            Issue.record("a failed demangle gave names")
+                        } catch {
+                            #expect("\(error)".contains("swift demangle failed: "))
+                        }
                     }
                 }
             }

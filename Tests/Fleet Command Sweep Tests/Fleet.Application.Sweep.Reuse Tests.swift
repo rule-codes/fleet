@@ -184,7 +184,7 @@
                 let commit = try await stage.repository("origin/acme/tool")
                 await #expect(processExitsWith: .success) {
                     [root = stage.root as Swift.String, commit = commit as Swift.String, variables = stage.redirected as [Swift.String: Swift.String]] in
-                    try await Fleet.Policy.$current.withValue(.tested) {
+                    try await Fleet.Policy.tested.bound {
                         try Stage.enter(root, variables, in: "\(root)")
                         var reuse = Fleet.Application.Sweep.Reuse()
                         reuse.platform = "linux"

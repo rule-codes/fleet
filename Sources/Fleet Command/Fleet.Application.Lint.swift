@@ -113,8 +113,8 @@
                     leave nothing of the body. It is no finding and changes no exit status. When census does not answer, \
                     or holds an older interface of a package than the one taken, a line says so. \
                     With --changed, a README.md at the root of a repository whose README the sweep writes (by rule.codes' \
-                    inventory: a public, unarchived repository of rule-codes, rule-interfaces, rule-works or, with an \
-                    original stated, rule-forks, and no .github) is an error when it differs from origin/main, and --fix \
+                    inventory: a public, unarchived repository of \(Fleet.organization), \(Fleet.interfaces), \(Fleet.products) or, with an \
+                    original stated, \(Fleet.forks), and no .github) is an error when it differs from origin/main, and --fix \
                     puts back the file of origin/main, or removes it where origin/main has none. A `## Start` section, and \
                     in a fork all but the opening, the licence and the differences, is a person's and may change; a README \
                     that origin/main holds with a person's text elsewhere is not judged. \
@@ -219,7 +219,7 @@
         ) -> (standing: Fleet::Fleet.Repository.Standing, line: Swift.String?) {
             let row = inventory[repository]
             let standing = Fleet::Fleet.Repository.Standing(row, stated: stated, roles: roles, in: inventory)
-                .with(title: Fleet::Fleet.Repository.Slug(repository)?.title, publication: Fleet::Fleet.Repository.Slug(repository)?.publication)
+                .with(title: Fleet::Fleet.Repository.Slug(repository)?.title(in: Fleet.interfaces), publication: Fleet::Fleet.Repository.Slug(repository)?.publication(in: Fleet.interfaces))
             if let row {
                 guard row.kind == nil else { return (standing, nil) }
                 return (

@@ -33,7 +33,7 @@
                     Swift functions can change executor (a call that reaches swift_task_switch), how many start a task \
                     and change no executor, how many reach code it cannot see, and how many do neither; --lines adds \
                     each function that can change executor with the source lines of those calls, and --all prints the \
-                    count of every package of the build. The verdicts are rule-codes/object-code's Object Code.Hop. A \
+                    count of every package of the build. The verdicts are object-code's Object Code.Hop. A \
                     switch to the executor a task is already on makes no hop, so the count is an upper bound. The exit \
                     status is 0, or 2 when the objects could not be read. --json prints instead one JSON object \
                     per package shown: package, functions, switches, spawns, unknown and neither.

@@ -5,12 +5,13 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Reason {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a folder gives its results files by name, and a folder that does not exist gives none`() throws {
                 let root = "/tmp/rule-reason-\(Swift.UInt.random(in: 0...Swift.UInt.max))"

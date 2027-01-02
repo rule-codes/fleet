@@ -1,12 +1,13 @@
 #if Command
     import File_System
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.CI.Command.Source.Record {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             typealias Record = Fleet.CI.Command.Source.Record
 
             static let repository = Fleet.Repository.Slug(owner: "rule-codes", name: "example")

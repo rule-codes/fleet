@@ -35,7 +35,7 @@
                 discussion: """
                     Run it in a package directory. It reads the public symbols of each library target (Test Support \
                     left out) from the symbol graph that `swift package dump-symbol-graph` writes, with every trait \
-                    and else with none (rule-codes/Issues#134). Its dependents are the checkouts in --fleet whose \
+                    and else with none. Its dependents are the checkouts in --fleet whose \
                     manifests name the package's repository; a name is used when the Swift sources or tests of one \
                     of them spell its word as an identifier, keyword or operator, comments and strings left out. The \
                     word of `unit(as:)` is `unit`; an initializer, a subscript or a result builder's `build…` method is used \

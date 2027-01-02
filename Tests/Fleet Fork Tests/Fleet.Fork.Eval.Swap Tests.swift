@@ -2,9 +2,10 @@
     import JSON
     import Fleet
     import Fleet_Fork
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Fork.Eval.Swap Tests` {
+    @Suite(.instance) struct `Fleet.Fork.Eval.Swap Tests` {
         typealias Swap = Fleet.Fork.Eval.Swap
 
         static let manifest = """

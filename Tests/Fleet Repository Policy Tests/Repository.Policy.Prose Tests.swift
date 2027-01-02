@@ -3,12 +3,13 @@
     import Fleet
     import Fleet_Repository_Policy
     import Tagged
+    import Fleet_Test_Support
     import Testing
 
     enum `Fleet.Repository.Policy.Prose Tests` {}
 
     extension `Fleet.Repository.Policy.Prose Tests` {
-        @Suite
+        @Suite(.instance)
         struct Unit {
             @Test
             func

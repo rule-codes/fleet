@@ -5,12 +5,13 @@
     import Fleet
     import Fleet_Fork
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Pins {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             typealias Fork = Fleet.Application.Fork
             typealias Repository = Fork.Oracle.Test
 

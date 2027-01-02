@@ -2,9 +2,10 @@
     import JSON
     import Fleet
     import Fleet_Reason
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Reason.Listing Tests` {
+    @Suite(.instance) struct `Fleet.Reason.Listing Tests` {
         static let trap = #"{"check":"traps","place":"B.swift f","digest":"b","claim":"safe","reason":"bounded","job":7}"#
         static let waiver = #"{"check":"waivers","place":"A.swift g","digest":"a","claim":"lock","reason":"one lock","job":8}"#
 

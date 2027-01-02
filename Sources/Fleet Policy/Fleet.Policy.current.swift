@@ -7,6 +7,7 @@
 
         public static var empty: Fleet.Policy {
             .init(
+                instance: .init(),
                 bundles: { _ in [:] },
                 asked: [],
                 subjects: [:],

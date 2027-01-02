@@ -4,11 +4,12 @@
     import Fleet
     import Fleet_Composition
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Sweep
 
-    @Suite struct `Fleet.Sweep Tests` {
+    @Suite(.instance) struct `Fleet.Sweep Tests` {
         typealias Node = Fleet.Composition.Plan.Node
 
         let sha = Git.Object.ID(rawValue: "000000000000000000000000000000000000000a")!

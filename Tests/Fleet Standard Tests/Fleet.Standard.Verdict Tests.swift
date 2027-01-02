@@ -1,9 +1,10 @@
 #if Command
     import Fleet
     import Fleet_Standard
+    import Fleet_Test_Support
     import Testing
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Standard.Verdict Tests` {
         typealias Standard = Fleet.Standard
         typealias Finding = Fleet.Standard.Finding
@@ -141,7 +142,7 @@
                     .unreasoned(row, reason: "no"),
                     "section 1: \"no\" is no reason; the reasons are \"obsolete\", \"another package\", \"advice\", \"not done yet\""
                 ),
-                (.unexplained(row, reason: .later), "section 1: \"not done yet\" needs its open issue as the detail, such as \"rule-codes/Issues#303\""),
+                (.unexplained(row, reason: .later), "section 1: \"not done yet\" needs its open issue as the detail, such as \"owner/name#303\""),
                 (.unexplained(row, reason: .elsewhere), "section 1: \"another package\" needs a detail"),
                 (.closed(row, issue: "a/b#1"), "section 1: \"not done yet\", but a/b#1 is closed"),
             ] as [(Finding, Swift.String)]

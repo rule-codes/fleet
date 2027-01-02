@@ -5,12 +5,13 @@
     import Process
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Oracle {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a clone laid again has the upstream's references, not those a failed test wrote`() throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-oracle-tests", key: "", suffix: "")

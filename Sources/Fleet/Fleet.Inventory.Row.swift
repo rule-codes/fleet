@@ -51,7 +51,7 @@ extension Fleet.Inventory {
 extension Fleet.Inventory.Row {
     public var published: Swift.Bool { visibility == "public" }
 
-    public var swept: Swift.Bool {
+    package var swept: Swift.Bool {
         guard published, !archived, repository.name != ".github", Fleet.swept.contains(repository.owner.description) else { return false }
         return repository.owner.description != Fleet.forks || upstream != nil
     }

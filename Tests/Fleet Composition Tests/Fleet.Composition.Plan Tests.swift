@@ -2,11 +2,12 @@
     import Fleet
     import Git
     import JSON
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Composition
 
-    @Suite struct `Fleet.Composition.Plan Tests` {
+    @Suite(.instance) struct `Fleet.Composition.Plan Tests` {
         typealias Plan = Fleet.Composition.Plan
 
         static func node(_ name: Swift.String, _ files: Swift.Int = 1, on dependencies: [Swift.String] = [], outside: [Swift.String] = []) -> Plan.Node {

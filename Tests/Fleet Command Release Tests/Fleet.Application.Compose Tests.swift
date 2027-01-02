@@ -9,12 +9,13 @@
     import Fleet
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Compose {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func
                 `a member that cannot find the module of a failed member is not built; one that fails alone is red`()

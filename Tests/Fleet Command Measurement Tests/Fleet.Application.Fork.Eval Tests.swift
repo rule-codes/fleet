@@ -5,11 +5,12 @@
     import Fleet
     import Fleet_Fork
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Fork.Eval Tests` {
+    @Suite(.instance) struct `Fleet.Application.Fork.Eval Tests` {
         typealias Eval = Fleet.Application.Fork.Eval
 
         @Test

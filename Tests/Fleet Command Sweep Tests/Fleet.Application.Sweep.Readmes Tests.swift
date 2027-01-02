@@ -5,11 +5,12 @@
     import Fleet
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Sweep.Readmes Tests` {
+    @Suite(.instance) struct `Fleet.Application.Sweep.Readmes Tests` {
         @Test(.hang)
         func `a README the generator changed is committed to main and judged by the next sweep, and only a refused or a person's one is red`() async throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-readmes-tests", key: "", suffix: "")

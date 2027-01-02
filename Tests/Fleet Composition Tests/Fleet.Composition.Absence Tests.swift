@@ -2,9 +2,10 @@
     import Fleet
     import Fleet_Composition
     import Package_Manager_Model
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Composition.Absence Tests` {
+    @Suite(.instance) struct `Fleet.Composition.Absence Tests` {
         @Test func `a member's remotes are the repositories of the organizations that its manifest names by address`() throws {
             try Fixture.dumped { optics in
                 #expect(optics.addresses == ["https://github.com/rule-codes/Prisms.git", "https://github.com/apple/swift-nio"])

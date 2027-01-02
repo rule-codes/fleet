@@ -17,11 +17,11 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "credential",
-                abstract: "A git credential helper that reads the private repositories of rule-codes and rule-works with their owner's read-only token.",
+                abstract: "A git credential helper that reads the private repositories of \(Fleet.organization) and \(Fleet.products) with their owner's read-only token.",
                 discussion: """
                     git runs it with the action get, store or erase and gives it the request on standard input; it needs \
                     credential.useHttpPath to see the owner. For get on github.com, it answers a repository of \
-                    rule-codes with MACOS_READ_RULE_CODES and one of rule-works with MACOS_READ_RULE_WORKS. Another \
+                    \(Fleet.organization) with \(Self.secret(of: Fleet.organization)) and one of \(Fleet.products) with \(Self.secret(of: Fleet.products)). Another \
                     request, another action or an empty variable answers nothing, so git goes on as without a helper. \
                     The token is never printed to the log: git reads it from this helper's output.
                     """
@@ -39,10 +39,9 @@
             }
         }
 
-        package static let variables: [Swift.String: Swift.String] = [
-            Fleet.organization: Self.secret(of: Fleet.organization),
-            Fleet.products: Self.secret(of: Fleet.products),
-        ]
+        package static var variables: [Swift.String: Swift.String] {
+            Fleet.Instance.stated([Fleet.organization, Fleet.products]).reduce(into: [:]) { $0[$1] = Self.secret(of: $1) }
+        }
 
         private static func secret(of organization: Swift.String) -> Swift.String {
             "MACOS_READ_" + Swift.String(organization.uppercased().map { $0 == "-" ? "_" : $0 })

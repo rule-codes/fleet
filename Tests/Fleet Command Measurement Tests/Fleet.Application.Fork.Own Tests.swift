@@ -5,11 +5,12 @@
     import Fleet_Fork
     import Fleet_Source
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Fork.Own Tests` {
+    @Suite(.instance) struct `Fleet.Application.Fork.Own Tests` {
         @Test(arguments: ["Sources", "Source", "src", "srcs"])
         func `a package's sources are read from each folder SwiftPM looks in`(folder: Swift.String) throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-own-tests", key: folder, suffix: "")

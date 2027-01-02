@@ -4,11 +4,12 @@
     import Fleet_Composition
     import JSON
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Sweep.Harness.Run Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Sweep.Harness.Run Tests` {
         typealias Tested = Fleet.Application.Stage.Tested
 
         static let tool = """

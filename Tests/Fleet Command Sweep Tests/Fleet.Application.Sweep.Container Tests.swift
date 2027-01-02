@@ -2,6 +2,7 @@
     import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -102,11 +103,13 @@
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("docker", "case \"$*\" in *inspect*) echo 'swift@sha256:1';; run*) exit 3;; esac")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, in: "\(root)")
-                        let container = Fleet.Application.Sweep.Container(image: "swift:6.4", mounts: ["cache:/cache"])
-                        #expect(try await container.pull() == "swift@sha256:1")
-                        #expect(try await container.run("/t/rule", ["codes"]) == 3)
-                        #expect(try Fleet.Application.Sweep.Graph.entries(of: ".").contains("cache"))
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, in: "\(root)")
+                            let container = Fleet.Application.Sweep.Container(image: "swift:6.4", mounts: ["cache:/cache"])
+                            #expect(try await container.pull() == "swift@sha256:1")
+                            #expect(try await container.run("/t/rule", ["codes"]) == 3)
+                            #expect(try Fleet.Application.Sweep.Graph.entries(of: ".").contains("cache"))
+                        }
                     }
                     let calls = try stage.text("calls")
                     #expect(calls.hasPrefix("docker pull -q swift:6.4\ndocker image inspect --format {{index .RepoDigests 0}} swift:6.4\ndocker run --rm -v \(stage.root):\(stage.root) "))
@@ -119,8 +122,10 @@
                         let stage = try Fleet.Application.Stage()
                         try stage.tool("docker", "case \"$*\" in *inspect*) echo 'swift@sha256:1'; exit \(isRead ? 0 : 1);; esac")
                         await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, isNamed = isNamed as Swift.Bool] in
-                            try Fleet.Application.Stage.enter(root, in: "\(root)")
-                            #expect(try await Fleet.Application.Sweep.Container(image: "swift:6.4", naming: isNamed).run(["rule", "codes"]) == 0)
+                            try await Fleet.Instance.$current.withValue(.tested) {
+                                try Fleet.Application.Stage.enter(root, in: "\(root)")
+                                #expect(try await Fleet.Application.Sweep.Container(image: "swift:6.4", naming: isNamed).run(["rule", "codes"]) == 0)
+                            }
                         }
                         let program = try Fleet.Application.Conformances.absolute("/proc/self/exe")
                         #expect(try stage.text("calls").hasSuffix(" \(program) codes\(image)\n"))

@@ -10,7 +10,7 @@
         public static let extensions: Swift.Set<Swift.String> = ["md", "markdown", "mdx"]
 
         public static func findings(in tracked: [Git.Path], repository: Fleet::Fleet.Repository.Slug) -> [Git.Path] {
-            guard !Admitted.repositories.contains(repository.description) else { return [] }
+            guard !Admitted.repositories.contains(repository) else { return [] }
             let communityHealth = repository.description.split(separator: "/").last == ".github"
             let packaged = Swift.Set(
                 tracked.filter { $0.description.hasSuffix("/Package.swift") }.flatMap { manifest in

@@ -16,7 +16,6 @@
             package let engines: [Engine]
             package let bundles: [Bundle]
             package let externallyStandardizedTargets: [Standard]
-            package let negativeControls: [Control]
             package let configuration: Configuration
 
             package init(revision: Version.Opaque) {
@@ -146,49 +145,26 @@
                     .init("HTML"),
                     .init("HTML CSS"),
                 ]
-                let swiftFormatID = Lint_Place::Lint.Check.Engine.ID("swift-format")
-                self.negativeControls = [
-                    .init(
-                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
-                        path: "Tests/Cursor Tests/Fixtures/Double Consume Output.swift",
-                        rule: .init(engine: swiftFormatID, token: "format"),
-                        findings: 1
-                    ),
-                    .init(
-                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
-                        path: "Tests/Cursor Tests/Fixtures/Escape Borrowed Output.swift",
-                        rule: .init(engine: swiftFormatID, token: "format"),
-                        findings: 1
-                    ),
-                    .init(
-                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
-                        path: "Tests/Cursor Tests/Fixtures/Mutate Backing With Live Output.swift",
-                        rule: .init(engine: swiftFormatID, token: "format"),
-                        findings: 1
-                    ),
-                    .init(
-                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
-                        path: "Tests/Cursor Tests/Fixtures/Mutate Cursor With Live Output.swift",
-                        rule: .init(engine: swiftFormatID, token: "format"),
-                        findings: 1
-                    ),
-                    .init(
-                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
-                        path: "Tests/Cursor Tests/Fixtures/Valid Borrowed Replay.swift",
-                        rule: .init(engine: swiftFormatID, token: "format"),
-                        findings: 2
-                    ),
-                    .init(
-                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
-                        path: "Tests/Cursor Tests/Fixtures/Valid Owned Replay.swift",
-                        rule: .init(engine: swiftFormatID, token: "format"),
-                        findings: 2
-                    ),
-                ]
                 let engine = Lint_Place::Lint.Check.Engine.ID("source-policy")
                 self.configuration = .init(
                     engine: engine,
                     predicate: .init(engine: engine, token: "exact-configuration")
+                )
+            }
+        }
+    }
+
+    extension Fleet.Source.Policy {
+        package var negativeControls: [Control] {
+            ([
+                "Double Consume Output": 1, "Escape Borrowed Output": 1, "Mutate Backing With Live Output": 1, "Mutate Cursor With Live Output": 1,
+                "Valid Borrowed Replay": 2, "Valid Owned Replay": 2,
+            ] as KeyValuePairs).map { fixture, findings in
+                .init(
+                    repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
+                    path: "Tests/Cursor Tests/Fixtures/\(fixture).swift",
+                    rule: .init(engine: .init("swift-format"), token: "format"),
+                    findings: findings
                 )
             }
         }
@@ -290,7 +266,7 @@
             let linterID = Lint_Place::Lint.Check.Engine.ID("swift-linter")
             let formatConfiguration = repair ? format.repair : format.document
             var environment = ["SWIFT_LINTER_BUNDLE": bundle.token]
-            if let repository { environment[Fleet::Fleet.Repository.Coordinate.variable] = repository.description }
+            if let repository { environment[Fleet::Fleet.Repository.Coordinate.variable] = repository.slug(in: Fleet::Fleet.organization).description }
             return Lint_Place::Lint.Check.Profile(
                 revision: revision,
                 engines: [

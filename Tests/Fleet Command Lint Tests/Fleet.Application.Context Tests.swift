@@ -13,6 +13,7 @@
     import Fleet_Checkout
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -519,15 +520,18 @@
                 let (fixture, scene) = try await Self.served("\(Self.facts)\n*) exit 22 ;;\nesac")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter("checkout")
-                    let context = Fleet.Application.Context(kinds: ["source"], part: "rules")
-                    let answer = try await context.answer(at: ".", asking: "") { setting in
-                        { kinds, isBrief async throws(Fleet.Error) in "\(setting.repository) \("\(setting.repository)@\(setting.revision)".count) \(kinds.map(\.rawValue)) \(isBrief)\na (error): A.\n"
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("checkout")
+                        let context = Fleet.Application.Context(kinds: ["source"], part: "rules")
+                        let answer = try await context.answer(at: ".", asking: "") { setting in
+                            { kinds, isBrief async throws(Fleet.Error) in
+                                "\(setting.repository) \("\(setting.repository)@\(setting.revision)".count) \(kinds.map(\.rawValue)) \(isBrief)\na (error): A.\n"
+                            }
                         }
+                        #expect(answer.code == 0)
+                        #expect(answer.text.hasSuffix("\n\nrule-codes/kit 55 [\"source\"] true\na (error): A.\n"), "\(answer.text)")
+                        #expect(!answer.text.contains("were read, so rules of its class"))
                     }
-                    #expect(answer.code == 0)
-                    #expect(answer.text.hasSuffix("\n\nrule-codes/kit 55 [\"source\"] true\na (error): A.\n"), "\(answer.text)")
-                    #expect(!answer.text.contains("were read, so rules of its class"))
                 }
             }
 
@@ -535,19 +539,21 @@
                 let (fixture, scene) = try await Self.served("\(Self.facts.replacing("rule-codes/kit", with: "rule-codes/other"))\n*) cat \"$(dirname \"$0\")/../guidance.json\" ;;\nesac")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter("checkout")
-                    func answer(_ part: Swift.String) async throws -> Swift.String {
-                        try await Fleet.Application.Context(part: part).answer(at: ".", asking: "https://texts") { _ in
-                            { _, _ async throws(Fleet.Error) in "\na (error): A.\n" + Swift.String(repeating: "b", count: Fleet.Application.Context.bound) + "\n" }
-                        }.text
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("checkout")
+                        func answer(_ part: Swift.String) async throws -> Swift.String {
+                            try await Fleet.Application.Context(part: part).answer(at: ".", asking: "https://texts") { _ in
+                                { _, _ async throws(Fleet.Error) in "\na (error): A.\n" + Swift.String(repeating: "b", count: Fleet.Application.Context.bound) + "\n" }
+                            }.text
+                        }
+                        let both = try await answer("")
+                        #expect(both.contains("Targets: Kit, Kit Tests.\n"))
+                        #expect(both.contains("## rule-codes-sql\n"))
+                        #expect(both.contains("Not printed: "))
+                        let alone = try await answer("rules")
+                        #expect(alone.contains("\na (error): A.\nbbb"))
+                        #expect(alone.contains("rule-codes/kit is not in rule.codes' public inventory"))
                     }
-                    let both = try await answer("")
-                    #expect(both.contains("Targets: Kit, Kit Tests.\n"))
-                    #expect(both.contains("## rule-codes-sql\n"))
-                    #expect(both.contains("Not printed: "))
-                    let alone = try await answer("rules")
-                    #expect(alone.contains("\na (error): A.\nbbb"))
-                    #expect(alone.contains("rule-codes/kit is not in rule.codes' public inventory"))
                 }
             }
 
@@ -555,14 +561,16 @@
                 let (fixture, scene) = try await Self.served("echo 'curl: (22) returned error: 404' >&2; exit 22")
                 defer { try? fixture.root.delete.recursive() }
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter("checkout")
-                    let answer = try await Fleet.Application.Context(part: "rules").answer(at: ".", asking: "") { _ in
-                        { _, _ async throws(Fleet.Error) in "a (error): A.\n" }
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("checkout")
+                        let answer = try await Fleet.Application.Context(part: "rules").answer(at: ".", asking: "") { _ in
+                            { _, _ async throws(Fleet.Error) in "a (error): A.\n" }
+                        }
+                        #expect(answer.code == 0)
+                        #expect(answer.text.contains("\nNot all of rule.codes' facts about rule-codes/kit were read, so rules of its class may be missing: "))
+                        #expect(answer.text.contains("\na (error): A.\n"))
+                        #expect(!answer.text.contains("public inventory"))
                     }
-                    #expect(answer.code == 0)
-                    #expect(answer.text.contains("\nNot all of rule.codes' facts about rule-codes/kit were read, so rules of its class may be missing: "))
-                    #expect(answer.text.contains("\na (error): A.\n"))
-                    #expect(!answer.text.contains("public inventory"))
                 }
             }
 
@@ -570,11 +578,13 @@
                 let (fixture, scene) = try await Self.served("case \"$last\" in https:*) echo 'curl: (22) returned error: 404' >&2; exit 22 ;; *) cat \"$(dirname \"$0\")/../guidance.json\" ;; esac")
                 defer { try? fixture.root.delete.recursive() }
                 let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardOutputContent]) { [scene = scene as Scene] in
-                    try scene.enter("checkout")
-                    try Environment.write("RULE_GUIDANCE", to: "file://\(scene.root)/guidance.json")
-                    try Environment.write("XDG_CACHE_HOME", to: "\(scene.root)/guidance.json")
-                    var context = Fleet.Application.Context(kinds: ["source"])
-                    try await context.run()
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("checkout")
+                        try Environment.write("RULE_GUIDANCE", to: "file://\(scene.root)/guidance.json")
+                        try Environment.write("XDG_CACHE_HOME", to: "\(scene.root)/guidance.json")
+                        var context = Fleet.Application.Context(kinds: ["source"])
+                        try await context.run()
+                    }
                 }
                 let out = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self)
                 #expect(out.hasPrefix("Context of rule-codes/kit, the package at the top of the checkout.\nWork, as stated: no target; kind source.\n"))
@@ -588,17 +598,19 @@
                 defer { scene.remove() }
                 try await scene.program("curl", "echo \"$7\" >> '\(scene.root)/asked'; [ -e '\(scene.root)/said' ] && echo 'curl: (7) nobody is there' >&2; exit 7")
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter()
-                    let checkout = Fleet.Checkout(repository: .init(owner: "a", name: "b"))
-                    func said() -> Swift.String {
-                        do throws(Fleet.Error) { return try Fleet.Application.Context.asked("https://c/d?e=f", checkout: checkout) } catch { return "\(error)" }
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter()
+                        let checkout = Fleet.Checkout(repository: .init(owner: "a", name: "b"))
+                        func said() -> Swift.String {
+                            do throws(Fleet.Error) { return try Fleet.Application.Context.asked("https://c/d?e=f", checkout: checkout) } catch { return "\(error)" }
+                        }
+                        #expect(said().hasPrefix("no guidance was received: https://c/d?e=f did not answer: "))
+                        #expect(try scene.text("asked") == "https://c/d?e=f&\(checkout.query)\n")
+                        try scene.write("", at: "said")
+                        #expect(said() == "no guidance was received: https://c/d?e=f did not answer: (7) nobody is there")
+                        try Environment.write("PATH", to: "\(scene.root)/none")
+                        #expect(said().hasPrefix("no guidance was received: cannot run curl to ask https://c/d?e=f: "))
                     }
-                    #expect(said().hasPrefix("no guidance was received: https://c/d?e=f did not answer: "))
-                    #expect(try scene.text("asked") == "https://c/d?e=f&\(checkout.query)\n")
-                    try scene.write("", at: "said")
-                    #expect(said() == "no guidance was received: https://c/d?e=f did not answer: (7) nobody is there")
-                    try Environment.write("PATH", to: "\(scene.root)/none")
-                    #expect(said().hasPrefix("no guidance was received: cannot run curl to ask https://c/d?e=f: "))
                 }
             }
 
@@ -606,10 +618,12 @@
                 let (fixture, scene) = try await Self.served("case \"$last\" in *leaf=*) exit 22 ;; *) cat \"$(dirname \"$0\")/../guidance.json\" ;; esac")
                 defer { try? fixture.root.delete.recursive() }
                 let result = await #expect(processExitsWith: .exitCode(0), observing: [\.standardOutputContent]) { [scene = scene as Scene] in
-                    try scene.enter("checkout")
-                    try Environment.write("RULE_GUIDANCE", to: "")
-                    var context = Fleet.Application.Context(kinds: ["source"], part: "texts")
-                    try await context.run()
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("checkout")
+                        try Environment.write("RULE_GUIDANCE", to: "")
+                        var context = Fleet.Application.Context(kinds: ["source"], part: "texts")
+                        try await context.run()
+                    }
                 }
                 #expect(Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self).contains("## rule-codes-sql\n"))
                 let asked = try scene.text("asked").split(separator: "\n")

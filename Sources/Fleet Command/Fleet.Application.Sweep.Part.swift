@@ -94,7 +94,7 @@
                     and is named in unstable. A build the machine or the network failed runs again, up to three times, \
                     and so does one in which the compiler crashed, once. A build that is killed or stalls is divided: \
                     each half of the repositories it tests is built on its own, the lighter first, on what is compiled already, until each has a \
-                    result or fails by itself. Where heads.json gives a fork of rule-forks at another commit than its main, the untouched original \
+                    result or fails by itself. Where heads.json gives a fork of \(Fleet.forks) at another commit than its main, the untouched original \
                     is measured: a test file of it that does not compile here is replaced by the fork's file of the same path, as rule codes fork \
                     oracle does, or left out where the fork has none or its file does not compile either, the build runs again, and the detail names \
                     the file. A fork that cannot stand in one graph with the packages beside it is left out and built after them. A repository whose platforms in \

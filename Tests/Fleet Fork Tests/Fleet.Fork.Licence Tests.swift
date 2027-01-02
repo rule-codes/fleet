@@ -31,10 +31,10 @@
             #expect(Licence(text: text).refusal?.contains("never forked") == true)
         }
 
-        @Test func `MPL 2.0 and a custom text are a question for Coen, and no licence is refused`() {
+        @Test func `MPL 2.0 and a custom text are a question for the owner, and no licence is refused`() {
             let mozilla = Licence(text: "Mozilla Public License Version 2.0\n\"Secondary License\" means the GNU General Public License, Version 2.0")
             #expect(mozilla == .custom("MPL 2.0"))
-            #expect(mozilla.refusal?.contains("ask Coen") == true)
+            #expect(mozilla.refusal?.contains("ask the owner") == true)
             #expect(Licence(text: "You may use this code on weekends.") == .custom("a custom text"))
             #expect(Licence(text: " \n") == .absent)
             #expect(Licence(text: nil) == .absent)

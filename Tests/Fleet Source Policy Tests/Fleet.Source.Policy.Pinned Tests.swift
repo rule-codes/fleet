@@ -106,7 +106,7 @@
                 }
                 let coordinate = Fleet.Repository.Coordinate(name: "rule")
                 #expect(environment(nil) == ["SWIFT_LINTER_BUNDLE": "product"])
-                #expect(environment(coordinate) == ["SWIFT_LINTER_BUNDLE": "product", Fleet.Repository.Coordinate.variable: coordinate.description])
+                #expect(environment(coordinate) == ["SWIFT_LINTER_BUNDLE": "product", Fleet.Repository.Coordinate.variable: "rule-codes/rule"])
             }
 
             @Test

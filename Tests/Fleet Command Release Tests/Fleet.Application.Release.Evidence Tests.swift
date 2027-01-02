@@ -8,11 +8,12 @@
     import Git
     import JSON
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Release.Evidence Tests` {
+    @Suite(.instance) struct `Fleet.Application.Release.Evidence Tests` {
         typealias Evidence = Fleet.Application.Release.Evidence
 
         @Test(arguments: [

@@ -4,11 +4,12 @@
     import Fleet
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Sweep.Pinned Tests` {
+    @Suite(.instance) struct `Fleet.Application.Sweep.Pinned Tests` {
         @Test
         func `the closure holds every listed package beneath the ones named, and no other`() {
             let pinned = Fleet.Application.Sweep.Pinned(

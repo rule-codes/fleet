@@ -2,11 +2,12 @@
     import Git
     import JSON
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Sweep
 
-    @Suite struct `Fleet.Sweep.Harness Tests` {
+    @Suite(.instance) struct `Fleet.Sweep.Harness Tests` {
         static func lint(forwarders: Int, bare: Int = 0, measured: Bool = true) throws -> Fleet.Sweep.Lint {
             let findings =
                 Array(repeating: #"{"severity": "warning", "rule": {"token": "forwarder"}}"#, count: forwarders)

@@ -4,11 +4,12 @@
     import Git
     import Git_Client
     import Lint_Check
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Source_Workspace
 
-    @Suite struct `Fleet.Source.Workspace Tests` {
+    @Suite(.instance) struct `Fleet.Source.Workspace Tests` {
         typealias Workspace = Fleet.Source.Workspace
 
         static let example = ["Package.swift": "// swift-tools-version: 6.4\n", "Sources/Example.swift": "public enum Example {}\n"]

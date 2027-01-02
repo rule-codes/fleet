@@ -6,10 +6,11 @@
     import Fleet
     import Fleet_Repository_Policy
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Repository.Policy.Manifest {
-        @Suite
+        @Suite(.instance)
         struct Test {
             static func manifest(depending url: String) -> String {
                 """

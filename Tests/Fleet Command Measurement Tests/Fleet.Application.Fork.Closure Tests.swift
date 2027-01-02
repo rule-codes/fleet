@@ -5,11 +5,12 @@
     import Fleet
     import Fleet_Fork
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Fork.Closure Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Fork.Closure Tests` {
         typealias Closure = Fleet.Application.Fork.Closure
 
         static let mit =
@@ -50,12 +51,14 @@
             try Fleet.Application.Compose.write(#"{"placement": [\#(forks)]}"#, at: "\(root)/inventory.json")
             let ended = await #expect(processExitsWith: exits, observing: [\.standardOutputContent, \.standardErrorContent]) {
                 [root = root as Swift.String, upstream = upstream as Swift.String, noticed = noticed as Swift.String] in
-                try #require(unsafe setenv("GIT_CONFIG_GLOBAL", "\(root)/gitconfig", 1) == 0)
-                var command = Closure(upstream: upstream, noticed: noticed, work: "\(root)/work", inventory: "\(root)/inventory.json")
-                do throws(Fleet::Fleet.Error) {
-                    try await command.run()
-                } catch {
-                    print("refused: \(error)")
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try #require(unsafe setenv("GIT_CONFIG_GLOBAL", "\(root)/gitconfig", 1) == 0)
+                    var command = Closure(upstream: upstream, noticed: noticed, work: "\(root)/work", inventory: "\(root)/inventory.json")
+                    do throws(Fleet::Fleet.Error) {
+                        try await command.run()
+                    } catch {
+                        print("refused: \(error)")
+                    }
                 }
             }
             let result = try #require(ended)

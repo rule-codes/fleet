@@ -35,7 +35,8 @@
                         path: path,
                         references: Self.references(in: node.genericWhereClause, scope: path),
                         isPublic: Self.isPublic(node.modifiers),
-                        isHidden: Self.isHidden(node.attributes)
+                        isHidden: Self.isHidden(node.attributes),
+                        isAnswered: false
                     )
                 )
                 return .visitChildren
@@ -69,7 +70,9 @@
 
             override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
                 let isHidden = Self.isHidden(node.attributes) || scopes.contains(where: \.isHidden)
-                protocols.append((path + [Self.plain(node.name)], line(of: Syntax(node.name)), isShown(node.modifiers) && !isHidden))
+                let own = path + [Self.plain(node.name)]
+                protocols.append((own, line(of: Syntax(node.name)), isShown(node.modifiers) && !isHidden))
+                if own.last == "Interface", scopes.last?.isAnswered == true { bounds.append((own, requirements(of: node, at: own))) }
                 return .skipChildren
             }
 

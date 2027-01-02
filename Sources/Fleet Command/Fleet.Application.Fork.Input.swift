@@ -183,10 +183,12 @@
             if try await Side.adapt("\(work)/upstream/\(name)", with: folder, until: end) {
                 print("rule codes fork input: the original takes \(Side.patch) first")
             }
-            try await Side.lay("\(work)/upstream/\(name)", with: folder, into: "\(work)/original")
-            try await Side.lay(checkout, with: folder, into: "\(work)/fork")
-            async let first = Self.built("\(work)/original", seed: seed, until: end)
-            async let second = Self.built("\(work)/fork", seed: seed, until: end)
+            let original = Side.directory(for: "\(work)/upstream/\(name)", as: "original", in: work)
+            let forked = Side.directory(for: checkout, as: "fork", in: work)
+            try await Side.lay("\(work)/upstream/\(name)", with: folder, into: original)
+            try await Side.lay(checkout, with: folder, into: forked)
+            async let first = Self.built(original, seed: seed, until: end)
+            async let second = Self.built(forked, seed: seed, until: end)
             let sides = (original: try Fleet.Application.given(await first), fork: try Fleet.Application.given(await second))
             let ready = Swift.ContinuousClock.now
             let (found, unsteady) = try await Self.gaps(sides, over: numbers)

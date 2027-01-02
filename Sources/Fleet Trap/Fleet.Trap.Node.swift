@@ -36,7 +36,7 @@
             } catch {
                 throw .unmeasured("the compiler's syntax tree is not JSON: \(error)")
             }
-            return Self.of(document)
+            return Fleet.Trap.deep { Self.of(document) }
         }
 
         static func of(_ json: JSON) -> Fleet.Trap.Node {

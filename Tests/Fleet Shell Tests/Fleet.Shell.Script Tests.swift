@@ -1,13 +1,13 @@
 #if Command && !os(Windows)
     import File_System
     import Fleet
-    @testable import Fleet_Shell
+    import Fleet_Shell
     import Fleet_Shell_Test_Support
     import Standard_Library_Extensions_Test_Support
     import Testing
 
-    extension Fleet.Shell.Script {
-        @Suite struct Test {
+    extension Fleet.Shell {
+        @Suite struct `Script Tests` {
             static let order = "Sources/Shop SQL/Order.swift"
 
             @Test(arguments: [

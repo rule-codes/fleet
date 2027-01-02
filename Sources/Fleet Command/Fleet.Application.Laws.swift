@@ -42,7 +42,8 @@
                     or a public static function returning Bool in a type named Laws. A protocol has laws when a law \
                     function names it in its generic parameters, its parameters or its where clause, or in those of \
                     the types it names or stands in, or when it takes the @Interface type that answers for the protocol, \
-                    itself or in a stored property of a Test Support type; a law of a protocol that refines it is not one, because not \
+                    itself or in a stored property of a Test Support type, and with it the protocols of the @Interface types that its \
+                    Interface protocol requires as properties, and theirs; a law of a protocol that refines it is not one, because not \
                     every conforming type can run it. A law function ran when the tests executed it, by the record rule \
                     codes coverage reads; one under a platform condition that does not hold here is absent and not \
                     judged. With --built it reads the record rule codes coverage left in the build directory and runs \

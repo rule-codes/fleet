@@ -8,6 +8,7 @@
             let references: [Fleet.Laws.Reference]
             let isPublic: Swift.Bool
             let isHidden: Swift.Bool
+            let isAnswered: Swift.Bool
         }
     }
 #endif

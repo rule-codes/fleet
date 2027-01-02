@@ -47,7 +47,9 @@
                     \(Fleet.organization), \(Fleet.interfaces), \(Fleet.products) or \(Fleet.forks). There `rule codes sweep readmes` writes it, the first \
                     one included, and a release makes the README of its tag itself; `rule codes lint --changed` refuses a \
                     changed one. --write is for a person, and for a private repository, which the sweep does not cover. \
-                    Run it in a package directory. The README holds the repository's description and class from \
+                    Run it in a package directory. --repository must be the repository that the checkout's origin names, \
+                    where it has one (a clone of a local clone is followed to the address behind it), or the command stops \
+                    and names both. The README holds the repository's description and class from \
                     rule.codes' inventory, the licence, the install lines of its library products, \
                     the products, traits and platforms of Package.swift, the types and \
                     protocols of the public interface rule.codes records for the repository, the operations of each \
@@ -225,6 +227,7 @@
             guard let slug = Fleet.Repository.Slug(repository) else { throw .configuration("give --repository owner/name") }
             if write, check { throw .configuration("give --write or --check, not both") }
             if local, !self.interface.isEmpty { throw .configuration("give --local or --interface, not both") }
+            try await Self.confirm(slug, isRepositoryOf: ".")
             if slug.owner.description == Fleet.forks { return try await fork(slug) }
             let package = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("Package.swift"))
             let manifest = Fleet::Fleet.Readme.Manifest(package)
@@ -315,6 +318,18 @@
             }
             let findings = Fleet::Fleet.Readme.findings(existing: existing, generated: generated, earlier: earlier, stale: stale != nil)
             return report(findings, laws: laws.names.count, bullets: Fleet::Fleet.Readme.bullets(in: existing ?? "").count)
+        }
+
+        static func confirm(_ repository: Fleet::Fleet.Repository.Slug, isRepositoryOf checkout: Swift.String) async throws(Fleet::Fleet.Error) {
+            guard let address = try await Fleet.Application.origin(of: checkout),
+                let origin = Fleet::Fleet.Repository.Slug(remote: address)
+            else { return }
+            guard origin.description.lowercased() == repository.description.lowercased() else {
+                throw .configuration(
+                    "--repository names \(repository), and the origin of this checkout is \(origin); "
+                        + "give --repository \(origin), or set origin to the repository's present address"
+                )
+            }
         }
 
         static func suites(in root: Swift.String = ".") throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Readme.Suite] {

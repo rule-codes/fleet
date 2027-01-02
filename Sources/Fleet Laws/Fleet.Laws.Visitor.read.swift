@@ -20,10 +20,17 @@
             _ attributes: AttributeListSyntax
         ) -> SyntaxVisitorContinueKind {
             let own = path + [Self.plain(name)]
-            let answered: [Fleet.Laws.Reference] = Self.has("Interface", attributes) ? [.init(path: ["Interface"], scope: own)] : []
+            let isAnswered = Self.has("Interface", attributes)
+            let answered: [Fleet.Laws.Reference] = isAnswered ? [.init(path: ["Interface"], scope: own)] : []
             bounds.append((own, Self.references(in: parameters, scope: own) + Self.references(in: clause, scope: own) + answered))
-            scopes.append(.init(text: name.text, path: [Self.plain(name)], references: [], isPublic: false, isHidden: Self.isHidden(attributes)))
+            scopes.append(.init(text: name.text, path: [Self.plain(name)], references: [], isPublic: false, isHidden: Self.isHidden(attributes), isAnswered: isAnswered))
             return .visitChildren
+        }
+
+        func requirements(of node: ProtocolDeclSyntax, at path: [Swift.String]) -> [Fleet.Laws.Reference] {
+            node.memberBlock.members.compactMap { $0.decl.as(VariableDeclSyntax.self) }
+                .flatMap(\.bindings)
+                .flatMap { Self.references(in: $0.typeAnnotation, scope: path) }
         }
 
         func line(of node: Syntax) -> Swift.Int {

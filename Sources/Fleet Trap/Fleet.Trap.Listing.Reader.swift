@@ -14,12 +14,12 @@
 
     extension Fleet.Trap.Listing.Reader {
         package mutating func add(_ module: Fleet.Trap.Module) {
-            gathering.gather(module)
+            Fleet.Trap.deep { gathering.gather(module) }
             for file in module.files { texts[.init(package: module.package, path: file.path)] = .init(file.text) }
         }
 
         package func listing(reasons: [Swift.String: [Fleet.Reason]] = [:], exposed: Swift.Set<Swift.String> = []) -> Fleet.Trap.Listing {
-            .init(gathering, texts: texts, reasons: reasons, exposed: exposed)
+            Fleet.Trap.deep { .init(gathering, texts: texts, reasons: reasons, exposed: exposed) }
         }
     }
 #endif

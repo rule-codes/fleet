@@ -4,6 +4,7 @@
     import Git_Command
     import ISO_9945_Utility_Write
     import Path
+    import Script
     public import Fleet
 
     extension Fleet.Shell {
@@ -82,8 +83,15 @@
         }
 
         private func scripted(_ run: Run) -> [Write] {
-            guard let script = Script(run, home: home) else { return [] }
-            let found = script.writes()
+            let script = Script(
+                tool: run.tool,
+                arguments: run.arguments,
+                input: run.input,
+                folder: run.folder,
+                home: home,
+                reading: { self.script($0, in: run.folder) }
+            )
+            guard let found = script?.writes(guessing: ".swift", isFolder: { Disk.isFolder(File.Path(checking: $0)) }) else { return [] }
             let certain = found.paths.map { Write(path: absolute(.init($0), in: run.folder), manner: .changed) }
             guard found.isOpen else { return certain }
             return certain

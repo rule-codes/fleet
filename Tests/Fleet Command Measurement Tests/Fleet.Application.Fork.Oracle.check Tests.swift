@@ -136,11 +136,16 @@
                 }
 
                 @Test
-                func `tests that hang only beside each other are no gap where the original's do too, and one where they do not`() async throws {
+                func `tests that hang only beside each other are no gap where the original's do too`() async throws {
                     let tests = ["M.Tests/B.swift": Self.meeting, "N.Tests/N.swift": "import Testing\n@Test func other() {}\n"]
                     let both = try await Self.check(original: "true", fork: "true", tests: tests, silence: 60)
                     #expect(!both.failed)
                     #expect(both.gaps.isEmpty)
+                }
+
+                @Test
+                func `tests that hang only beside each other are a gap where the original's do not`() async throws {
+                    let tests = ["M.Tests/B.swift": Self.meeting, "N.Tests/N.swift": "import Testing\n@Test func other() {}\n"]
                     let fork = try await Self.check(original: "false", fork: "true", tests: tests, silence: 60)
                     #expect(fork.failed)
                     #expect(fork.gaps.map(\.kind) == ["run"])
@@ -247,10 +252,17 @@
 
                 let present = Present()
 
+                // Each waits for the other, so load and order change nothing. One that runs by itself gives up after 20 seconds.
                 func meet() async throws {
-                    _ = await present.add(1)
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
-                    if M.shared, await present.add(0) > 1 { try await Task.sleep(nanoseconds: 100_000_000_000_000) }
+                    guard M.shared else { return }
+                    var count = await present.add(1)
+                    let clock = ContinuousClock()
+                    let limit = clock.now.advanced(by: .seconds(20))
+                    while count < 2, clock.now < limit {
+                        try await Task.sleep(nanoseconds: 100_000_000)
+                        count = await present.add(0)
+                    }
+                    if count > 1 { try await Task.sleep(nanoseconds: 100_000_000_000_000) }
                     _ = await present.add(-1)
                 }
 

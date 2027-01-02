@@ -70,6 +70,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/ascii", branch: "main"),
+        .package(url: "https://github.com/rule-codes/script", branch: "main"),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
@@ -229,6 +230,7 @@ let package = Package(
                 .product(name: "Git Command", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "ISO 9945 Utility Write", package: "iso-9945", condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .linux], traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
+                .product(name: "Script", package: "script", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
             ]
         ),
@@ -691,6 +693,7 @@ let package = Package(
                 .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
                 .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
+                .product(name: "Kernel Thread", package: "kernel", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Reason"),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),

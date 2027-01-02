@@ -470,7 +470,7 @@
                 products: Swift.String = "echo \"$PWD/bin\""
             ) async throws -> Fleet.Application.Stage {
                 let stage = try Fleet.Application.Stage()
-                try stage.write(Stub.program("SIDE=$(basename \"$(dirname \"$(dirname \"$0\")\")\")\n" + body), to: "same.sh")
+                try stage.write(Stub.program("SIDE=$(basename \"$(dirname \"$(dirname \"$0\")\")\")\nSIDE=${SIDE%%-of-*}\n" + body), to: "same.sh")
                 try stage.tool(
                     "swift",
                     """
@@ -551,6 +551,44 @@
                 #expect(ended.out.contains(" 0 accepted causes, 0 gaps, 1 listed without an input, "))
                 #expect(ended.out.split(separator: "\n").count == 3)
                 #expect(try stage.text("gaps").split(separator: "\n").count == 1)
+            }
+
+            @Test(.bug("https://github.com/rule-codes/fleet/issues/162"))
+            func `the program builds where the clone's folder is named as a side is`() async throws {
+                for clone in ["fork", "original"] {
+                    let stage = try Fleet.Application.Stage()
+                    defer { Fleet.Application.Sweep.remove(stage.root) }
+                    for side in ["upstream", clone] {
+                        try stage.write(Self.manifest, to: "\(side)/Package.swift")
+                        try stage.write("public let box = 1\n", to: "\(side)/Sources/Box/Box.swift")
+                    }
+                    try stage.write(
+                        """
+                        import Box
+
+                        Same(
+                            make: { random in random.number(0...9) },
+                            show: { "\\($0)" },
+                            causes: [],
+                            operations: [("add", { "\\($0 + box)" })]
+                        ).run()
+                        """,
+                        to: "\(clone)/Tests/Same Input/main.swift"
+                    )
+                    _ = try await stage.repository("upstream", tags: ["1.0.0"])
+                    let folder = try Fleet.Application.Compose.path(clone)
+                    _ = try await stage.repository(folder, origin: "https://github.com/rule-forks/a-box")
+                    try stage.write(
+                        #"{"placement": [{"repository": "rule-forks/a-box", "class": "fork", "upstream": "\#(stage.root)/upstream", "matches": "1.0.0"}]}"#,
+                        to: "inventory.json"
+                    )
+                    let ended = try await stage.run(
+                        ["fork", "input", "--inventory", "\(stage.root)/inventory.json", "--work", "\(stage.root)/work", "--count", "3"],
+                        exit: 0,
+                        in: folder
+                    )
+                    #expect(ended.out.contains(" 3 inputs from 0 on of seed 1, 1 operations, 0 inputs differ, "))
+                }
             }
 
             @Test

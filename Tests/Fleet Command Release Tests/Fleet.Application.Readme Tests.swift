@@ -316,6 +316,28 @@
                 }
 
                 @Test(.hang)
+                func `a --repository that is not the checkout's origin is refused, and the error names both`() async throws {
+                    let stage = try await Self.stage()
+                    func git(_ arguments: Swift.String...) async throws {
+                        let ran = try await Fleet.Application.Sweep.Lint.run(["git"] + arguments)
+                        #expect(ran.code == 0, "\(ran.err)")
+                    }
+                    let pair = "\(stage.root)/pair"
+                    try await git("-C", pair, "remote", "add", "origin", "https://github.com/rule-codes/either.git")
+                    let refused = try await stage.run(["readme", "--repository", "rule-codes/pair", "--write"] + Self.files, exit: 2, in: "pair")
+                    #expect(refused.err.contains("--repository names rule-codes/pair, and the origin of this checkout is rule-codes/either; "))
+                    #expect(try !stage.exists("pair/README.md"))
+                    try await git("-C", pair, "remote", "set-url", "origin", "git@github.com:Rule-Codes/Pair.git")
+                    let printed = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
+                    #expect(printed.out == Self.generated)
+                    try await git("clone", "-q", pair, "\(stage.root)/clone")
+                    let followed = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "clone")
+                    #expect(followed.out == Self.generated)
+                    let other = try await stage.run(["readme", "--repository", "rule-codes/either"] + Self.files, exit: 2, in: "clone")
+                    #expect(other.err.contains("the origin of this checkout is Rule-Codes/Pair; "))
+                }
+
+                @Test(.hang)
                 func `a suite is found by the name of a file of a workflow and by the words in it`() throws {
                     let stage = try Fleet.Application.Stage()
                     try stage.write("run: wycheproof\n", to: "pair/.github/workflows/ci.yml")

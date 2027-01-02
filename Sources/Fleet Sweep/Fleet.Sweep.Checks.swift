@@ -138,26 +138,24 @@
         }
 
         package static func secrets(
-            _ hidden: Sweep::Sweep.Hidden,
             name: Swift.String,
+            owner: Swift.String,
+            sha: Git.Object.ID,
             status: Swift.Int,
             output: Swift.String,
             error: Swift.String
-        ) -> Sweep::Sweep.Hidden {
-            var joined = hidden
+        ) -> Sweep::Sweep.Check {
+            func said(_ state: Sweep::Sweep.State, _ detail: Swift.String) -> Sweep::Sweep.Check {
+                .init(name: name, owner: owner, sha: sha, state: state, detail: detail)
+            }
             let counts = objects(output).first { Swift.String($0["package"]) == name }
             guard status <= 1, let counts, let marked = Swift.Int(counts["marked"]) else {
-                let why = first(error).isEmpty ? "rule codes secrets --json ended with \(status)" : first(error)
-                joined.check.state = .notrun
-                joined.check.detail += "; secrets: \(why)"
-                return joined
+                return said(.notrun, first(error).isEmpty ? "rule codes secrets --json ended with \(status)" : first(error))
             }
-            guard marked > 0 else { return hidden }
+            guard marked > 0 else { return said(.empty, "no function takes a secret") }
             let leaks = Swift.Int(counts["leaks"]) ?? 0
             let unknown = Swift.Int(counts["unknown"]) ?? 0
-            if status == 1 { joined.check.state = .red }
-            joined.check.detail += "; \(marked) functions take a secret: \(leaks) steps depend on it, \(unknown) unknown (rule codes secrets)"
-            return joined
+            return said(status == 1 ? .red : .green, "\(marked) functions take a secret: \(leaks) steps depend on it, \(unknown) unknown")
         }
 
         package static func readme(name: Swift.String, owner: Swift.String, sha: Git.Object.ID, status: Swift.Int, output: Swift.String, error: Swift.String) -> Sweep::Sweep.Readme {

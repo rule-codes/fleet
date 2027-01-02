@@ -132,7 +132,7 @@
                         state: state,
                         toolchain: toolchain,
                         only: only,
-                        under: ["hidden", "hops"]
+                        under: ["hidden", "hops", "secrets"]
                     )
                     try Fleet.Application.Compose.write(owed.json.serialize() + "\n", at: "\(work)/hidden.json")
                     lines.append("hidden=\(Self.numbers(Fleet::Fleet.Sweep.Choice.shards(owed.owed).count))")

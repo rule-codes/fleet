@@ -8,6 +8,8 @@
             let types: Source::Source.Swift.Types
             var protocols: [[Swift.String]: Subject] = [:]
             var hidden: Swift.Set<[Swift.String]> = []
+            var requiring: Swift.Set<[Swift.String]> = []
+            var refinements: [[Swift.String]: [Reference]] = [:]
             var aliases: [[Swift.String]: [Reference]] = [:]
             var bounds: [[Swift.String]: [Reference]] = [:]
         }
@@ -23,6 +25,8 @@
                     let path = canonical(declared.path)
                     protocols[path] = .init(name: path.joined(separator: "."), file: file.file, line: declared.line)
                     if !declared.isOpen { hidden.insert(path) }
+                    if declared.isRequiring { requiring.insert(path) }
+                    refinements[path, default: []] += declared.refinements
                 }
             }
             for (path, name) in shown(files.flatMap(\.aliases)) {
@@ -30,8 +34,31 @@
             }
         }
 
-        var subjects: [Fleet.Laws.Subject] {
-            protocols.filter { !hidden.contains($0.key) && !$0.value.name.split(separator: ".").contains { $0.hasPrefix("_") } }.map(\.value)
+        static let markers: Swift.Set<[Swift.String]> = [["AnyObject"], ["BitwiseCopyable"], ["Copyable"], ["Escapable"], ["Sendable"], ["SendableMetatype"]]
+
+        var subjects: [(subject: Fleet.Laws.Subject, isTestable: Swift.Bool)] {
+            protocols.filter { !hidden.contains($0.key) && !$0.value.name.split(separator: ".").contains { $0.hasPrefix("_") } }
+                .map { path, subject in
+                    var seen: Swift.Set<[Swift.String]> = [path]
+                    return (subject, isTestable(path, seen: &seen))
+                }
+        }
+
+        func isTestable(_ path: [Swift.String], seen: inout Swift.Set<[Swift.String]>) -> Swift.Bool {
+            if requiring.contains(path) { return true }
+            for reference in refinements[path] ?? [] where isTestable(reference, seen: &seen) { return true }
+            return false
+        }
+
+        func isTestable(_ reference: Fleet.Laws.Reference, seen: inout Swift.Set<[Swift.String]>) -> Swift.Bool {
+            guard let path = known(reference) else {
+                return !Self.markers.contains(reference.path.first == "Swift" ? Swift.Array(reference.path.dropFirst()) : reference.path)
+            }
+            guard seen.insert(path).inserted else { return false }
+            if protocols[path] != nil { return isTestable(path, seen: &seen) }
+            guard let targets = aliases[path] else { return true }
+            for target in targets where isTestable(target, seen: &seen) { return true }
+            return false
         }
 
         func shown(_ aliases: [Fleet.Laws.Visitor.Alias]) -> [[Swift.String]: Swift.String] {

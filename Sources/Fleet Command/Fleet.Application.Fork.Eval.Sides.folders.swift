@@ -43,7 +43,7 @@
                 do throws(Fleet::Fleet.Error) {
                     for side in [original, fork] { Fleet.Application.Sweep.remove("\(side)\(below)/Package.resolved") }
                     if !below.isEmpty {
-                        try Self.swap(fork + below, swaps)
+                        try Self.swap(fork + below, swaps, mirroring: try await graph(counter))
                         try await raise(below, counter)
                     }
                     switch harness {
@@ -56,6 +56,13 @@
                 }
             }
             return found
+        }
+
+        private func graph(_ counter: Counter) async throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Fork.Eval.Swap] {
+            _ = try await counter.run(["swift", "package", "resolve"], in: fork)
+            guard let text = Fleet.CI.Command.text(atPath: "\(fork)/Package.resolved") else { return [] }
+            guard let resolved = Fleet.Application.Sweep.Start.parsed(text) else { throw .process("the fork's Package.resolved is not JSON") }
+            return Fleet::Fleet.Fork.Eval.Swap.taken(by: resolved) { inventory[$0]?.upstream }
         }
 
         static func folders(of original: Swift.String) -> [Swift.String] {
@@ -117,12 +124,17 @@
             try Fleet.Application.Compose.write(Harness.raised(manifest), at: "\(copy)/Package.swift")
         }
 
-        static func swap(_ package: Swift.String, _ swaps: [Fleet::Fleet.Fork.Eval.Swap]) throws(Fleet::Fleet.Error) {
+        static func swap(
+            _ package: Swift.String,
+            _ swaps: [Fleet::Fleet.Fork.Eval.Swap],
+            mirroring graph: [Fleet::Fleet.Fork.Eval.Swap]
+        ) throws(Fleet::Fleet.Error) {
             let path = "\(package)/Package.swift"
-            guard !swaps.isEmpty, let manifest = Fleet.CI.Command.text(atPath: path) else { return }
+            let mirrored = Swift.Set(swaps + graph).sorted { ($0.original, $0.fork) < ($1.original, $1.fork) }
+            guard !mirrored.isEmpty, let manifest = Fleet.CI.Command.text(atPath: path) else { return }
             let configuration = "\(package)/.swiftpm/configuration"
             try Fleet.Application.Compose.make(configuration)
-            try Fleet.Application.Compose.write(Fleet::Fleet.Fork.Eval.Swap.mirrors(swaps).serialize() + "\n", at: "\(configuration)/mirrors.json")
+            try Fleet.Application.Compose.write(Fleet::Fleet.Fork.Eval.Swap.mirrors(mirrored).serialize() + "\n", at: "\(configuration)/mirrors.json")
             try Fleet.Application.Compose.write(Fleet::Fleet.Fork.Eval.Swap.swapped(manifest, swaps), at: path)
         }
     }

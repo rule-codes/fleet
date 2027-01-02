@@ -32,7 +32,7 @@
                 """
 
             static func stage(
-                library: Swift.String = "public protocol Lawful {}\npublic protocol Lawless {}\n",
+                library: Swift.String = "public protocol Lawful { func read() }\npublic protocol Lawless { func read() }\n",
                 ran: [(line: Swift.Int, count: Swift.Int)] = [(3, 2), (4, 0)]
             ) throws -> Fleet.Application.Stage {
                 let stage = try Fleet.Application.Stage()
@@ -72,7 +72,7 @@
                         without laws\tLawless\tSources/Kit/Kit.swift:2
                         never executed\tLaws.idle(_:)\tTests/Support/Kit.Laws.swift:4
                         absent\tLaws.apple(_:)\tTests/Support/Kit.Laws.swift:6
-                        red: 1 of 2 protocols have no law function; 1 of 3 law functions never executed, 1 absent on this platform
+                        red: 1 of 2 protocols have no law function; 1 of 3 law functions never executed, 1 absent on this platform; 0 protocols not judged
 
                         """
                 )
@@ -84,7 +84,7 @@
                         {"law":"Laws.apple(_:)","file":"Tests/Support/Kit.Laws.swift","line":6,"protocols":["Lawful"],"count":0,"state":"absent"}
                         {"law":"Laws.idle(_:)","file":"Tests/Support/Kit.Laws.swift","line":4,"protocols":["Lawful"],"count":0,"state":"never executed"}
                         {"law":"Laws.kept(_:)","file":"Tests/Support/Kit.Laws.swift","line":3,"protocols":["Lawful"],"count":2,"state":"executed"}
-                        {"package":"kit","state":"red","protocols":2,"without laws":1,"laws":3,"never executed":1,"absent":1}
+                        {"package":"kit","state":"red","protocols":2,"without laws":1,"not judged":0,"laws":3,"never executed":1,"absent":1}
 
                         """
                 )
@@ -93,12 +93,24 @@
 
             @Test
             func `a package whose laws all ran is green, and one without an open protocol is empty and runs no test`() async throws {
-                let green = try Self.stage(library: "public protocol Lawful {}\n", ran: [(3, 1), (4, 1)])
-                #expect(try await Self.run(green, exit: 0).out.hasSuffix("\ngreen: 0 of 1 protocols have no law function; 0 of 3 law functions never executed, 1 absent on this platform\n"))
+                let green = try Self.stage(library: "public protocol Lawful { func read() }\npublic protocol Marker {}\n", ran: [(3, 1), (4, 1)])
+                #expect(
+                    try await Self.run(green, exit: 0).out.hasSuffix(
+                        "\ngreen: 0 of 1 protocols have no law function; 0 of 3 law functions never executed, 1 absent on this platform; 1 protocols not judged\n"
+                    )
+                )
                 let empty = try Self.stage(library: "public struct Kit {}\n")
-                #expect(try await Self.run(empty, exit: 0).out == "empty: kit has no public protocol that others can conform to\n")
-                #expect(try await Self.run(empty, "--json", exit: 0).out == #"{"package":"kit","state":"empty","protocols":0,"without laws":0,"laws":0,"never executed":0,"absent":0}"# + "\n")
+                #expect(try await Self.run(empty, exit: 0).out == "empty: kit has no public protocol to judge, 0 not judged\n")
+                #expect(
+                    try await Self.run(empty, "--json", exit: 0).out == #"{"package":"kit","state":"empty","protocols":0,"without laws":0,"not judged":0,"laws":0,"never executed":0,"absent":0}"#
+                        + "\n"
+                )
                 #expect(try empty.calls.isEmpty)
+                let marked = try Self.stage(library: "public protocol Marker { associatedtype Element }\n")
+                #expect(
+                    try await Self.run(marked, "--json", exit: 0).out == #"{"protocol":"Marker","file":"Sources/Kit/Kit.swift","line":1,"laws":0,"state":"not judged"}"# + "\n"
+                        + #"{"package":"kit","state":"empty","protocols":0,"without laws":0,"not judged":1,"laws":0,"never executed":0,"absent":0}"# + "\n"
+                )
             }
 
             @Test

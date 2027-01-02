@@ -1,23 +1,25 @@
 #if Command
     package import Compiler
     package import Compiler_Symbol
-    internal import Fleet
+    package import JSON
+    package import Fleet
 
     extension Fleet.Fork.Surface {
         package struct Side: Swift.Sendable, Swift.Hashable {
-            package var nonsending: Swift.Bool
-            package var concise: Swift.Bool
+            package var mode: Mode
+            package var targets: [Target]
             package var roots: [Swift.String]
             package var groups: [Swift.String: Swift.String]
 
             package init(
                 nonsending: Swift.Bool = false,
                 concise: Swift.Bool = false,
+                targets: [Target] = [],
                 roots: [Swift.String] = [],
                 groups: [Swift.String: Swift.String] = [:]
             ) {
-                self.nonsending = nonsending
-                self.concise = concise
+                self.mode = Mode(nonsending: nonsending, concise: concise)
+                self.targets = targets
                 self.roots = roots
                 self.groups = groups
             }
@@ -25,30 +27,39 @@
     }
 
     extension Fleet.Fork.Surface.Side {
-        package static func concise(manifest: Swift.String) -> Swift.Bool {
-            let modes = Self.values(of: "swiftLanguageModes", in: manifest) + Self.values(of: "swiftLanguageVersions", in: manifest)
-            if let modes = modes.first(where: { $0.hasPrefix("[") && $0.contains("]") }) {
-                return modes.prefix { $0 != "]" }.contains("6")
-            }
-            let versions = Self.values(of: "swift-tools-version", in: manifest).map { $0.prefix { $0.isASCII && $0.isNumber } }
-            return versions.compactMap { Swift.Int($0) }.first.map { $0 >= 6 } ?? false
+        package init(dump: JSON, roots: [Swift.String]) {
+            let concise = Self.concise(dump: dump)
+            self.init(
+                concise: concise,
+                targets: (dump["targets"].array ?? []).map { Target(dump: $0, concise: concise) },
+                roots: roots
+            )
         }
 
-        private static func values(of name: Swift.String, in manifest: Swift.String) -> [Swift.Substring] {
-            var values: [Swift.Substring] = []
-            var rest = manifest[...]
-            while let range = rest.firstRange(of: name) {
-                rest = rest[range.upperBound...]
-                let colon = rest.drop(while: \.isWhitespace)
-                if colon.hasPrefix(":") { values.append(colon.dropFirst().drop(while: \.isWhitespace)) }
+        private static func concise(dump: JSON) -> Swift.Bool {
+            if let modes = dump["swiftLanguageVersions"].array {
+                return modes.contains { Swift.String($0).prefix { $0 != "." } == "6" }
             }
-            return values
+            let version = Swift.String(dump["toolsVersion"]["_version"]).prefix { $0 != "." }
+            return Swift.Int(version).map { $0 >= 6 } ?? false
+        }
+
+        func mode(of symbol: Compiler.Symbol, in module: Swift.String?) -> Mode {
+            let held = path(of: symbol).flatMap(Fleet.Fork.Layout.path).flatMap { path in
+                targets.filter { $0.holds(path) }.max { $0.depth < $1.depth }
+            }
+            return (held ?? targets.first { $0.module == module })?.mode ?? mode
+        }
+
+        private func path(of symbol: Compiler.Symbol) -> Swift.Substring? {
+            guard symbol.location.hasPrefix("file://") else { return nil }
+            let path = symbol.location.dropFirst(7)
+            let root = roots.map { $0.hasSuffix("/") ? $0 : $0 + "/" }.first { path.hasPrefix($0) }
+            return root.map { path.dropFirst($0.count) }
         }
 
         package func declares(_ symbol: Compiler.Symbol) -> Swift.Bool {
-            guard symbol.location.hasPrefix("file://") else { return false }
-            let path = symbol.location.dropFirst(7)
-            return !path.contains("/.build/") && roots.contains { path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+            !symbol.location.contains("/.build/") && path(of: symbol) != nil
         }
     }
 #endif

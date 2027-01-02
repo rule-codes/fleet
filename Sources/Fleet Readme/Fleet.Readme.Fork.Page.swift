@@ -16,7 +16,7 @@
 
         package static let licence: Swift.String = "## License"
 
-        private static func parted(_ text: Swift.String) -> (head: Swift.String, original: Swift.String?) {
+        static func parted(_ text: Swift.String) -> (head: Swift.String, original: Swift.String?) {
             let whole = "\n\(text)"
             guard let heading = whole.firstRange(of: "\n\(original)\n") else { return (text, nil) }
             let rest = whole[heading.upperBound...]
@@ -40,10 +40,7 @@
             for (title, lines) in sections + [open] {
                 switch title {
                 case nil:
-                    add(Self.introduction(lines, of: fork))
-
-                case Self.swap:
-                    foreign += lines.dropFirst().filter { !Fleet.Readme.Fork.isSwap($0) }.map(Swift.String.init)
+                    add(Self.parted(lines, of: fork.original.repository).rest)
 
                 case Self.licence, "## Licence":
                     let rest = Self.block(Self.attribution(lines.dropFirst()))
@@ -64,7 +61,7 @@
                 return
             }
             self.original = original
-            foreign = Self.introduction(lines, of: fork).filter { !$0.allSatisfy(\.isWhitespace) }.map(Swift.String.init)
+            foreign = Self.parted(lines, of: fork.original.repository).rest.filter { !$0.allSatisfy(\.isWhitespace) }.map(Swift.String.init)
         }
 
         private mutating func add(_ lines: [Swift.Substring]) {
@@ -81,17 +78,25 @@
             }
         }
 
-        private static func block(_ lines: [Swift.Substring]) -> Swift.String {
+        static func block(_ lines: [Swift.Substring]) -> Swift.String {
             lines.drop { $0.allSatisfy(\.isWhitespace) }.trimmingSuffix { $0.allSatisfy(\.isWhitespace) }.joined(separator: "\n")
         }
 
-        private static func introduction(_ lines: [Swift.Substring], of fork: Fleet.Readme.Fork) -> [Swift.Substring] {
+        static func parted(
+            _ lines: [Swift.Substring],
+            of original: Fleet.Repository.Slug
+        ) -> (generated: [Swift.Substring], rest: [Swift.Substring]) {
+            var generated: [Swift.Substring] = []
             var rest = lines.drop { $0.allSatisfy(\.isWhitespace) }
-            if rest.first?.hasPrefix("# ") == true { rest = rest.dropFirst().drop { $0.allSatisfy(\.isWhitespace) } }
-            while let line = rest.first, fork.isOpening(line) {
+            if let title = rest.first, title.hasPrefix("# ") {
+                generated.append(title)
                 rest = rest.dropFirst().drop { $0.allSatisfy(\.isWhitespace) }
             }
-            return Swift.Array(rest)
+            while let line = rest.first, Fleet.Readme.Fork.isOpening(line, of: original) {
+                generated.append(line)
+                rest = rest.dropFirst().drop { $0.allSatisfy(\.isWhitespace) }
+            }
+            return (generated, Swift.Array(rest))
         }
 
         private static func attribution(_ lines: Swift.ArraySlice<Swift.Substring>) -> [Swift.Substring] {

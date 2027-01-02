@@ -33,6 +33,33 @@
                 .flatMap { Self.references(in: $0.typeAnnotation, scope: path) }
         }
 
+        func refinements(of node: ProtocolDeclSyntax, scope: [Swift.String]) -> [Fleet.Laws.Reference] {
+            let inherited = node.inheritanceClause?.inheritedTypes.map(\.type) ?? []
+            let constrained = (node.genericWhereClause?.requirements ?? []).compactMap { requirement -> TypeSyntax? in
+                guard let conformance = requirement.requirement.as(ConformanceRequirementSyntax.self), conformance.leftType.trimmedDescription == "Self" else { return nil }
+                return conformance.rightType
+            }
+            return (inherited + constrained).flatMap(Self.refined).map { .init(path: $0, scope: scope) }
+        }
+
+        static func refined(_ type: TypeSyntax) -> [[Swift.String]] {
+            if type.is(SuppressedTypeSyntax.self) { return [] }
+            if let composition = type.as(CompositionTypeSyntax.self) { return composition.elements.flatMap { refined($0.type) } }
+            if let attributed = type.as(AttributedTypeSyntax.self) { return refined(attributed.baseType) }
+            return [path(of: type) ?? [type.trimmedDescription]]
+        }
+
+        static func isRequiring(_ members: MemberBlockItemListSyntax) -> Swift.Bool {
+            members.contains { member in
+                if member.decl.is(AssociatedTypeDeclSyntax.self) || member.decl.is(TypeAliasDeclSyntax.self) { return false }
+                guard let conditional = member.decl.as(IfConfigDeclSyntax.self) else { return true }
+                return conditional.clauses.contains { clause in
+                    guard case .decls(let nested) = clause.elements else { return false }
+                    return isRequiring(nested)
+                }
+            }
+        }
+
         func line(of node: Syntax) -> Swift.Int {
             converter.location(for: node.positionAfterSkippingLeadingTrivia).line
         }

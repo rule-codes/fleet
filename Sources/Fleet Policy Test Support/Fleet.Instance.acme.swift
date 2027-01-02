@@ -8,7 +8,7 @@
                 interfaces: "acme-interfaces",
                 forks: "acme-forks",
                 products: "acme-products",
-                author: .init(name: "Ada Tester", email: "ada@acme.example")
+                author: .init(name: "Ada Tester", address: "ada@acme.example")
             )
         }
     }

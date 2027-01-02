@@ -6,6 +6,6 @@ extension Fleet.Instance {
         @Default("")
         public let name: Swift.String
         @Default("")
-        public let email: Swift.String
+        public let address: Swift.String
     }
 }

@@ -8,7 +8,7 @@ extension Fleet.Instance {
         products: "rule-works",
         others: ["rule-law"],
         accounts: ["coenttb"],
-        author: .init(name: "Ada Tester", email: "ada@acme.example"),
+        author: .init(name: "Ada Tester", address: "ada@acme.example"),
         gitignores: [
             .init(owner: "rule-codes", name: "toolchain-issues"): "reproducers",
             .init(owner: "rule-law", name: "legal"): "legal",

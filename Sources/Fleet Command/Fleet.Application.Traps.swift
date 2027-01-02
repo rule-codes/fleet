@@ -1,6 +1,9 @@
 #if Command
+    import Compiler
+    import Compiler_Syntax
     internal import Source
     internal import Source_Identity
+    import Source_Trap
     package import Command
     import Console
     import JSON
@@ -8,7 +11,6 @@
     import Process_Current
     package import Fleet
     import Fleet_Reason
-    import Fleet_Trap
 
     extension Fleet.Application {
         package struct Traps: Sendable, Command::Command.`Protocol` {
@@ -93,7 +95,7 @@
                     under the address its checkout came from, and count by the same rule, so a cause is judged once, in the package that holds it.
 
                     For a call the output names, after its reason, the places below where the trap is written, the \
-                    nearest first and at most \(Fleet::Fleet.Trap.Listing.most): the package, the file with line and column, \
+                    nearest first and at most \(Source::Source.Trap.Listing.most): the package, the file with line and column, \
                     and the name of the place. --json has them all under below; the text names the first and counts the rest.
 
                     The digest of a place is made of its code and of every declaration of its package that its \
@@ -208,7 +210,7 @@
             if !again { try await kept.build(root, targets: part?.targets ?? []) }
             let invocations = try kept.invocations(of: part?.targets ?? [])
             try await kept.dump(invocations)
-            var reader = Fleet::Fleet.Trap.Listing.Reader()
+            var reader = Source::Source.Trap.Listing.Reader()
             var lines = 0
             var packages: [Swift.String: Swift.String] = [:]
             var unread: [Swift.String] = []
@@ -227,11 +229,11 @@
             let (recorded, below) = try await question.all(below: packages)
             var written = below
             written[Package(root: root).name] = recorded
-            var listing = reader.listing(reasons: written, exposed: part?.exposed ?? [])
+            var listing = reader.listing(reasons: written.mapValues(Self.stated), exposed: part?.exposed ?? [])
             let shared = Fleet.Application.Reasons.shared(listing.all.map(\.place))
             if let part { listing = listing.filtered { part.holds($0.file.description) } }
             let held = recorded.filter { part?.holds($0.place.name) ?? true }
-            let judged = Fleet::Fleet.Reason.Judged(held, at: Swift.Set((listing.stated + listing.harmless).map(\.place)), faults: listing.faults)
+            let judged = Fleet::Fleet.Reason.Judged(held, at: Swift.Set((listing.stated + listing.harmless).map(\.place)), faults: listing.faults.mapValues(Self.fault))
             if state, let slug {
                 let bare = listing.places + listing.undecided
                 let stated = bare.filter { !$0.partial && !shared.contains($0.place) }.map(\.place)
@@ -254,14 +256,14 @@
             _ invocation: Fleet.Application.Traps.Invocation,
             root: Swift.String,
             directory: Swift.String
-        ) async throws(Fleet::Fleet.Error) -> (module: Fleet::Fleet.Trap.Module, package: Package?, unread: [Swift.String])? {
+        ) async throws(Fleet::Fleet.Error) -> (module: Source::Source.Trap.Module, package: Package?, unread: [Swift.String])? {
             guard let sources = try invocation.sources() else { return nil }
             let written = sources.filter { !$0.hasPrefix("\(directory)/out/") }
             let compiled = Swift.Set(written)
             let package = try written.first.flatMap { path throws(Fleet::Fleet.Error) in try Package(holding: path, among: compiled) }
             let own = package?.root == root && written.contains { !$0.hasPrefix("\(root)/Tests/") && !$0.hasPrefix("\(root)/.build/") }
             let base = package?.root ?? root
-            var files: [(path: Path::Path, tree: Fleet::Fleet.Trap.Node, text: Swift.String)] = []
+            var files: [(path: Path::Path, tree: Compiler.Syntax, text: Swift.String)] = []
             var seen: Swift.Set<Swift.String> = []
             let kept = Kept(directory: directory)
             var failure = ""
@@ -272,7 +274,7 @@
                 (documents, failure) = try await kept.dump(invocation, of: sources)
             }
             for document in documents {
-                let tree = try Fleet::Fleet.Trap.Node.read(document)
+                let tree = try Self.tree(document)
                 guard let path = tree.path?.description, !path.hasPrefix("\(directory)/out/"), seen.insert(path).inserted else { continue }
                 files.append((try Fleet.Application.Compose.path(Self.relative(path, to: base)), tree, try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(path))))
             }
@@ -285,13 +287,40 @@
             return (.init(name: invocation.module, package: Package(root: base).name, own: own, files: files, shims: shims), package, unread)
         }
 
+        private static func tree(_ text: Swift.String) throws(Fleet::Fleet.Error) -> Compiler.Syntax {
+            do throws(Compiler.Syntax.Error) {
+                return try Compiler.Syntax.read(text)
+            } catch {
+                throw switch error {
+                case .json(let reason): .unmeasured("the compiler's syntax tree is not JSON: \(reason)")
+                }
+            }
+        }
+
+        static func stated(_ reasons: [Fleet::Fleet.Reason]) -> [Source::Source.Trap.Reason] {
+            reasons.compactMap { reason in
+                switch reason.claim {
+                case .safe: .init(place: reason.place, claim: .safe)
+                case .precondition: .init(place: reason.place, claim: .precondition)
+                default: nil
+                }
+            }
+        }
+
+        static func fault(_ fault: Source::Source.Trap.Reason.Fault) -> Fleet::Fleet.Reason.Fault {
+            switch fault {
+            case .shared: .shared
+            case .needless: .needless
+            }
+        }
+
         static func shims(below base: Swift.String) throws(Fleet::Fleet.Error) -> Swift.Set<Swift.String> {
             var headers: [(name: Swift.String, text: Swift.String)] = []
             for header in try Fleet.Application.Allocations.files(under: "\(base)/Sources", where: { $0.hasSuffix(".h") }) {
                 let name = header.split(separator: "/").last.map(Swift.String.init) ?? header
                 headers.append((name, try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(header))))
             }
-            return Fleet::Fleet.Trap.Shim.total(in: headers)
+            return Source::Source.Trap.Shim.total(in: headers)
         }
 
         static func relative(_ path: Swift.String, to root: Swift.String) -> Swift.String {
@@ -300,7 +329,7 @@
         }
 
         private func show(
-            _ listing: Fleet::Fleet.Trap.Listing,
+            _ listing: Source::Source.Trap.Listing,
             _ judged: Fleet::Fleet.Reason.Judged,
             shared: Swift.Set<Source::Source.Identity>,
             unread: [Swift.String],
@@ -338,7 +367,7 @@
 
         private func line(
             _ list: Swift.String,
-            _ place: Fleet::Fleet.Trap,
+            _ place: Source::Source.Trap,
             _ judged: Fleet::Fleet.Reason.Judged,
             shared: Swift.Set<Source::Source.Identity>
         ) -> Swift.String {

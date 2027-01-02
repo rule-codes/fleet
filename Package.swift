@@ -90,6 +90,7 @@ let package = Package(
                 .trait(name: "Usage", condition: .when(traits: ["Command"])),
             ]
         ),
+        .package(url: "https://github.com/rule-codes/compiler-syntax", branch: "main"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "604.0.0"..<"605.0.0"),
         .package(
             url: "https://github.com/rule-codes/standard-library-extensions",
@@ -104,6 +105,7 @@ let package = Package(
             branch: "main",
             traits: [.trait(name: "SwiftSyntax", condition: .when(traits: ["Command"]))]
         ),
+        .package(url: "https://github.com/rule-codes/source-trap", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-8601-1", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-4217", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
@@ -124,7 +126,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/benchmark", branch: "main", traits: [.trait(name: "Suite", condition: .when(traits: ["Command"]))]),
         .package(url: "https://github.com/rule-codes/package-manager", branch: "main", traits: ["SwiftSyntax"]),
         .package(url: "https://github.com/rule-codes/package", branch: "main"),
-        .package(url: "https://github.com/rule-codes/graph", branch: "main", traits: ["Algorithms"]),
         .package(url: "https://github.com/rule-codes/path", branch: "main"),
         .package(url: "https://github.com/rule-codes/time", branch: "main"),
         .package(url: "https://github.com/rule-codes/process", branch: "main"),
@@ -668,36 +669,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "Fleet Trap",
-            dependencies: [
-                .product(name: "Source Identity", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "Graph", package: "graph", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .product(name: "Product Macro", package: "product", condition: .when(traits: ["Command"])),
-                .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
-                .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
-                .product(name: "Kernel Thread", package: "kernel", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Reason"),
-                .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftParser", package: "swift-syntax", condition: .when(traits: ["Command"])),
-                .product(name: "SwiftSyntax", package: "swift-syntax", condition: .when(traits: ["Command"])),
-            ]
-        ),
-        .testTarget(
-            name: "Fleet Trap Tests",
-            dependencies: [
-                .product(name: "Source Identity", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
-                .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
-                .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet Trap"),
-                .target(name: "Fleet"),
-                .target(name: "Fleet Reason"),
-            ]
-        ),
-        .target(
             name: "Fleet Laws",
             dependencies: [
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
@@ -924,7 +895,8 @@ let package = Package(
                 .product(name: "Diagnostic", package: "diagnostic", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Readme"),
                 .product(name: "Test Mutation", package: "test", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet Trap"),
+                .product(name: "Source Trap", package: "source-trap", condition: .when(traits: ["Command"])),
+                .product(name: "Compiler Syntax", package: "compiler-syntax", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Reason"),
                 .target(name: "Fleet Checkout"),
                 .target(name: "Fleet Checkout Answer"),
@@ -1265,7 +1237,7 @@ let package = Package(
                 ),
                 .product(name: "Environment", package: "environment", condition: .when(traits: ["Command"])),
                 .product(name: "Process Current", package: "process", condition: .when(traits: ["Command"])),
-                .target(name: "Fleet Trap"),
+                .product(name: "Source Trap", package: "source-trap", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
                 .product(name: "Object Code", package: "object-code", condition: .when(traits: ["Command"])),

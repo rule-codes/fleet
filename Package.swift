@@ -1355,6 +1355,7 @@ let linterCatalogTargets: [Target] = [
     .testTarget(
         name: "Fleet Linter Catalog Tests",
         dependencies: [
+            .target(name: "Fleet Test Support"),
             .target(name: "Fleet Policy"),
             .target(name: "Fleet Policy Test Support"),
             .target(name: "Fleet Linter Catalog"),

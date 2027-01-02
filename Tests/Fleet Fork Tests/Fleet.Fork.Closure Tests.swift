@@ -1,10 +1,11 @@
 #if Command
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Fork
 
-    @Suite struct `Fleet.Fork.Closure Tests` {
+    @Suite(.instance) struct `Fleet.Fork.Closure Tests` {
         typealias Closure = Fleet.Fork.Closure
         typealias Upstream = Closure.Upstream
 

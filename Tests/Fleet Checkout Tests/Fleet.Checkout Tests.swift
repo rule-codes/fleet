@@ -1,10 +1,11 @@
 import Fleet
 import Fleet_Checkout
+import Fleet_Test_Support
 import Git
 import Testing
 
 extension Fleet.Checkout {
-    @Suite struct Test {
+    @Suite(.instance) struct Test {
         static let checkout = Fleet.Checkout(
             repository: .init(owner: "rule-codes", name: "rule"),
             dependencies: ["json", "cardinal", "json"],

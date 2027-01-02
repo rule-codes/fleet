@@ -4,11 +4,12 @@
     import JSON
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Libraries Tests` {
+    @Suite(.instance) struct `Fleet.Application.Libraries Tests` {
         @Test func `the manifests of a directory are Package.swift and its version-specific ones`() throws {
             let anchor = try File.Path.Temporary.deterministic(prefix: "rule-libraries-tests", key: "", suffix: "")
             let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-libraries-"))"
@@ -174,7 +175,7 @@
         }
     #endif
 
-    @Suite struct `Fleet.Application.Sweep.Heads Tests` {
+    @Suite(.instance) struct `Fleet.Application.Sweep.Heads Tests` {
         typealias Heads = Fleet.Application.Sweep.Heads
 
         @Test func `a repository with no head is left out, and a profile repository only of rule-codes`() throws {

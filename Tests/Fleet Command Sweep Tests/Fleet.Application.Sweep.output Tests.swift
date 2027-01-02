@@ -4,6 +4,7 @@
     import Fleet
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -14,9 +15,11 @@
             let stage = try Fleet.Application.Stage()
             if !earlier.isEmpty { try stage.write(earlier, to: "outputs") }
             let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String, isNamed = isNamed as Swift.Bool] in
-                try Fleet.Application.Stage.enter(root)
-                try Environment.write("GITHUB_OUTPUT", to: isNamed ? "\(root)/outputs" : "")
-                try Fleet.Application.Sweep.output(["a=1", "b=2"])
+                try Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    try Environment.write("GITHUB_OUTPUT", to: isNamed ? "\(root)/outputs" : "")
+                    try Fleet.Application.Sweep.output(["a=1", "b=2"])
+                }
             }
             #expect(Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self) == "a=1\nb=2\n")
             if isNamed { #expect(try stage.text("outputs") == "\(earlier)a=1\nb=2\n") } else { #expect(try !stage.exists("outputs")) }

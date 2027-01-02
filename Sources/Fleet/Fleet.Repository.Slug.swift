@@ -23,10 +23,10 @@ extension Fleet.Repository.Slug: Swift.CustomStringConvertible {
 }
 
 extension Fleet.Repository.Slug {
-    public var fork: Self { .init(owner: Fleet.forks, name: "\(owner)-\(name)") }
+    public func fork(in forks: Swift.String) -> Self { .init(owner: forks, name: "\(owner)-\(name)") }
 
-    public var title: Swift.String? {
-        guard owner == Fleet.interfaces else { return nil }
+    public func title(in interfaces: Swift.String) -> Swift.String? {
+        guard owner == interfaces else { return nil }
         let named = name.lowercased().split(separator: "-")
         if named.count == 2, named[1] == "api" { return Swift.String(named[0]) }
         var words = named.dropFirst()
@@ -34,21 +34,21 @@ extension Fleet.Repository.Slug {
         return words.count > 1 ? words.joined() : nil
     }
 
-    public var publication: [Swift.String]? {
-        guard owner == Fleet.interfaces else { return nil }
+    public func publication(in interfaces: Swift.String) -> [Swift.String]? {
+        guard owner == interfaces else { return nil }
         let words = name.lowercased().split(separator: "-").map(Swift.String.init)
         return words.last == "api" ? Swift.Array(words.dropLast()) : words
     }
 
-    public var forks: [Self] { [fork, .init(owner: Fleet.forks, name: name)] }
+    public func forks(in forks: Swift.String) -> [Self] { [fork(in: forks), .init(owner: forks, name: name)] }
 
     public static func isBSD3(_ licence: Swift.String) -> Swift.Bool {
         let words = licence.lowercased().split { $0.isWhitespace }.joined(separator: " ")
         return words.contains("redistributions of source code") && words.contains("neither the name")
     }
 
-    public func fork(licensed spdx: Swift.String?) -> Self {
-        owner.lowercased() == "apple" || spdx == "BSD-3-Clause" ? .init(owner: Fleet.forks, name: name) : fork
+    public func fork(licensed spdx: Swift.String?, in forks: Swift.String) -> Self {
+        owner.lowercased() == "apple" || spdx == "BSD-3-Clause" ? .init(owner: forks, name: name) : fork(in: forks)
     }
 }
 

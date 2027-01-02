@@ -9,12 +9,13 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Package {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a resolve that reached its time limit is retried, and its report names the log's last line`() {
                 #expect(Run.limited(.exited(code: 124)))

@@ -5,6 +5,7 @@
     import Fleet
     import Fleet_Composition
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -129,13 +130,15 @@
                     root = stage.root as Swift.String, deadline = deadline as Swift.Int, least = least as Swift.Int,
                     silence = silence as Swift.Int
                 ] in
-                try Fleet.Application.Stage.enter(root)
-                var run = try Fleet.Application.Sweep.Part.Run(
-                    .init(part: "p", work: "\(root)/work", rule: "\(root)/bin/rule", platform: "linux", deadline: deadline, single: 0, silence: silence)
-                )
-                run.least = least
-                run.now = Self.clock(from: run.started, spent: "\(root)/spent")
-                try await run.go()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    var run = try Fleet.Application.Sweep.Part.Run(
+                        .init(part: "p", work: "\(root)/work", rule: "\(root)/bin/rule", platform: "linux", deadline: deadline, single: 0, silence: silence)
+                    )
+                    run.least = least
+                    run.now = Self.clock(from: run.started, spent: "\(root)/spent")
+                    try await run.go()
+                }
             }
             return Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
         }

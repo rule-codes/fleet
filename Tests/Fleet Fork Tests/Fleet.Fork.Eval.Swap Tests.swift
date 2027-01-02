@@ -2,9 +2,10 @@
     import JSON
     import Fleet
     import Fleet_Fork
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Fork.Eval.Swap Tests` {
+    @Suite(.instance) struct `Fleet.Fork.Eval.Swap Tests` {
         typealias Swap = Fleet.Fork.Eval.Swap
 
         static let manifest = """
@@ -26,6 +27,24 @@
                 ]
                 """
             #expect(Swap.forks(in: manifest) == ["rule-forks/swift-system", "rule-forks/swift-atomics"])
+        }
+
+        @Test
+        func `every fork that the resolved graph takes is mirrored, not one the manifest alone names`() throws {
+            let resolved = try JSON.parse(
+                """
+                {"pins": [
+                    {"identity": "swift-system", "location": "https://github.com/rule-forks/swift-system.git"},
+                    {"identity": "kernel", "location": "https://github.com/rule-codes/kernel"},
+                    {"identity": "local", "location": "/tmp/local"}
+                ], "version": 3}
+                """
+            )
+            let upstreams = [
+                "rule-forks/swift-system": "https://github.com/apple/swift-system.git",
+                "rule-forks/swift-atomics": "https://github.com/apple/swift-atomics",
+            ]
+            #expect(Swap.taken(by: resolved) { upstreams[$0] } == [Self.system])
         }
 
         @Test

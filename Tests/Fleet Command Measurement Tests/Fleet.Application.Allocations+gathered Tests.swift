@@ -8,11 +8,12 @@
     import Benchmark
     import Benchmark_Suite
     import Tagged
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Application.Allocations+gathered Tests` {
         typealias Allocations = Fleet.Application.Allocations
 

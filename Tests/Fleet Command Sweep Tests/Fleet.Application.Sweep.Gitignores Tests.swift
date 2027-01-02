@@ -2,11 +2,12 @@
     import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Sweep.Gitignores Tests` {
+    @Suite(.instance) struct `Fleet.Application.Sweep.Gitignores Tests` {
         static let end = "# ========== END CANONICAL =========="
 
         static func canon(_ kind: Swift.String) -> Swift.String { "# \(kind)\n*.tmp\n\(end)\n" }

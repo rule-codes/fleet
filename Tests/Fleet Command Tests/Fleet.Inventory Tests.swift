@@ -4,12 +4,13 @@
     import Fleet
     import Standard_Library_Extensions_Test_Support
     import Synchronization
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Inventory {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             typealias Answer = (text: Swift.String?, said: Swift.String, again: Swift.Bool)
 
             static let unavailable = "curl: (22) The requested URL returned error: 503"
@@ -126,24 +127,26 @@
                     let stage = try Fleet.Application.Stage()
                     try stage.tool("curl", "case \"$*\" in *good*) printf page;; *refused*) printf 'one\\ntwo\\n' >&2; exit 7;; *' mute') exit 3;; *) kill -KILL $$;; esac")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root)
-                        let good = try Fleet.Inventory.attempt("good", writing: "%{http_code}")
-                        #expect(good.text == "page")
-                        #expect(!good.again)
-                        let refused = try Fleet.Inventory.attempt("refused")
-                        #expect(refused.text == nil)
-                        #expect(refused.said.hasPrefix("curl ended "))
-                        #expect(refused.said.hasSuffix(": one two"))
-                        #expect(refused.again)
-                        let silent = try Fleet.Inventory.attempt("mute")
-                        #expect(silent.said == "curl ended exited(code: 3)")
-                        #expect(!silent.again)
-                        let killed = try Fleet.Inventory.attempt("killed")
-                        #expect(killed.text == nil)
-                        #expect(killed.said.hasPrefix("curl ended "))
-                        #expect(!killed.again)
-                        let error = #expect(throws: Fleet.Error.self) { try Fleet.Inventory.attempt("a\0b") }
-                        #expect(error.map { "\($0)" }?.hasPrefix("cannot run curl: ") == true)
+                        try Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root)
+                            let good = try Fleet.Inventory.attempt("good", writing: "%{http_code}")
+                            #expect(good.text == "page")
+                            #expect(!good.again)
+                            let refused = try Fleet.Inventory.attempt("refused")
+                            #expect(refused.text == nil)
+                            #expect(refused.said.hasPrefix("curl ended "))
+                            #expect(refused.said.hasSuffix(": one two"))
+                            #expect(refused.again)
+                            let silent = try Fleet.Inventory.attempt("mute")
+                            #expect(silent.said == "curl ended exited(code: 3)")
+                            #expect(!silent.again)
+                            let killed = try Fleet.Inventory.attempt("killed")
+                            #expect(killed.text == nil)
+                            #expect(killed.said.hasPrefix("curl ended "))
+                            #expect(!killed.again)
+                            let error = #expect(throws: Fleet.Error.self) { try Fleet.Inventory.attempt("a\0b") }
+                            #expect(error.map { "\($0)" }?.hasPrefix("cannot run curl: ") == true)
+                        }
                     }
                     #expect(
                         try stage.calls.prefix(2) == [
@@ -159,10 +162,12 @@
                     try stage.write(#"{"entries":[{"repository":"rule-codes/a","computed":"composition"}]}"#, to: "classes")
                     try stage.tool("curl", "case \"$*\" in *\(Fleet.Inventory.catalogue)) cat '\(stage.root)/classes';; *) cat '\(stage.root)/placement';; esac")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root)
-                        #expect(try await Fleet.Inventory.text("") == #"{"placement":[{"repository":"rule-codes/a","class":"composition"}]}"#)
-                        #expect(try await Fleet.Inventory.text("\(root)/placement").contains("atom"))
-                        #expect(try await Fleet.Inventory.obtain("\(root)/placement")["rule-codes/a"]?.kind == "atom")
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root)
+                            #expect(try await Fleet.Inventory.text("") == #"{"placement":[{"repository":"rule-codes/a","class":"composition"}]}"#)
+                            #expect(try await Fleet.Inventory.text("\(root)/placement").contains("atom"))
+                            #expect(try await Fleet.Inventory.obtain("\(root)/placement")["rule-codes/a"]?.kind == "atom")
+                        }
                     }
                 }
 
@@ -180,10 +185,12 @@
                         """
                     )
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root)
-                        let clock = Fleet.Application.Stage.Still()
-                        #expect(try await Fleet.Application.Fork.inventory("", clock: clock)["rule-forks/kit"]?.kind == "fork")
-                        #expect(clock.slept.withLock { $0 } == [5, 10, 15, 30, 60, 60, 60, 60].map { .seconds($0) })
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root)
+                            let clock = Fleet.Application.Stage.Still()
+                            #expect(try await Fleet.Application.Fork.inventory("", clock: clock)["rule-forks/kit"]?.kind == "fork")
+                            #expect(clock.slept.withLock { $0 } == [5, 10, 15, 30, 60, 60, 60, 60].map { .seconds($0) })
+                        }
                     }
                 }
             #endif

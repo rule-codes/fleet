@@ -3,12 +3,13 @@
     import Command
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Unused {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             static func symbol(_ name: Swift.String, in file: Swift.String) -> Swift.String {
                 """
                 {"kind": {"identifier": "swift.struct", "displayName": "Structure"}, "identifier": {"precise": "s:3Kit\(name.count)\(name)V", "interfaceLanguage": "swift"},

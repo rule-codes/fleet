@@ -28,7 +28,12 @@
                     [ -e "$TMPDIR/answers/pathless" ] && { echo Building; exit 0; }
                     rm -rf "$PWD/bin"; mkdir -p "$PWD/bin"
                     for file in "$TMPDIR"/programs/*; do [ -e "$file" ] && cp "$file" "$PWD/bin/" && chmod +x "$PWD/bin/${file##*/}"; done
-                    echo Building; echo "$PWD/bin" ;;
+                    [ "$(uname)" != Darwin ] || for file in "$PWD"/bin/*-test-runner; do
+                    [ -e "$file" ] || continue
+                    name=${file##*/}; name=${name%-test-runner}
+                    mkdir -p "$PWD/bin/$name.xctest/Contents/MacOS" && mv "$file" "$PWD/bin/$name.xctest/Contents/MacOS/$name"
+                done
+                echo Building; echo "$PWD/bin" ;;
                 "test list"*) verb=list ;;
                 *" benchmark "*) verb=benchmark ;;
                 "build --build-tests"*) verb=tests ;;
@@ -45,8 +50,23 @@
 
         static let counting = program + "\necho \"{\\\"allocations\\\": $each, \\\"cpu\\\": 5, \\\"wall\\\": 7}\" >> \"$RULE_FORK_EVAL\"\n"
 
+        #if os(macOS)
+            private static func toolchain(of stage: Fleet.Application.Stage) async throws {
+                let folder = "\(stage.root)/toolchain"
+                try stage.tool(
+                    "xcrun",
+                    #"case "$*" in "-f swift") echo '\#(folder)/bin/swift' ;; "-f xctest") echo '\#(folder)/bin/xctest' ;; *) PATH=${PATH#*:}; export PATH; exec xcrun "$@" ;; esac"#
+                )
+                try await stage.program("#!/bin/sh\nexec \"$3/Contents/MacOS/$(basename \"$3\" .xctest)\" \"$2\"\n", at: "toolchain/bin/xctest")
+                try await stage.program("#!/bin/sh\nexec \"$5\" --testing-library \"$7\" --filter \"$4\"\n", at: "toolchain/libexec/swift/pm/swiftpm-testing-helper")
+            }
+        #endif
+
         init(original: [Swift.String: Swift.String], fork: [Swift.String: Swift.String], programs: [Swift.String: Swift.String] = [:]) async throws {
             stage = try .init()
+            #if os(macOS)
+                try await Self.toolchain(of: stage)
+            #endif
             try stage.tool("swift", Self.swift)
             try stage.tool("clang", #"[ -s "$4" ]"#)
             try stage.tool("valgrind", #"[ "$1" = --version ] || exit 1"#)

@@ -1,11 +1,12 @@
 #if Command
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Head {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a head names its commit, and one that is no commit is refused with the repository's name`() throws {
                 let sha = Swift.String(repeating: "a", count: 40)

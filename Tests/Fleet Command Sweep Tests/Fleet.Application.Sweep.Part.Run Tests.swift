@@ -7,6 +7,7 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -251,15 +252,17 @@
         @Test
         func `only the files of a trace are kept, and what cannot be moved or written is said`() async throws {
             let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                let stage = try Fleet.Application.Stage()
-                try stage.write("", to: "composed/traces/notes.txt")
-                try stage.write("one", to: "composed/traces/trace-1.events")
-                try Fleet.Application.Compose.make("\(stage.root)/logs")
-                #expect(Fleet.Application.Sweep.Part.Run.keep(tracesOf: "\(stage.root)/composed", attempt: 3, in: "\(stage.root)/logs") == ["trace-3-1.events"])
-                try stage.write("two", to: "composed/traces/trace-2.events")
-                #expect(Fleet.Application.Sweep.Part.Run.keep(tracesOf: "\(stage.root)/composed", attempt: 4, in: "\(stage.root)/none") == [])
-                try stage.write("", to: "file")
-                Fleet.Application.Sweep.Part.Run.read([], in: "\(stage.root)/file")
+                try Fleet.Instance.$current.withValue(.tested) {
+                    let stage = try Fleet.Application.Stage()
+                    try stage.write("", to: "composed/traces/notes.txt")
+                    try stage.write("one", to: "composed/traces/trace-1.events")
+                    try Fleet.Application.Compose.make("\(stage.root)/logs")
+                    #expect(Fleet.Application.Sweep.Part.Run.keep(tracesOf: "\(stage.root)/composed", attempt: 3, in: "\(stage.root)/logs") == ["trace-3-1.events"])
+                    try stage.write("two", to: "composed/traces/trace-2.events")
+                    #expect(Fleet.Application.Sweep.Part.Run.keep(tracesOf: "\(stage.root)/composed", attempt: 4, in: "\(stage.root)/none") == [])
+                    try stage.write("", to: "file")
+                    Fleet.Application.Sweep.Part.Run.read([], in: "\(stage.root)/file")
+                }
             }
             let lines = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self).split(separator: "\n")
             #expect(lines.filter { $0.hasPrefix("a trace is left out: ") }.count == 1)

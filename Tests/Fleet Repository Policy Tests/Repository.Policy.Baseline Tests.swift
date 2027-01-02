@@ -1,9 +1,10 @@
 #if Command
     import Fleet
     import Fleet_Repository_Policy
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Repository.Policy.Baseline Tests` {
+    @Suite(.instance) struct `Repository.Policy.Baseline Tests` {
         private func row(_ kind: Swift.String, baseline: Swift.String?) throws -> Fleet.Inventory.Row {
             .init(repository: try #require(Fleet.Repository.Slug("rule-forks/kit")), kind: kind, baseline: baseline)
         }

@@ -5,12 +5,13 @@
     import Git
     import Standard_Library_Extensions_Test_Support
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension `Fleet.Application.Release Tests` {
-        @Suite(.hang) struct Proven {
+        @Suite(.instance, .hang) struct Proven {
             typealias Outer = `Fleet.Application.Release Tests`
 
             @Test
@@ -25,7 +26,7 @@
             }
         }
 
-        @Suite(.hang) struct Versions {
+        @Suite(.instance, .hang) struct Versions {
             typealias Outer = `Fleet.Application.Release Tests`
 
             static func released(_ body: (_ root: Swift.String) async throws -> Void) async throws {

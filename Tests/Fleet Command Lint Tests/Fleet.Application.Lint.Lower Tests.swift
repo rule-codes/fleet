@@ -6,12 +6,13 @@
     import Fleet
     import Fleet_Compare
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Lint.Lower {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             typealias Fixture = Fleet.Application.Lint.Comparison.Fixture
 
             static let added = """

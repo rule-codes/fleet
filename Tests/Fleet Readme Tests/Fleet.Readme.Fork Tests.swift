@@ -2,10 +2,11 @@
     import Fleet
     import Fleet_Readme
     import JSON
+    import Fleet_Test_Support
     import Testing
     import Version
 
-    @Suite struct `Fleet.Readme.Fork Tests` {
+    @Suite(.instance) struct `Fleet.Readme.Fork Tests` {
         typealias Fork = Fleet.Readme.Fork
 
         static let agpl = "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007\n"
@@ -165,14 +166,55 @@
             #expect(fork.render(offer: try Self.offer(selling: false), existing: written) == written)
         }
 
-        @Test func `text in the part that the generator writes is named, and a section of a person's own is not`() throws {
+        @Test func `a mirror line and a paragraph of a person's stay in the section on using the fork`() {
             let fork = Self.fork()
             let written = fork.render(offer: nil, existing: nil)
-            let edited = written.replacing("```sh\n", with: "Tried on Linux.\n\n```sh\n").replacing("\n## License", with: "\n## Tests\n\nAll pass.\n\n## License")
-            let findings = fork.findings(existing: edited, generated: fork.render(offer: nil, existing: edited))
-            #expect(findings == [.differs, .foreign(["Tried on Linux."])])
-            #expect(findings.map(\.code) == ["README-GENERATED", "README-HANDWRITTEN"])
-            #expect(findings.last?.message.contains("`Tried on Linux.`") == true)
+            let more = "swift package config set-mirror --original https://github.com/a/b --mirror https://github.com/rule-forks/b\n"
+            let edited = written.replacing("swift package update\n", with: "\(more)swift package update\n")
+                .replacing("```sh\n", with: "Tried on Linux.\n\n```sh\n")
+            let renewed = fork.render(offer: nil, existing: edited)
+            #expect(renewed == edited)
+            #expect(fork.render(offer: nil, existing: renewed) == renewed)
+            #expect(fork.findings(existing: edited, generated: renewed).isEmpty)
+        }
+
+        @Test func `the version of the original's requirement in that section follows the inventory`() {
+            let written = Self.fork().render(offer: nil, existing: nil)
+            let newer = Self.fork("jpsim-Yams", of: Self.fork().original, "6.5").render(offer: nil, existing: written)
+            #expect(newer.contains(".package(url: \"https://github.com/jpsim/Yams\", from: \"6.5.0\")"))
+            #expect(!newer.contains("from: \"6.4.1\""))
+        }
+
+        @Test func `a section that gives the fork's address to no manifest keeps its lines below the generator's`() {
+            let existing = "# jpsim-Yams\n\n## Use it in place of the original\n\nBy hand.\n"
+            let written = Self.fork().render(offer: nil, existing: existing)
+            #expect(written.contains("git -C .build/checkouts/jpsim-Yams rev-parse HEAD\n```\n\nBy hand.\n\n## License"))
+            #expect(written.ranges(of: Fork.Page.swap).count == 1)
+            #expect(Self.fork().render(offer: nil, existing: written) == written)
+        }
+
+        @Test func `the lint passes a person's paragraphs and refuses a change to what the generator writes`() {
+            let upstream = Fleet.Repository.Slug(owner: "jpsim", name: "Yams")
+            let fork = Self.fork(differing: ["missing `A.b`: gone"])
+            let source = fork.render(
+                offer: nil,
+                existing: "# jpsim-Yams\n\nThis fork is in preparation.\n\n## What differs from Yams\n\nA table.\n\n- missing `A.b`: gone\n"
+            )
+            func rewritten(_ text: Swift.String) -> Swift.Bool { Fleet.Readme.rewritten(text, from: source, upstream: upstream) }
+            func restored(_ text: Swift.String) -> Swift.String? { Fleet.Readme.restored(text, from: source, upstream: upstream) }
+            let mine = source.replacing("This fork is in preparation.\n\n", with: "").replacing("A table.", with: "Another table.")
+            #expect(mine != source)
+            #expect(!rewritten(mine))
+            for (old, new) in [
+                ("# jpsim-Yams", "# other"), ("6.4.1: its API", "6.4.1: the API"), ("- missing `A.b`: gone", "- missing `A.b`: kept"),
+                ("- The original's code: ", "- Their code: "),
+            ] {
+                let edited = mine.replacing(old, with: new)
+                #expect(edited != mine)
+                #expect(rewritten(edited))
+                #expect(restored(edited) == mine)
+            }
+            #expect(restored(source) == source)
         }
 
         @Test func `an original that was transferred is named as maintained in rule-forks`() throws {

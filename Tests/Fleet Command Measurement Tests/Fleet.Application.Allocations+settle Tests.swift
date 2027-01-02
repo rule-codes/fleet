@@ -6,11 +6,12 @@
     import Benchmark
     import Benchmark_Suite
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang)
+    @Suite(.instance, .hang)
     struct `Fleet.Application.Allocations+settle Tests` {
         typealias Scene = Fleet.Application.Allocations.Scene
         typealias Counting = Fleet.Application.Allocations.Counting
@@ -59,15 +60,17 @@
                 "test": Scene.counted(sum, 2),
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.refused.map(\.declaration) == ["Kit.size()"])
-                #expect(counting.refused.map(\.message) == ["no such call"])
-                #expect(counting.results.map(\.call) == ["Kit.sum(_:)"])
-                #expect(counting.results.map(\.count) == [2])
-                #expect(counting.uncounted.first { $0.declaration == "Kit.size()" }?.reason == Refusal.refused)
-                #expect(scene.calls.count { $0.hasPrefix("build ") } == 2)
-                #expect(scene.calls.contains("package update --package-path .build/allocations"))
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.refused.map(\.declaration) == ["Kit.size()"])
+                    #expect(counting.refused.map(\.message) == ["no such call"])
+                    #expect(counting.results.map(\.call) == ["Kit.sum(_:)"])
+                    #expect(counting.results.map(\.count) == [2])
+                    #expect(counting.uncounted.first { $0.declaration == "Kit.size()" }?.reason == Refusal.refused)
+                    #expect(scene.calls.count { $0.hasPrefix("build ") } == 2)
+                    #expect(scene.calls.contains("package update --package-path .build/allocations"))
+                }
             }
         }
 
@@ -86,11 +89,13 @@
             defer { scene.remove() }
             try scene.answer(["build-1": Scene.refused(at: "= Token(name:", "no such value") + "\nexit 1"])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.refused.map { "\($0.declaration): \($0.message)" } == ["Kit.read(_:_:): no such value"])
-                #expect(counting.unmeasured.map { "\($0.declaration): \($0.reason)" } == ["Kit.read(_:_:): \(Refusal.refused(growth: "no such value"))"])
-                #expect(counting.plan.calls.map(\.declaration).contains("Kit.size()"))
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.refused.map { "\($0.declaration): \($0.message)" } == ["Kit.read(_:_:): no such value"])
+                    #expect(counting.unmeasured.map { "\($0.declaration): \($0.reason)" } == ["Kit.read(_:_:): \(Refusal.refused(growth: "no such value"))"])
+                    #expect(counting.plan.calls.map(\.declaration).contains("Kit.size()"))
+                }
             }
         }
 
@@ -107,9 +112,11 @@
             defer { scene.remove() }
             try scene.answer(["build-1": Scene.refused(at: "= Seed(name:", "no such value") + "\nexit 1"])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.refused.first { $0.declaration == "Kit.read(_:)" }?.message == "a value it is built from was refused", "\(counting.refused)")
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.refused.first { $0.declaration == "Kit.read(_:)" }?.message == "a value it is built from was refused", "\(counting.refused)")
+                }
             }
         }
 
@@ -118,24 +125,26 @@
             let scene = try await Scene()
             defer { scene.remove() }
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                try scene.enter()
-                try await scene.stand(in: "valgrind", "#!/bin/bash\necho \"$*\" >> \"$(dirname \"$0\")/../executed\"\n")
-                var (_, countings) = try Fleet.Application.Allocations(count: true, path: ".").gathered()
-                try await Fleet.Application.Allocations.execute(&countings, scratch: ".", limit: 30)
-                #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/executed") == nil)
-                countings[0].grown = ["a": .init([.init(size: 1024, calls: 0, bytes: 0)])]
-                try await Fleet.Application.Allocations.execute(&countings, scratch: ".", limit: 30)
-                #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/executed") == "--version\n")
-                #expect(countings[0].grown["a"]?.amounts.map(\.instructions) == [nil])
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    try await scene.stand(in: "valgrind", "#!/bin/bash\necho \"$*\" >> \"$(dirname \"$0\")/../executed\"\n")
+                    var (_, countings) = try Fleet.Application.Allocations(count: true, path: ".").gathered()
+                    try await Fleet.Application.Allocations.execute(&countings, scratch: ".", limit: 30)
+                    #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/executed") == nil)
+                    countings[0].grown = ["a": .init([.init(size: 1024, calls: 0, bytes: 0)])]
+                    try await Fleet.Application.Allocations.execute(&countings, scratch: ".", limit: 30)
+                    #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/executed") == "--version\n")
+                    #expect(countings[0].grown["a"]?.amounts.map(\.instructions) == [nil])
 
-                try scene.write([
-                    ".build/release/Kit Allocations-test-runner": "", "progress/tests": "of an earlier run\n",
-                    "progress/callgrind": "part: 1\ndesc: Trigger: Client Request: a\t1024\ntotals: 7\n",
-                ])
-                try await scene.stand(in: "valgrind", "#!/bin/bash\necho run >> \"$(dirname \"$0\")/../executed\"\n[ \"$1\" = --version ]\n")
-                try await Fleet.Application.Allocations.execute(&countings, scratch: ".", limit: 30)
-                #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/executed") == "--version\nrun\nrun\n")
-                #expect(countings[0].grown["a"]?.amounts.map(\.instructions) == [nil])
+                    try scene.write([
+                        ".build/release/Kit Allocations-test-runner": "", "progress/tests": "of an earlier run\n",
+                        "progress/callgrind": "part: 1\ndesc: Trigger: Client Request: a\t1024\ntotals: 7\n",
+                    ])
+                    try await scene.stand(in: "valgrind", "#!/bin/bash\necho run >> \"$(dirname \"$0\")/../executed\"\n[ \"$1\" = --version ]\n")
+                    try await Fleet.Application.Allocations.execute(&countings, scratch: ".", limit: 30)
+                    #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/executed") == "--version\nrun\nrun\n")
+                    #expect(countings[0].grown["a"]?.amounts.map(\.instructions) == [nil])
+                }
             }
         }
 
@@ -150,11 +159,13 @@
                 "test": Scene.counted(sum, 0),
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.refused.isEmpty)
-                #expect(counting.unmeasured.map(\.reason) == [Refusal.refused(growth: "too large")])
-                #expect(counting.results.map(\.call) == ["Kit.sum(_:)"])
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.refused.isEmpty)
+                    #expect(counting.unmeasured.map(\.reason) == [Refusal.refused(growth: "too large")])
+                    #expect(counting.results.map(\.call) == ["Kit.sum(_:)"])
+                }
             }
         }
 
@@ -166,11 +177,13 @@
                 "build-1": Scene.printed(["/x/Tests/Kit Allocations/Written/Written Kit.size.swift:3:4: error: cannot find 'sise'"]) + "\nexit 1"
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.written.isEmpty)
-                #expect(counting.broken == "Tests/Allocations/Kit/Kit.size.swift:3:4: error: cannot find 'sise'")
-                #expect(scene.calls.count { $0.hasPrefix("build ") } == 2)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.written.isEmpty)
+                    #expect(counting.broken == "Tests/Allocations/Kit/Kit.size.swift:3:4: error: cannot find 'sise'")
+                    #expect(scene.calls.count { $0.hasPrefix("build ") } == 2)
+                }
             }
         }
 
@@ -184,9 +197,11 @@
                 defer { scene.remove() }
                 try scene.answer(["build": Scene.printed([line]) + "\nexit 1"])
                 await #expect(processExitsWith: .success) { [scene = scene as Scene, text = text as Swift.String] in
-                    let (settled, _) = try await Self.settled(in: scene)
-                    #expect(Self.text(settled) == text)
-                    #expect(scene.calls.count { $0.hasPrefix("build ") } == 1)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        let (settled, _) = try await Self.settled(in: scene)
+                        #expect(Self.text(settled) == text)
+                        #expect(scene.calls.count { $0.hasPrefix("build ") } == 1)
+                    }
                 }
             }
         }
@@ -202,12 +217,14 @@
                     + Scene.printed(["/x/Tests/Kit Allocations/\(Benchmark.Suite.names):1:2: error: no type named 'Token'"]) + "\nexit 1",
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/shadowed")?.contains("private typealias Token = ") == true)
-                #expect(counting.shadowed.isEmpty)
-                #expect(counting.unnamed)
-                #expect(scene.calls.count { $0.hasPrefix("build ") } == 3)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/shadowed")?.contains("private typealias Token = ") == true)
+                    #expect(counting.shadowed.isEmpty)
+                    #expect(counting.unnamed)
+                    #expect(scene.calls.count { $0.hasPrefix("build ") } == 3)
+                }
             }
         }
 
@@ -218,10 +235,12 @@
             defer { scene.remove() }
             try scene.answer(["build": Scene.printed(["error: module name \"Kit Core\" is not a valid identifier"]) + "\nexit 1"])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.unlinked)
-                #expect(!scene.calls.contains { $0.hasPrefix("test ") })
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.unlinked)
+                    #expect(!scene.calls.contains { $0.hasPrefix("test ") })
+                }
             }
         }
     }
@@ -234,16 +253,18 @@
             try await scene.commit(origin: "https://github.com/rule-codes/kit")
             try scene.answer(["update-1": "echo 'error: no such branch' >&2; exit 1", "edit": "echo 'error: not a dependency' >&2; exit 1"])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let settled = try await Self.settled(in: scene).settled
-                #expect(Self.text(settled) == "failed: error: no such branch")
-                let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 0)
-                var (source, countings) = try command.gathered()
-                source.location = "https://github.com/rule-codes/kit"
-                let error = await #expect(throws: Fleet::Fleet.Error.self) {
-                    try await command.settled(&countings, source: &source, scratch: ".build/allocations")
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let settled = try await Self.settled(in: scene).settled
+                    #expect(Self.text(settled) == "failed: error: no such branch")
+                    let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 0)
+                    var (source, countings) = try command.gathered()
+                    source.location = "https://github.com/rule-codes/kit"
+                    let error = await #expect(throws: Fleet::Fleet.Error.self) {
+                        try await command.settled(&countings, source: &source, scratch: ".build/allocations")
+                    }
+                    #expect(error.map { "\($0)" }?.contains("cannot build kit from its checkout in the scratch package: error: not a dependency") == true)
+                    #expect(scene.calls.contains("package --package-path .build/allocations unedit --force kit"))
                 }
-                #expect(error.map { "\($0)" }?.contains("cannot build kit from its checkout in the scratch package: error: not a dependency") == true)
-                #expect(scene.calls.contains("package --package-path .build/allocations unedit --force kit"))
             }
         }
 
@@ -264,11 +285,13 @@
                 """
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.plan.calls.map(\.declaration) == ["Kit.low(_:)"])
-                let resolved = try #require(Fleet.CI.Command.text(atPath: "\(scene.root)/resolved"))
-                #expect(resolved.contains("name: \"kit-allocations\"") && resolved.hasSuffix("{\"object\": [], \"version\": 1}\n"))
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.plan.calls.map(\.declaration) == ["Kit.low(_:)"])
+                    let resolved = try #require(Fleet.CI.Command.text(atPath: "\(scene.root)/resolved"))
+                    #expect(resolved.contains("name: \"kit-allocations\"") && resolved.hasSuffix("{\"object\": [], \"version\": 1}\n"))
+                }
             }
         }
 
@@ -278,10 +301,12 @@
             defer { scene.remove() }
             try scene.answer(["resolve": "cp \"$root/kit/.build/allocations/Package.resolved\" \"$root/taken\""])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let settled = try await Self.settled(in: scene).settled
-                #expect(Self.text(settled) == "ran")
-                #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/taken") == "{\"version\": 3}\n")
-                #expect(!scene.calls.contains { $0.hasPrefix("package update") })
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let settled = try await Self.settled(in: scene).settled
+                    #expect(Self.text(settled) == "ran")
+                    #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/taken") == "{\"version\": 3}\n")
+                    #expect(!scene.calls.contains { $0.hasPrefix("package update") })
+                }
             }
         }
 
@@ -299,12 +324,14 @@
                 "test-3": Scene.started(sum) + "\nexit 1",
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.timedOut == ["Kit.size()"])
-                #expect(counting.stopped == ["Kit.sum(_:)"])
-                #expect(counting.unmeasured.map(\.reason) == [Refusal.stopped])
-                #expect(counting.plan.calls.isEmpty)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.timedOut == ["Kit.size()"])
+                    #expect(counting.stopped == ["Kit.sum(_:)"])
+                    #expect(counting.unmeasured.map(\.reason) == [Refusal.stopped])
+                    #expect(counting.plan.calls.isEmpty)
+                }
             }
         }
 
@@ -325,14 +352,16 @@
                 "test-4": begun(a) + Scene.counted(a, 2),
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene, a = a as Swift.String, b = b as Swift.String, c = c as Swift.String] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.stopped == ["Kit.b()", "Kit.c()"])
-                #expect(counting.results.map(\.call) == ["Kit.a()"])
-                #expect(scene.calls.count { $0.hasPrefix("build ") } == 1)
-                typealias Halted = Fleet.Application.Allocations.Halted
-                let skipped = scene.calls.filter { $0.hasPrefix("test ") }.map { call in [a, b, c].map { call.contains(Halted.escaped($0)) } }
-                #expect(skipped == [[false, false, false], [true, true, false], [true, true, true], [false, true, true]])
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.stopped == ["Kit.b()", "Kit.c()"])
+                    #expect(counting.results.map(\.call) == ["Kit.a()"])
+                    #expect(scene.calls.count { $0.hasPrefix("build ") } == 1)
+                    typealias Halted = Fleet.Application.Allocations.Halted
+                    let skipped = scene.calls.filter { $0.hasPrefix("test ") }.map { call in [a, b, c].map { call.contains(Halted.escaped($0)) } }
+                    #expect(skipped == [[false, false, false], [true, true, false], [true, true, true], [false, true, true]])
+                }
             }
         }
 
@@ -350,11 +379,13 @@
                 "test-2": Scene.started(a) + "\nexit 1",
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene, a = a as Swift.String] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.stopped == ["Kit.b()", "Kit.a()"])
-                let runs = scene.calls.filter { $0.hasPrefix("test ") }
-                #expect(runs.map { $0.contains(Fleet.Application.Allocations.Halted.escaped(a)) } == [false, false])
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.stopped == ["Kit.b()", "Kit.a()"])
+                    let runs = scene.calls.filter { $0.hasPrefix("test ") }
+                    #expect(runs.map { $0.contains(Fleet.Application.Allocations.Halted.escaped(a)) } == [false, false])
+                }
             }
         }
 
@@ -364,8 +395,10 @@
             defer { scene.remove() }
             try scene.answer(["test": "ulimit -v > \"$root/room\""])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                _ = try await Self.settled(in: scene)
-                #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/room") == "\(Fleet.Application.Allocations.room)\n")
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    _ = try await Self.settled(in: scene)
+                    #expect(Fleet.CI.Command.text(atPath: "\(scene.root)/room") == "\(Fleet.Application.Allocations.room)\n")
+                }
             }
         }
 
@@ -381,10 +414,12 @@
                 defer { scene.remove() }
                 try scene.answer(["test-1": line + "\nexit 1"])
                 await #expect(processExitsWith: .success) { [scene = scene as Scene, why = why as Swift.String] in
-                    let (settled, counting) = try await Self.settled(in: scene)
-                    #expect(Self.text(settled) == "ran")
-                    #expect(counting.halted.map(\.text) == ["the hand-written counted call \"size by hand\" \(why)"])
-                    #expect(scene.calls.last { $0.hasPrefix("test ") }?.contains("--skip /`?size by hand`?\\(") == true)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        let (settled, counting) = try await Self.settled(in: scene)
+                        #expect(Self.text(settled) == "ran")
+                        #expect(counting.halted.map(\.text) == ["the hand-written counted call \"size by hand\" \(why)"])
+                        #expect(scene.calls.last { $0.hasPrefix("test ") }?.contains("--skip /`?size by hand`?\\(") == true)
+                    }
                 }
             }
         }
@@ -402,8 +437,10 @@
                 defer { scene.remove() }
                 try scene.answer(["test": line + "\nexit 1"])
                 await #expect(processExitsWith: .success) { [scene = scene as Scene, reason = reason as Swift.String] in
-                    let settled = try await Self.settled(in: scene).settled
-                    #expect(Self.text(settled) == "stopped: \(reason)")
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        let settled = try await Self.settled(in: scene).settled
+                        #expect(Self.text(settled) == "stopped: \(reason)")
+                    }
                 }
             }
         }
@@ -417,11 +454,13 @@
             let test = try #require(try scene.tests()["divide(by:)"])
             try scene.answer(["test-1": Scene.started(test) + "\nexit 1"])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.spent == ["bare Big"])
-                #expect(counting.stopped.isEmpty)
-                #expect(counting.plan.calls.contains { $0.declaration == "divide(by:)" })
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.spent == ["bare Big"])
+                    #expect(counting.stopped.isEmpty)
+                    #expect(counting.plan.calls.contains { $0.declaration == "divide(by:)" })
+                }
             }
         }
 
@@ -432,10 +471,12 @@
             let size = try #require(try scene.tests()["Kit.size()"])
             try scene.answer(["test-1": "echo '\(size)' >> \"$root/kit/.build/allocations/progress/tests\"\necho 'rule: no output for 330 s'\nexit 1"])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.timedOut == ["Kit.size()"])
-                #expect(counting.plan.calls.map(\.declaration) == ["Kit.sum(_:)"])
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.timedOut == ["Kit.size()"])
+                    #expect(counting.plan.calls.map(\.declaration) == ["Kit.sum(_:)"])
+                }
             }
         }
 
@@ -461,10 +502,12 @@
                 """
             ])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                let (settled, counting) = try await Self.settled(in: scene)
-                #expect(Self.text(settled) == "ran")
-                #expect(counting.uncounted.first { $0.declaration == "Kit.read(_:)" }?.reason == Refusal.threw)
-                #expect(scene.calls.count { $0.hasPrefix("test ") } == 2)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let (settled, counting) = try await Self.settled(in: scene)
+                    #expect(Self.text(settled) == "ran")
+                    #expect(counting.uncounted.first { $0.declaration == "Kit.read(_:)" }?.reason == Refusal.threw)
+                    #expect(scene.calls.count { $0.hasPrefix("test ") } == 2)
+                }
             }
         }
 
@@ -473,24 +516,26 @@
             let scene = try await Scene(Self.hand)
             defer { scene.remove() }
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                try scene.enter()
-                var (source, countings) = try Fleet.Application.Allocations(count: true, path: ".").gathered()
-                let tests = ".build/allocations/Tests/Kit Allocations"
-                try Fleet.Application.Allocations.place(countings, source: source, scratch: ".build/allocations")
-                try scene.write([".build/allocations/Tests/Gone Allocations/Gone.swift": "", ".build/allocations/Tests/Kit Allocations/Names.swift": ""])
-                let aged = try await Fleet.Application.Sweep.Lint.run(["find", ".build/allocations", "-type", "f", "-exec", "touch", "-d", "@1000", "{}", "+"])
-                #expect(aged.code == 0, "\(aged.err)")
-                countings[0].plan = countings[0].plan.removing(values: [], calls: Swift.Set(countings[0].plan.calls.prefix(1).map(\.test)))
-                try Fleet.Application.Allocations.place(countings, source: source, scratch: ".build/allocations")
-                func modified(_ file: Swift.String) async throws -> Swift.String {
-                    let found = try await Fleet.Application.Sweep.Lint.run(["stat", "-c", "%Y", file])
-                    return Swift.String(found.out.filter { !$0.isWhitespace })
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    var (source, countings) = try Fleet.Application.Allocations(count: true, path: ".").gathered()
+                    let tests = ".build/allocations/Tests/Kit Allocations"
+                    try Fleet.Application.Allocations.place(countings, source: source, scratch: ".build/allocations")
+                    try scene.write([".build/allocations/Tests/Gone Allocations/Gone.swift": "", ".build/allocations/Tests/Kit Allocations/Names.swift": ""])
+                    let aged = try await Fleet.Application.Sweep.Lint.run(["find", ".build/allocations", "-type", "f", "-exec", "touch", "-d", "@1000", "{}", "+"])
+                    #expect(aged.code == 0, "\(aged.err)")
+                    countings[0].plan = countings[0].plan.removing(values: [], calls: Swift.Set(countings[0].plan.calls.prefix(1).map(\.test)))
+                    try Fleet.Application.Allocations.place(countings, source: source, scratch: ".build/allocations")
+                    func modified(_ file: Swift.String) async throws -> Swift.String {
+                        let found = try await Fleet.Application.Sweep.Lint.run(["stat", "-c", "%Y", file])
+                        return Swift.String(found.out.filter { !$0.isWhitespace })
+                    }
+                    #expect(try await modified("\(tests)/Kit Allocations.swift") != "1000")
+                    #expect(try await modified("\(tests)/Written/Written Kit.size.swift") == "1000")
+                    #expect(try await modified(".build/allocations/Package.swift") == "1000")
+                    #expect(Fleet.CI.Command.text(atPath: "\(tests)/Names.swift") == nil)
+                    #expect(Fleet.CI.Command.text(atPath: ".build/allocations/Tests/Gone Allocations/Gone.swift") == nil)
                 }
-                #expect(try await modified("\(tests)/Kit Allocations.swift") != "1000")
-                #expect(try await modified("\(tests)/Written/Written Kit.size.swift") == "1000")
-                #expect(try await modified(".build/allocations/Package.swift") == "1000")
-                #expect(Fleet.CI.Command.text(atPath: "\(tests)/Names.swift") == nil)
-                #expect(Fleet.CI.Command.text(atPath: ".build/allocations/Tests/Gone Allocations/Gone.swift") == nil)
             }
         }
 
@@ -503,18 +548,20 @@
             let sum = try #require(tests["Kit.sum(_:)"])
             try scene.answer(["test": Scene.counted(size, 0) + "\n" + Scene.counted(sum, 2)])
             await #expect(processExitsWith: .success) { [scene = scene as Scene, size = size as Swift.String, sum = sum as Swift.String] in
-                try scene.enter()
-                let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 2)
-                var (source, countings) = try command.gathered()
-                _ = try await command.settled(&countings, source: &source, scratch: ".build/allocations")
-                let runs = scene.calls.filter { $0.hasPrefix("test ") }
-                #expect(runs.count == 3)
-                #expect(
-                    runs.dropFirst().allSatisfy {
-                        $0.contains("--filter") && $0.contains(Fleet.Application.Allocations.Halted.escaped(sum)) && !$0.contains(Fleet.Application.Allocations.Halted.escaped(size))
-                    },
-                    "\(runs)"
-                )
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 2)
+                    var (source, countings) = try command.gathered()
+                    _ = try await command.settled(&countings, source: &source, scratch: ".build/allocations")
+                    let runs = scene.calls.filter { $0.hasPrefix("test ") }
+                    #expect(runs.count == 3)
+                    #expect(
+                        runs.dropFirst().allSatisfy {
+                            $0.contains("--filter") && $0.contains(Fleet.Application.Allocations.Halted.escaped(sum)) && !$0.contains(Fleet.Application.Allocations.Halted.escaped(size))
+                        },
+                        "\(runs)"
+                    )
+                }
             }
         }
 
@@ -527,11 +574,13 @@
             let sum = try #require(tests["Kit.sum(_:)"])
             try scene.answer(["test": Scene.counted(size, 0) + "\n" + Scene.counted(sum, 0)])
             await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                try scene.enter()
-                let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 9)
-                var (source, countings) = try command.gathered()
-                _ = try await command.settled(&countings, source: &source, scratch: ".build/allocations")
-                #expect(scene.calls.count { $0.hasPrefix("test ") } == 1)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    let command = Fleet.Application.Allocations(count: true, path: ".", repeats: 9)
+                    var (source, countings) = try command.gathered()
+                    _ = try await command.settled(&countings, source: &source, scratch: ".build/allocations")
+                    #expect(scene.calls.count { $0.hasPrefix("test ") } == 1)
+                }
             }
         }
     }

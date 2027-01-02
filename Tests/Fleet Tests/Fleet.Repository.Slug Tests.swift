@@ -1,10 +1,11 @@
 #if Command
     import Git
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Repository.Slug {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test func `owner/name reads as a slug and writes back the same`() {
                 let slug = Fleet.Repository.Slug("rule-codes/example")
                 #expect(slug == Fleet.Repository.Slug(owner: "rule-codes", name: "example"))
@@ -18,7 +19,7 @@
 
             @Test(arguments: [("groue/GRDB.swift", "rule-forks/groue-GRDB.swift"), ("apple/swift-log", "rule-forks/apple-swift-log")])
             func `a fork is named for its source's owner and name, as the source spells both`(source: Swift.String, fork: Swift.String) {
-                #expect(Fleet.Repository.Slug(source)?.fork == Fleet.Repository.Slug(fork))
+                #expect(Fleet.Repository.Slug(source)?.fork(in: "rule-forks") == Fleet.Repository.Slug(fork))
             }
 
             @Test(
@@ -30,8 +31,8 @@
             )
             func `a new fork of Apple's or of BSD-3 code is named without the owner`(source: Swift.String, licence: Swift.String?, fork: Swift.String) throws {
                 let source = try #require(Fleet.Repository.Slug(source))
-                #expect(source.fork(licensed: licence).description == fork)
-                #expect(source.forks.contains(source.fork(licensed: licence)))
+                #expect(source.fork(licensed: licence, in: "rule-forks").description == fork)
+                #expect(source.forks(in: "rule-forks").contains(source.fork(licensed: licence, in: "rule-forks")))
             }
 
             @Test(arguments: [
@@ -49,7 +50,7 @@
 
             @Test(arguments: [("langsmith-api", "langsmith"), ("pagerduty-api", "pagerduty"), ("docusign-api", "docusign")])
             func `a vendor of one word before api is titled by that word`(name: Swift.String, title: Swift.String) {
-                #expect(Fleet.Repository.Slug(owner: Fleet.interfaces, name: name).title == title)
+                #expect(Fleet.Repository.Slug(owner: "acme", name: name).title(in: "acme") == title)
             }
 
             @Test(arguments: ["", "swift-geometry", "https://github.com/swift-geometry", "https://github.com", "git@github.com:"])

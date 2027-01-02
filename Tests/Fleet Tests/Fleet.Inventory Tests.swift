@@ -2,10 +2,11 @@
     import Cardinal
     import Git
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Inventory {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             static let document = """
                 {"placement": [
                   {"repository": "rule-codes/byte", "owner": "rule-codes", "visibility": "public", "archived": false,

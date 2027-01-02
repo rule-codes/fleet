@@ -1,5 +1,6 @@
 #if Command
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     import struct Swift.String
@@ -7,7 +8,7 @@
     @testable import Fleet_CI_Validation
 
     extension Fleet.CI.Validation.Readme {
-        @Suite
+        @Suite(.instance)
         struct Test {
             @Test func `a declared exemption emits nothing`() throws {
                 let repository = Scratch()

@@ -5,6 +5,7 @@
     import Fleet_Sweep
     import Lint
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -21,11 +22,13 @@
         }
     }
 
-    @Suite struct `Fleet.Application.run Tests` {
+    @Suite(.instance) struct `Fleet.Application.run Tests` {
         @Test(.hang)
         func `the command says the words of the policy it is run under`() async throws {
             let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                await Fleet.Application.run(under: .madeUp, arguments: ["tool", "codes", "words"])
+                await Fleet.Instance.$current.withValue(.tested) {
+                    await Fleet.Application.run(under: .madeUp, arguments: ["tool", "codes", "words"])
+                }
             }
             let out = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
             #expect(out == "A made-up meaning: `acme`\n")
@@ -34,7 +37,9 @@
         @Test(.hang)
         func `started as the runner, the command lists the rules of the policy it is run under`() async throws {
             let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                await Fleet.Application.run(under: .madeUp, arguments: ["swift-linter", "--catalog", "rule"])
+                await Fleet.Instance.$current.withValue(.tested) {
+                    await Fleet.Application.run(under: .madeUp, arguments: ["swift-linter", "--catalog", "rule"])
+                }
             }
             let out = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
             #expect(out.hasPrefix("bundle rule: 1 rules\n"))
@@ -67,26 +72,28 @@
             try stage.write(pin(second), to: "instance/Package.resolved")
             let two = try await stage.repository("instance")
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, one = one as Swift.String, two = two as Swift.String] in
-                try Fleet.Application.Stage.enter(
-                    root,
-                    ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "url.file://\(root)/remote/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/"]
-                )
-                var ids: [Swift.String] = []
-                for (number, commit) in [one, two].enumerated() {
-                    let bare = "\(root)/bare-\(number)"
-                    let made = try await Fleet.Application.Sweep.Lint.run(["git", "clone", "-q", "--bare", "\(root)/instance", bare])
-                    #expect(made.code == 0)
-                    let listing = try await Fleet.Application.Version.listing(
-                        at: commit,
-                        in: bare,
-                        engine: "fleet",
-                        until: Swift.ContinuousClock.now + .seconds(60)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(
+                        root,
+                        ["GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "url.file://\(root)/remote/.insteadOf", "GIT_CONFIG_VALUE_0": "https://github.com/"]
                     )
-                    #expect(listing.contains("\tSources/Rules/Rules.swift\n"))
-                    #expect(listing.contains("\tSources/Fleet Source/Engine.swift\n"))
-                    ids.append(Fleet.Sweep.Lint.Identity.id(listing: listing, revisions: [:], rules: ["Sources/Rules"]))
+                    var ids: [Swift.String] = []
+                    for (number, commit) in [one, two].enumerated() {
+                        let bare = "\(root)/bare-\(number)"
+                        let made = try await Fleet.Application.Sweep.Lint.run(["git", "clone", "-q", "--bare", "\(root)/instance", bare])
+                        #expect(made.code == 0)
+                        let listing = try await Fleet.Application.Version.listing(
+                            at: commit,
+                            in: bare,
+                            engine: "fleet",
+                            until: Swift.ContinuousClock.now + .seconds(60)
+                        )
+                        #expect(listing.contains("\tSources/Rules/Rules.swift\n"))
+                        #expect(listing.contains("\tSources/Fleet Source/Engine.swift\n"))
+                        ids.append(Fleet.Sweep.Lint.Identity.id(listing: listing, revisions: [:], rules: ["Sources/Rules"]))
+                    }
+                    #expect(ids.count == 2 && ids.first != ids.last)
                 }
-                #expect(ids.count == 2 && ids.first != ids.last)
             }
         }
     }

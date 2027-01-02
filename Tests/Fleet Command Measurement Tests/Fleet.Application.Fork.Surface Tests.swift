@@ -7,13 +7,14 @@
     import Fleet
     import Fleet_Fork
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Surface {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             #if os(macOS)
                 @Test(.hang)
                 func `what the original obsoletes at the fork's version of macOS is not missing, and what it still offers there is`() async throws {
@@ -181,7 +182,7 @@
                     + symbols.joined(separator: ", ") + #"], "relationships": []}"#
             }
 
-            @Test func `an original is compared as it is at the fork's version of macOS, which the fork's manifest states`() throws {
+            @Test(.hang) func `an original is compared as it is at the fork's version of macOS, which the fork's manifest states`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-fork-surface-tests", key: "", suffix: "")
                 let root = "\(try File.Path.Temporary.sibling(of: anchor, prefix: "rule-fork-surface-minimum-"))"
                 try Fleet.Application.Compose.make(root)
@@ -197,7 +198,7 @@
                 let old = Self.symbol("Old").replacing(#""names""#, with: #""availability": [{"domain": "macOS", "obsoleted": {"major": 14}}], "names""#)
                 let theirs = [try Compiler.Symbol.Graph(parsing: Swift.Array(Self.graph([old, Self.symbol("Lost")]).utf8))]
                 let ours = [try Compiler.Symbol.Graph(parsing: Swift.Array(Self.graph([]).utf8))]
-                let side = try Fleet.Application.Fork.Surface.side(of: root, roots: [root])
+                let side = try await Fleet.Application.Fork.Surface.side(of: root, roots: [root])
                 let at = Fleet.Application.Fork.Surface.judged(theirs, beside: ours, on: (side, side), at: version)
                 #expect(at.gaps.map { "\($0.symbol)" } == ["Lost"])
                 #expect(at.line?.contains("Old") == true)
@@ -338,9 +339,11 @@
                     try stage.write(Self.graph(kept + [old("Second")]), to: "answers/upstream-default.json")
                     try stage.write(Self.graph(kept), to: "answers/package-default.json")
                     let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"], in: "\(root)/fork")
-                        let checked = try await Fleet.Application.Fork.Surface(work: "\(root)/work", inventory: "\(root)/inventory.json").check(".", on: "macos")
-                        #expect(!checked.failed)
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"], in: "\(root)/fork")
+                            let checked = try await Fleet.Application.Fork.Surface(work: "\(root)/work", inventory: "\(root)/inventory.json").check(".", on: "macos")
+                            #expect(!checked.failed)
+                        }
                     }
                     let out = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
                     for name in ["First", "Second"] { #expect(out.split(separator: "\n").count { $0.hasPrefix("rule codes fork surface: rule-forks/a-m: ") && $0.contains(name) } == 1) }

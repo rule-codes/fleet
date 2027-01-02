@@ -1,12 +1,13 @@
 #if Command
     import Fleet
     import Lint_Check_Report
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.CI.Command.Source.Ratchet {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             typealias Ratchet = Fleet.CI.Command.Source.Ratchet
 
             static let baseline = ["comment in source": 2, "raw value access": 1]

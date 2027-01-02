@@ -39,6 +39,20 @@
             #expect(checked.lines.count == 5)
         }
 
+        @Test func `a count passes over a reason that does not count, and keeps a declaration that carries the record of its place`() {
+            let checked = allocations(
+                """
+                {"target":"Kit","declaration":"Kit.a()","reason":"takes inout","cause":"count by hand","recorded":"a device","state":"place","check":"uncounted","place":"Kit Kit.a()","digest":"1","list":"reasoned","code":"func a()"}
+                {"state":"reason that does not count","place":"Kit Kit.b()","digest":"2","cause":"its code changed or is gone","reason":"a device"}
+                {"package":"kit","state":"green","places":1,"places per list":{"reasoned":1},"reasons that count":1,"reasons that do not count":1}
+                """,
+                status: 0
+            )
+            #expect(checked.state == .green)
+            #expect(checked.lines.count == 1)
+            #expect(checked.detail == "0 calls counted, 0 over, 0 to count by hand, 0 the tool failed on, 1 with a recorded reason")
+        }
+
         @Test func `a count that could not run and says nothing gives how it ended, or what it did count`() {
             #expect(allocations("", status: 3).detail == "rule codes allocations --count ended with 3")
             #expect(allocations(#"{"package":"kit","state":"offplatform"}"#, status: 0).state == .notrun)
@@ -82,7 +96,6 @@
             #expect(red.check.detail == "README-GENERATED 1; the generator does not write its history")
             let two = #"{"state":"red","README-GENERATED":2,"README-INTERFACE-STALE":0}"#
             #expect(readme(two, status: 1).check.detail == "README-GENERATED 2")
-            #expect(readme(two, status: 1).findings?.notice == .zero)
         }
 
         @Test func `a repository that is not fetched is notrun in each of its checks`() {

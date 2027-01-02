@@ -3,9 +3,10 @@
     import Fleet_Source_Workspace
     import Git
     import Lint_Check
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Source.Workspace.Nested Tests` {
+    @Suite(.instance) struct `Fleet.Source.Workspace.Nested Tests` {
         static let manifest = "// swift-tools-version: 6.4\nimport PackageDescription\n"
 
         static func subject(_ files: [(path: Swift.String, contents: Swift.String)], of identity: Swift.String = "rule-codes/example") throws -> Lint.Check.Subject {

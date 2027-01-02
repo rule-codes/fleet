@@ -10,11 +10,12 @@
     import Benchmark
     import Benchmark_Suite
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang)
+    @Suite(.instance, .hang)
     struct `Fleet.Application.Allocations+counted Tests` {
         typealias Scene = Fleet.Application.Allocations.Scene
 
@@ -27,12 +28,14 @@
                 processExitsWith: .exitCode(code),
                 observing: [\.standardOutputContent, \.standardErrorContent]
             ) { [scene = scene as Scene, given = command as Fleet.Application.Allocations.Stated] in
-                try scene.enter()
-                var command = given.command
-                command.reasons = "\(scene.root)/none.json"
-                command.repository = "rule-codes/kit"
-                command.state = given.state
-                try await command.run()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    var command = given.command
+                    command.reasons = "\(scene.root)/none.json"
+                    command.repository = "rule-codes/kit"
+                    command.state = given.state
+                    try await command.run()
+                }
             }
             let result = try #require(ended)
             let output = Swift.String(decoding: result.standardOutputContent, as: Swift.UTF8.self)
@@ -154,13 +157,40 @@
             #expect(
                 lines.contains(#"{"target":"Kit","growth":"Kit.sum(_:)","size":1024,"small":1,"large":1,"small bytes":100,"large bytes":200,"small instructions":5000,"large instructions":10000}"#)
             )
-            #expect(lines.contains { $0.contains(#""declaration":"Kit.swap(_:)""#) && $0.contains(#""digest":"\#(place.digest)","recorded":"it needs a device""#) })
-            #expect(lines.last == #"{"package":"kit","state":"red","counted":2,"over":1,"not counted":0,"to count":0,"failed":0,"recorded":1,"absent":0}"#)
+            let swap = try #require(lines.first { $0.contains(#""declaration":"Kit.swap(_:)""#) })
+            #expect(
+                swap.contains(
+                    #""recorded":"it needs a device","state":"place","check":"uncounted","place":"\#(place.name)","digest":"\#(place.digest)","list":"reasoned","code":"public static func swap"#
+                ),
+                "\(swap)"
+            )
+            #expect(lines.contains { $0.hasPrefix(#"{"state":"reason that does not count","place":"\#(place.name)","digest":"0000000000000000","cause":"its code changed or is gone""#) }, "\(lines)")
+            #expect(
+                lines.last
+                    == #"{"package":"kit","state":"red","counted":2,"over":1,"not counted":0,"to count":0,"failed":0,"recorded":1,"absent":0,"places":1,"places per list":{"reasoned":1},"reasons that count":1,"reasons that do not count":1}"#
+            )
             #expect(said.contains("reason that does not count\t\(place.name)\t0000000000000000\t"))
             #expect(try await Self.run(.init(state: true), in: scene, exits: 0).lines.isEmpty)
             try scene.write(["Tests/Fixtures/Reasons.json": "[]"])
             let bare = try await Self.run(.init(state: true), in: scene, exits: 0).lines
             #expect(bare == [#"{"report":"uncounted","repository":"rule-codes/kit","path":"\#(place.name)","digest":"\#(place.digest)","verdict":"stands"}"#])
+        }
+
+        @Test
+        func `a reason ends when the code it speaks of changes, and its declaration's line says no reason counts`() async throws {
+            let scene = try await Self.counted(size: 0)
+            defer { scene.remove() }
+            let counting = try #require(try Fleet.Application.Allocations(count: true, path: scene.checkout).gathered().countings.first)
+            let place = try #require(counting.places["Kit.swap(_:)"])
+            try scene.write([
+                "Tests/Fixtures/Reasons.json": #"[{"place": "\#(place.name)", "digest": "\#(place.digest)", "claim": "uncounted", "reason": "it needs a device", "writer": 1}]"#,
+                "Sources/Kit/Kit.swift": Scene.source.replacing("swap(_ value: Kernel.Handle) {}", with: "swap(_ value: Kernel.Handle) { _ = value }"),
+            ])
+            let lines = try await Self.run(.init(json: true), in: scene, exits: 1).lines
+            let swap = try #require(lines.first { $0.contains(#""declaration":"Kit.swap(_:)""#) })
+            #expect(swap.contains(#""list":"unreasoned""#) && !swap.contains("recorded") && !swap.contains("\(place.digest)"), "\(swap)")
+            #expect(lines.contains { $0.contains(#""digest":"\#(place.digest)","cause":"its code changed or is gone""#) }, "\(lines)")
+            #expect(lines.last?.hasSuffix(#""places":1,"places per list":{"unreasoned":1},"reasons that count":0,"reasons that do not count":1}"#) == true, "\(lines)")
         }
 
         @Test
@@ -211,7 +241,10 @@
             ])
             let (lines, _) = try await Self.run(.init(json: true), in: scene, exits: 0)
             #expect(lines.contains { $0.hasPrefix(#"{"target":"Kit","unmeasured":"Kit.sum(_:)","reason":"the compiler refused its call with a collection"#) })
-            #expect(lines.last == #"{"package":"kit","state":"green","counted":2,"over":0,"not counted":0,"to count":0,"failed":0,"recorded":0,"absent":1}"#)
+            #expect(
+                lines.last
+                    == #"{"package":"kit","state":"green","counted":2,"over":0,"not counted":0,"to count":0,"failed":0,"recorded":0,"absent":1,"places":0,"places per list":{},"reasons that count":0,"reasons that do not count":0}"#
+            )
             #expect(lines.contains { $0.hasPrefix(#"{"target":"Kit","unmeasured":"Kit.flags(_:)","reason":"its "#) && $0.contains("no way to make 1024 distinct elements") }, "\(lines)")
         }
 
@@ -220,7 +253,7 @@
             let scene = try await Scene(["Sources/Kit/Kit.swift": "enum Kit {}\n"])
             defer { scene.remove() }
             #expect(try await Self.run(.init(), in: scene, exits: 0).lines == ["empty: kit has no public call"])
-            let json = #"{"package":"kit","state":"empty","counted":0,"over":0,"not counted":0,"to count":0,"failed":0}"#
+            let json = #"{"package":"kit","state":"empty","counted":0,"over":0,"not counted":0,"to count":0,"failed":0,"places":0,"places per list":{}}"#
             #expect(try await Self.run(.init(json: true), in: scene, exits: 0).lines == [json])
             #expect(scene.calls.isEmpty)
         }

@@ -1,9 +1,10 @@
 #if Command
     import Fleet
     import Fleet_Rename
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Rename.Map Tests` {
+    @Suite(.instance) struct `Fleet.Rename.Map Tests` {
         @Test func `a trait is renamed in the dependency on its package only`() throws {
             let map = try Fleet.Rename.Map(parsing: "trait: buffer Shared => Sharing\n")
             let manifest = """

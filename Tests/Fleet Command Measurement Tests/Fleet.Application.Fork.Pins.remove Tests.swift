@@ -1,6 +1,7 @@
 #if Command && os(Linux)
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -17,9 +18,11 @@
             try Fleet.Application.Compose.write("{}", at: "\(root)/Package.resolved")
             #expect(try Pins(of: root) == .kept)
             let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = root as Swift.String] in
-                var pins = Pins.kept
-                pins.remove(from: root, after: "error: old")
-                #expect(pins == .removed)
+                Fleet.Instance.$current.withValue(.tested) {
+                    var pins = Pins.kept
+                    pins.remove(from: root, after: "error: old")
+                    #expect(pins == .removed)
+                }
             }
             #expect(
                 Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)

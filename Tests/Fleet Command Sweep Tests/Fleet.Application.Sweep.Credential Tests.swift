@@ -4,6 +4,7 @@
     import Environment
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     #if canImport(Glibc)
@@ -15,7 +16,7 @@
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Credential {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `get on github.com answers rule-codes and rule-works with their owner's variable`() {
                 let request = ["protocol=https", "host=github.com", "path=rule-works/census.git"]
@@ -45,11 +46,13 @@
                     let file = "\(stage.root)/request"
                     let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
                         [file = file as Swift.String, action = action as Swift.String, token = token as Swift.String] in
-                        try Environment.write("MACOS_READ_RULE_CODES", to: token)
-                        let isRead = dup2(unsafe open(file, O_RDONLY), STDIN_FILENO) == STDIN_FILENO
-                        try #require(isRead)
-                        var command = Fleet.Application.Sweep.Credential(action: action)
-                        try await command.run()
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Environment.write("MACOS_READ_RULE_CODES", to: token)
+                            let isRead = dup2(unsafe open(file, O_RDONLY), STDIN_FILENO) == STDIN_FILENO
+                            try #require(isRead)
+                            var command = Fleet.Application.Sweep.Credential(action: action)
+                            try await command.run()
+                        }
                     }
                     return Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
                 }

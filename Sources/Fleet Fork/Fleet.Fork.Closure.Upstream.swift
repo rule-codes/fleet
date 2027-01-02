@@ -49,7 +49,7 @@
 
         package func fork(under licence: Swift.String?) -> Swift.String {
             let isBSD = licence.map(Fleet::Fleet.Repository.Slug.isBSD3) ?? false
-            return Fleet::Fleet.Repository.Slug(owner: owner, name: name).fork(licensed: isBSD ? "BSD-3-Clause" : nil).description
+            return Fleet::Fleet.Repository.Slug(owner: owner, name: name).fork(licensed: isBSD ? "BSD-3-Clause" : nil, in: Fleet::Fleet.forks).description
         }
     }
 #endif

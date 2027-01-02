@@ -89,7 +89,7 @@
                     root = root as Swift.String, directory = directory as File.Path, capture = capture as File.Path, stated = stated as [Swift.String: Swift.String],
                     arguments = arguments as [Swift.String]
                 ] in
-                try await Fleet.Policy.$current.withValue(.tested) {
+                try await Fleet.Policy.tested.bound {
                     try Fleet.Application.Stage.capture(into: capture)
                     try Fleet.Application.Stage.enter(root, stated, in: directory)
                     await Command.main(Fleet.Application.CLI.self, initial: .init(Fleet.Application.Lint()), arguments: arguments)

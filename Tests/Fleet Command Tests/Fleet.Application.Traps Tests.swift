@@ -8,11 +8,12 @@
     import Source_Identity
     import Source_Trap
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Traps Tests` {
+    @Suite(.instance) struct `Fleet.Application.Traps Tests` {
         @Test func `a file on which the compiler aborts takes no other file of its module with it`() async throws {
             let root = "/tmp/rule traps \(Swift.UInt.random(in: 0...Swift.UInt.max))"
             defer { Fleet.Application.Sweep.remove(root) }
@@ -600,10 +601,12 @@
             let stage = try Fleet.Application.Stage()
             try stage.tool("cat", "[ -e \"$TMPDIR/broken\" ] && exit 1; echo 'MemAvailable: 999999999999 kB'")
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                try Fleet.Application.Stage.enter(root)
-                let most = try await Fleet.Application.Traps.jobs()
-                try Fleet.Application.Compose.write("", at: "\(root)/broken")
-                #expect(try await Fleet.Application.Traps.jobs() == most)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    let most = try await Fleet.Application.Traps.jobs()
+                    try Fleet.Application.Compose.write("", at: "\(root)/broken")
+                    #expect(try await Fleet.Application.Traps.jobs() == most)
+                }
             }
         }
 

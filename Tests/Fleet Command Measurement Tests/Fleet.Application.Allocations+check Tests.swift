@@ -6,6 +6,7 @@
     import Fleet
     import Fleet_Counted
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     import struct Swift.String
@@ -16,7 +17,7 @@
     func `a counted suite is release-only and calls a counter's measure`() {
         let counted = """
             #if (os(macOS) || os(Linux)) && !DEBUG
-                @Suite(.serialized)
+                @Suite(.instance, .serialized)
                 struct Performance {
                     static func count(_ body: () -> Void) -> UInt {
                         Linux.Kernel.Memory.Allocation.Count.measure(body).calls.rawValue

@@ -3,12 +3,13 @@
     import JSON
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Start {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a pin is named as owner and name in lower case, without the site or .git`() {
                 #expect(Fleet.Application.Sweep.Start.normal("https://github.com/Rule-Codes/JSON.git") == "rule-codes/json")

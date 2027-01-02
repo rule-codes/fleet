@@ -8,12 +8,13 @@
     import Fleet_Sweep
     import Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Remember {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             typealias Stage = Fleet.Application.Stage
 
             static func run(_ stage: Stage, _ options: Swift.String..., exit code: Swift.Int32 = 0) async throws -> Stage.Ended {

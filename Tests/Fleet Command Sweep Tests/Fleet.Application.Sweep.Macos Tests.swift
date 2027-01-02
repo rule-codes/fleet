@@ -3,12 +3,13 @@
     import Fleet
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Macos {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test(.hang)
             func `fork-surface compares the checkouts as cloned, then lints copies, and exits with the comparison`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-macos-tests", key: "", suffix: "")

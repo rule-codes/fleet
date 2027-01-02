@@ -11,6 +11,7 @@
     import Product_Macro
     package import Fleet
     import Time
+    import Git
 
     extension Fleet.Application.Sweep {
         @Memberwise
@@ -20,8 +21,8 @@
             package var repository: Swift.String = ""
             package var branch: Swift.String = "sweeps"
             package var run: Swift.String = ""
-            package var name: Swift.String = "Coen ten Thije Boonkkamp"
-            package var email: Swift.String = "coen@coenttb.com"
+            package var name: Swift.String = Fleet.Instance.current.author.name
+            package var email: Swift.String = Fleet.Instance.current.author.address
         }
     }
 
@@ -54,8 +55,8 @@
                 )
                 Command::Command.Option(\.branch, name: .long(.literal("branch")), placeholder: "branch", help: .init(abstract: "The branch that holds the claims (default: sweeps)."))
                 Command::Command.Option(\.run, name: .long(.literal("run")), placeholder: "id", help: .init(abstract: "The workflow run that sweeps (default: GITHUB_RUN_ID)."))
-                Command::Command.Option(\.name, name: .long(.literal("name")), placeholder: "name", help: .init(abstract: "The commit's author (default: Coen ten Thije Boonkkamp)."))
-                Command::Command.Option(\.email, name: .long(.literal("email")), placeholder: "address", help: .init(abstract: "The commit author's email address (default: coen@coenttb.com)."))
+                Command::Command.Option(\.name, name: .long(.literal("name")), placeholder: "name", help: .init(abstract: "The commit's author (default: the instance's)."))
+                Command::Command.Option(\.email, name: .long(.literal("email")), placeholder: "address", help: .init(abstract: "The commit author's email address (default: the instance's)."))
             }
         }
 

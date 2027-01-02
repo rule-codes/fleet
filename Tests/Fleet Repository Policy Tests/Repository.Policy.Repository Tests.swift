@@ -1,12 +1,13 @@
 #if Command
     import Fleet
     import Foundation
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Repository_Policy
 
     extension Fleet.Repository.Policy.Repository {
-        @Suite
+        @Suite(.instance)
         struct Test {
             typealias Policy = Fleet.Repository.Policy
 

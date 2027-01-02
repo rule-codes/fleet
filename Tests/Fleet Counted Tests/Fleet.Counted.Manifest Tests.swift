@@ -2,9 +2,10 @@
     import Fleet
     import Fleet_Counted
     import Package
+    import Fleet_Test_Support
     import Testing
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Counted.Manifest Tests` {
         typealias Manifest = Fleet.Counted.Manifest
 

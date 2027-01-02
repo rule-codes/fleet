@@ -2,10 +2,11 @@
     import Package_Manager_Model
     import Fleet
     import Fleet_Composition
+    import Fleet_Test_Support
     import Testing
     import Version
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Composition.Taken Tests` {
         @Test
         func `every dependency of the text is read, also one a condition, a trait or the environment leaves out`() {

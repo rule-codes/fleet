@@ -31,7 +31,7 @@
                 name: "waivers",
                 abstract: "List each place where the package's own code opts out of the compiler's check for data races.",
                 discussion: """
-                    Run it in a package directory (rule-codes/Issues#119). It reads the Swift files git holds here, \
+                    Run it in a package directory. It reads the Swift files git holds here, \
                     tests and manifests included, and lists: an `@unchecked` conformance (and `UnsafeSendable`), \
                     `nonisolated(unsafe)`, `@preconcurrency`, a call of `assumeIsolated`, an `unsafeBitCast` to a \
                     function type that is no C function pointer or to a type that names Sendable, the underscored \

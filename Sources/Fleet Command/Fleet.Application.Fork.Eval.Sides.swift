@@ -10,6 +10,7 @@
             let original: Swift.String
             let fork: Swift.String
             var swaps: [Fleet::Fleet.Fork.Eval.Swap] = []
+            var inventory = Fleet::Fleet.Inventory(rows: [])
 
             init(work: Swift.String, name: Swift.String) {
                 self.work = work

@@ -3,11 +3,12 @@
     import JSON
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang)
+    @Suite(.instance, .hang)
     struct `Fleet.Application.Fork.Issues Tests` {
         typealias Issues = Fleet.Application.Fork.Issues
 

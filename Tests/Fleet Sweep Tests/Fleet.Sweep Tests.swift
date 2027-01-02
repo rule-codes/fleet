@@ -4,11 +4,12 @@
     import Fleet
     import Fleet_Composition
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Sweep
 
-    @Suite struct `Fleet.Sweep Tests` {
+    @Suite(.instance) struct `Fleet.Sweep Tests` {
         typealias Node = Fleet.Composition.Plan.Node
 
         let sha = Git.Object.ID(rawValue: "000000000000000000000000000000000000000a")!
@@ -436,7 +437,7 @@
                 owner: "stack",
                 sha: sha,
                 status: 0,
-                output: #"{"package":"rule-codes/pair","state":"green","README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#,
+                output: #"{"package":"rule-codes/pair","state":"green","README-GENERATED":0,"README-INTERFACE-STALE":0}"#,
                 error: ""
             )
             #expect(green.check.state == .green)
@@ -445,7 +446,7 @@
                 owner: "stack",
                 sha: sha,
                 status: 1,
-                output: #"{"package":"rule-codes/sql","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#,
+                output: #"{"package":"rule-codes/sql","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0}"#,
                 error: ""
             )
             #expect(found.check.state == .red)

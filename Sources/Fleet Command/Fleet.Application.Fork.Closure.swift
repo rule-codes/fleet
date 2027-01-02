@@ -46,7 +46,7 @@
                     take out: a package that only the own code of the one above it uses; what lies beneath it is not \
                     read. The sources do not tell whether a package's behaviour reaches users, as an issue reporter \
                     they can replace does: state such packages with --noticed. Original: a package that only tests use, \
-                    unless rule-forks has a fork of it, which the tests then use, or it brings in the original of a \
+                    unless \(Fleet.forks) has a fork of it, which the tests then use, or it brings in the original of a \
                     package that is taken as a fork; then it is to fork too. Also original, with the reason: a package whose fork would only \
                     keep the original's code, swift-crypto and swift-certificates of Apple today, unless it brings in the \
                     original of a package that the same one takes as a fork. Not forked: swift-syntax, swift-foundation, swift-testing, swift-docc and swift-docc-plugin. Each \
@@ -54,7 +54,7 @@
                     marked forked when rule.codes' inventory states a fork of it, whatever its name. The name printed for a new \
                     fork is <owner>-<name>, and <name> alone when Apple owns the upstream or its licence is BSD-3. A package that cannot be \
                     read is not judged. An upstream without a fork is refused when its licence is not MIT, Apache 2.0, BSD, ISC, zlib, Unlicense or CC0 \
-                    (F1): GPL, LGPL, AGPL and no licence are never forked, and MPL 2.0 or a custom text is a question for Coen. A package to fork with such a \
+                    (F1): GPL, LGPL, AGPL and no licence are never forked, and MPL 2.0 or a custom text is a question for the owner. A package to fork with such a \
                     licence may not be forked, and the output then says that the upstream does not qualify either. The exit status is 0 when nothing is left to fork or to judge, 1 otherwise.
                     """
             )

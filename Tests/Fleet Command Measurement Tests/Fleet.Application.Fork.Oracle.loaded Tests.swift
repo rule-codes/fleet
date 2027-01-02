@@ -2,11 +2,12 @@
     import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Fork.Oracle.loaded Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Fork.Oracle.loaded Tests` {
         typealias Judged = Fleet.Application.Stage.Judged
 
         static func beside(_ tests: Swift.String, on side: Swift.String, runs: Swift.String = "*") -> Swift.String {

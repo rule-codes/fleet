@@ -29,7 +29,7 @@
                 discussion: """
                     <snapshot> is the snapshot.json that rule codes tag writes: [{"name", "sha", "role"}], the role being \
                     row, released, outside, or package for a package from outside the fleet, which also has the version \
-                    the list was resolved with, or none when a manifest holds it by its commit. A repository outside rule-codes is named owner/name. --replace \
+                    the list was resolved with, or none when a manifest holds it by its commit. A repository outside \(Fleet.organization) is named owner/name. --replace \
                     name@commit puts another commit in the place of one, which makes another list. The list is written, \
                     sorted by name, to lists/<digest>.json in --sweeps, a checkout of the branch sweeps, where rule codes \
                     sweep keep pushes it from; the digest is the SHA-256 of that file, so one digest is always one list. \

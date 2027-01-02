@@ -41,7 +41,7 @@
                     resolve, and builds nothing. A function has a hidden dependency when it reaches, through any chain \
                     of calls, state that no parameter gives it: a task local (which @Dependency reads), global or \
                     static storage and its once-initialisation, the clock, randomness, the environment of the process, \
-                    files, the network or other processes. The verdicts are rule-codes/object-code's Object Code.Hidden. \
+                    files, the network or other processes. The verdicts are object-code's Object Code.Hidden. \
                     A global constant that is initialised lazily, or read through its address, counts as global storage, \
                     so the count is an upper bound. The build has the package's default \
                     traits: an integration behind a trait that is not enabled by default is not compiled, and so not \

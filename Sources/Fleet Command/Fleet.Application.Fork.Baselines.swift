@@ -24,7 +24,7 @@
                 name: "baselines",
                 abstract: "Start a sweep for each fork whose stated baseline no sweep was started for.",
                 discussion: """
-                    --placement is rule.codes' placement.json. A fork of rule-forks that is not archived and states the \
+                    --placement is rule.codes' placement.json. A fork of \(Fleet.forks) that is not archived and states the \
                     commit of its untouched original (baseline) is measured at that commit, unless its mark in --marks (a \
                     file named for the fork that holds a commit) holds it. The forks are started in runs of --workflow \
                     (without .yml) in --repository, several forks in a run, with the inputs only and at; a mark is \
@@ -47,7 +47,7 @@
                     \.repository,
                     name: .long(.literal("repository")),
                     placeholder: "owner/name",
-                    help: .init(abstract: "The repository of the workflow (default: rule-codes/.github).")
+                    help: .init(abstract: "The repository of the workflow (default: \(Fleet.organization)/.github).")
                 )
                 Command::Command.Option(\.ref, name: .long(.literal("ref")), placeholder: "branch", help: .init(abstract: "The branch the workflow runs on (default: main)."))
                 Command::Command.Option(\.workflow, name: .long(.literal("workflow")), placeholder: "name", help: .init(abstract: "The sweep (default: sweep-linux-release)."))

@@ -43,7 +43,7 @@
                 abstract: "Run the checks interface, readme, coverage, laws, conformances and standard of the repositories of one shard at the sweep's heads.",
                 discussion: """
                     The work directory holds checks.json ({"shards": [[names]]}, which `rule codes sweep choose \
-                    --checks` writes) and heads.json (rule-codes/Issues#134). Each repository of the shard is fetched \
+                    --checks` writes) and heads.json. Each repository of the shard is fetched \
                     into <work>/reportfleet, its dependencies are taken at their commits of heads.json (fetched into \
                     <work>/reportpinned and given to SwiftPM as mirrors), and six commands run in it, census \
                     interface with --census, rule codes readme --check --json against the interface census just read \

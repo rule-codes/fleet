@@ -4,12 +4,13 @@
     import Fleet
     import Lint_Check
     import Lint_Check_Repair
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Source
 
-    @Suite struct `Fleet.Source.Preparation.Coder Tests` {
+    @Suite(.instance) struct `Fleet.Source.Preparation.Coder Tests` {
         static func preparation() throws -> Fleet.Source.Preparation {
             Fleet.Source.Preparation(
                 policyRevision: "source-enforcement-v3",

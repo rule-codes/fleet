@@ -188,6 +188,41 @@
             #expect(run.steps.map(\.kind) == [.unknown])
         }
 
+        static func destroyed(_ function: Swift.String, origin: Swift.String? = nil) -> Swift.String {
+            error(
+                "UninitCondition",
+                stack([("//<compiler-generated>", 0, function), kit(20), test(1)]),
+                origin: origin
+            )
+        }
+
+        @Test(arguments: ["$s3Kit6SearchVwxx", "$s3Kit6SearchVWOh"])
+        func `a destroy the compiler wrote that no mark reaches is noise`(function: Swift.String) throws {
+            let clean = Self.error("UninitCondition", Self.stack([Self.test(2), Self.kit(4)]), origin: Self.marking)
+            let run = try Run(Self.log(Self.marked, clean, Self.destroyed(function)))
+            #expect(run.steps.isEmpty)
+            #expect(run.destroys == ["Sources/Kit/Kit.swift:20"])
+            #expect(run.isClean)
+            let lines = Fleet.Application.Secrets.lines("kit", run, from: Self.origin, unrun: nil, names: [:], json: false)
+            #expect(lines.contains { $0.hasPrefix("    noise Sources/Kit/Kit.swift:20: a destroy ") })
+        }
+
+        @Test func `a destroy that a marked secret reaches, and any other function the compiler wrote, still fail`() throws {
+            let secret = try Run(Self.log(Self.marked, Self.destroyed("$s3Kit6SearchVwxx", origin: Self.marking)))
+            #expect(secret.destroys.isEmpty)
+            #expect(secret.steps.map(\.kind) == [.branch])
+            let equality = try Run(Self.log(Self.marked, Self.destroyed("$s3Kit6SearchV2eeoiySbAC_ACtFZ")))
+            #expect(equality.destroys.isEmpty)
+            #expect(equality.steps.map(\.kind) == [.unknown])
+        }
+
+        @Test func `a test run is preloaded, and runs one test at a time`() {
+            let environment = Run.environment(preloading: "/tmp/sigsuspend.so")
+            #expect(environment.first == "env")
+            #expect(environment.contains("SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=1"))
+            #expect(environment.contains("LD_PRELOAD=/tmp/sigsuspend.so"))
+        }
+
         @Test func `the runs of two test runners are one, and a mark seen in either is seen`() throws {
             var run = try Run(Self.log(Self.marked))
             run.add(try Run(Self.log(Self.marked, Self.error("UninitCondition", Self.stack([Self.test(2), Self.kit(4)]), origin: Self.marking))))

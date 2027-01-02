@@ -73,6 +73,11 @@
 
         var isLeak: Swift.Bool { kind.hasPrefix("Leak_") }
 
+        var isDestroy: Swift.Bool {
+            guard kind == "UninitCondition", !isSecret, let found = stack.first, found.path.hasSuffix("/<compiler-generated>") else { return false }
+            return found.function.hasPrefix("$s") && (found.function.hasSuffix("wxx") || found.function.hasSuffix("WOh"))
+        }
+
         var isRuntime: Swift.Bool {
             guard kind.hasPrefix("Uninit"), !isSecret, let found = stack.first, found.object.contains("/libswiftCore.") else { return false }
             return allocation.contains { $0.function.contains("MetadataAllocator") }

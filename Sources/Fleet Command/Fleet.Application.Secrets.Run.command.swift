@@ -8,6 +8,10 @@
             ]
         }
 
+        static func environment(preloading library: Swift.String) -> [Swift.String] {
+            ["env", "SWIFT_BACKTRACE=enable=no", "SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=1", "LD_PRELOAD=\(library)"]
+        }
+
         static func failure(_ said: Swift.String) -> Swift.String {
             let isCrash = ["VALGRIND INTERNAL ERROR", "valgrind: the 'impossible' happened"].contains { said.contains($0) }
             return isCrash ? "valgrind itself crashed, so nothing is known of the tests" : "the tests did not pass under valgrind"

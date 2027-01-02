@@ -38,7 +38,11 @@
                 discussion: """
                     Run it in a package directory (rule-codes/Issues#134). A protocol is judged when a library target \
                     declares it public, so that a type of another package can conform to it; one behind @_spi, and one \
-                    whose name begins with an underscore and has no public alias, is not. A law function is what the \
+                    whose name begins with an underscore and has no public alias, is not. One with no requirement but associated \
+                    types, its own or inherited, is counted as not judged, because the compiler already checks all a law could: a \
+                    function, property, initializer or subscript requirement needs a law, and so does refining a protocol the \
+                    package does not declare, other than AnyObject, BitwiseCopyable, Copyable, Escapable, Sendable and \
+                    SendableMetatype. A law function is what the \
                     README lists under Laws: a public function of a Test Support target whose result names Violation, \
                     or a public static function returning Bool in a type named Laws. A protocol has laws when a law \
                     function names it in its generic parameters, its parameters or its where clause, or in those of \
@@ -50,8 +54,8 @@
                     judged. With --built it reads the record rule codes coverage left in the build directory and runs \
                     no test. It prints each protocol without a law function and each law function no test runs, with \
                     its file and line, and a last line with the state: green when there is none, red when there is \
-                    one, empty when the libraries have no such protocol. --json prints instead one JSON object per \
-                    protocol (protocol, file, line, laws, state with laws or without laws), one per law function (law, \
+                    one, empty when the libraries have no protocol to judge. --json prints instead one JSON object per \
+                    protocol (protocol, file, line, laws, state with laws, without laws or not judged), one per law function (law, \
                     file, line, protocols, count, state executed, never executed or absent), and last the package's \
                     state with its totals. The exit status is 0 when green or empty, 1 when red, and 2 when it could \
                     not run or the tests failed.
@@ -126,12 +130,13 @@
                 for subject in verdict.lawless { print("without laws\t\(subject.name)\t\(subject.file):\(subject.line)") }
                 for law in verdict.unrun { print("never executed\t\(law.name)\t\(law.file):\(law.line)") }
                 for law in verdict.absent { print("absent\t\(law.name)\t\(law.file):\(law.line)") }
+                let unjudged = laws.unjudged.count
                 switch verdict.state {
-                case .empty: print("empty: \(package) has no public protocol that others can conform to")
+                case .empty: print("empty: \(package) has no public protocol to judge, \(unjudged) not judged")
 
                 case .green, .red:
                     print(
-                        "\(verdict.state.rawValue): \(verdict.lawless.count) of \(laws.protocols.count) protocols have no law function; \(verdict.unrun.count) of \(judged.count) law functions never executed, \(verdict.absent.count) absent on this platform"
+                        "\(verdict.state.rawValue): \(verdict.lawless.count) of \(laws.protocols.count) protocols have no law function; \(verdict.unrun.count) of \(judged.count) law functions never executed, \(verdict.absent.count) absent on this platform; \(unjudged) protocols not judged"
                     )
                 }
                 return
@@ -142,6 +147,14 @@
                     JSON.object([
                         ("protocol", .string(subject.name)), ("file", .string(subject.file.description)), ("line", .number(subject.line)),
                         ("laws", .number(laws.laws(of: subject).count)), ("state", .string(lawless.contains(subject) ? "without laws" : "with laws")),
+                    ]).serialize()
+                )
+            }
+            for subject in laws.unjudged {
+                print(
+                    JSON.object([
+                        ("protocol", .string(subject.name)), ("file", .string(subject.file.description)), ("line", .number(subject.line)),
+                        ("laws", .number(laws.laws(of: subject).count)), ("state", .string("not judged")),
                     ]).serialize()
                 )
             }
@@ -158,7 +171,7 @@
             print(
                 JSON.object([
                     ("package", .string(package)), ("state", .string(verdict.state.rawValue)), ("protocols", .number(laws.protocols.count)),
-                    ("without laws", .number(verdict.lawless.count)), ("laws", .number(judged.count)),
+                    ("without laws", .number(verdict.lawless.count)), ("not judged", .number(laws.unjudged.count)), ("laws", .number(judged.count)),
                     ("never executed", .number(verdict.unrun.count)), ("absent", .number(verdict.absent.count)),
                 ]).serialize()
             )

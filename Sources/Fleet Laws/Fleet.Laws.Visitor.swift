@@ -10,7 +10,7 @@
     extension Fleet.Laws {
         final class Visitor: SyntaxVisitor {
             typealias Found = (function: Function, references: [Reference], owner: [Swift.String])
-            typealias Declared = (path: [Swift.String], line: Swift.Int, isOpen: Swift.Bool)
+            typealias Declared = (path: [Swift.String], line: Swift.Int, isOpen: Swift.Bool, isRequiring: Swift.Bool, refinements: [Reference])
             typealias Alias = (path: [Swift.String], targets: [Reference], isPublic: Swift.Bool)
             typealias Bound = (path: [Swift.String], references: [Reference])
 
@@ -74,7 +74,9 @@
             override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
                 let isHidden = Self.isHidden(node.attributes) || scopes.contains(where: \.isHidden)
                 let own = path + [Self.plain(node.name)]
-                protocols.append((own, line(of: Syntax(node.name)), isShown(node.modifiers) && !isHidden))
+                protocols.append(
+                    (own, line(of: Syntax(node.name)), isShown(node.modifiers) && !isHidden, Self.isRequiring(node.memberBlock.members), refinements(of: node, scope: path))
+                )
                 if own.last == "Interface", scopes.last?.isAnswered == true { bounds.append((own, requirements(of: node, at: own))) }
                 return .skipChildren
             }

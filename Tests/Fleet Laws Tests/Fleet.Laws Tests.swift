@@ -33,7 +33,7 @@
                 }
             }
 
-            public protocol _FeedStore: ~Copyable {}
+            public protocol _FeedStore: ~Copyable { func read() }
 
             public protocol _FeedHidden {}
 
@@ -217,11 +217,49 @@
         func `a protocol inside a hidden type, or in no public place, is not judged`() {
             let library = """
                 @_spi(Internals) public enum Hidden { public protocol Inside {} }
-                public extension Feed { protocol Shown {} }
+                public extension Feed { protocol Shown { func read() } }
                 extension Feed { protocol Unshown {} }
                 """
             let laws = Fleet.Laws(supports: [], libraries: [(Self.path("Feed.swift"), library)])
             #expect(laws.protocols.map(\.name) == ["Feed.Shown"])
+        }
+
+        @Test
+        func `a protocol with no requirement beyond associated types, its own or inherited, is not judged`() {
+            let library = """
+                public enum Feed {}
+
+                extension Feed {
+                    public protocol Table { associatedtype Owner; associatedtype Rows = Self where Rows == Owner }
+                    public protocol Marked: Table, Swift.Sendable, ~Copyable {}
+                    public protocol Composed: Feed.Both { typealias Element = Int }
+                    public typealias Both = Table & AnyObject
+                    public protocol Bound where Self: Feed.Marked {}
+                }
+                """
+            let laws = Fleet.Laws(supports: [], libraries: [(Self.path("Feed.swift"), library)])
+            #expect(laws.protocols.isEmpty)
+            #expect(laws.unjudged.map(\.name) == ["Feed.Bound", "Feed.Composed", "Feed.Marked", "Feed.Table"])
+            #expect(Fleet.Laws.Verdict(laws) { _ in true }.state == .empty)
+        }
+
+        @Test(
+            arguments: [
+                "public protocol Subject { func read() }",
+                "public protocol Subject { var count: Int { get } }",
+                "public protocol Subject { init() }",
+                "public protocol Subject { subscript(_ index: Int) -> Int { get } }",
+                "public protocol Subject { #if os(Linux)\n func read()\n #endif\n }",
+                "protocol Base { func read() }\npublic protocol Subject: Base {}",
+                "protocol Base { var count: Int { get } }\nprotocol Middle: Base {}\npublic protocol Subject where Self: Middle {}",
+                "public protocol Subject: Equatable { associatedtype Element }",
+            ]
+        )
+        func `a protocol with a requirement, its own or inherited, needs a law`(_ library: Swift.String) {
+            let laws = Fleet.Laws(supports: [], libraries: [(Self.path("Feed.swift"), library)])
+            #expect(laws.protocols.map(\.name) == ["Subject"])
+            #expect(laws.unjudged.isEmpty)
+            #expect(Fleet.Laws.Verdict(laws) { _ in true }.state == .red)
         }
 
         @Test

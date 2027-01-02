@@ -158,6 +158,35 @@
             return said(status == 1 ? .red : .green, "\(marked) functions take a secret: \(leaks) steps depend on it, \(unknown) unknown")
         }
 
+        package static func places(
+            of method: Fleet.Sweep.Method,
+            name: Swift.String,
+            owner: Swift.String,
+            sha: Git.Object.ID,
+            status: Swift.Int,
+            output: Swift.String,
+            error: Swift.String
+        ) -> Sweep::Sweep.Check {
+            let objects = objects(output)
+            let places = objects.filter { Swift.String($0["state"]) == "place" && Swift.String($0["check"]) == method.rawValue }
+            guard status == 0, let totals = objects.last, let counted = Swift.Int(totals["places"]), counted == places.count, let reasons = Swift.Int(totals["reasons that count"])
+            else {
+                return .init(name: name, owner: owner, sha: sha, state: .notrun, detail: first(error).isEmpty ? "rule codes \(method.rawValue) --json ended with \(status)" : first(error))
+            }
+            let open = ["finding", "undecided", "unreasoned"]
+            let left = places.filter { open.contains(Swift.String($0["list"])) }
+            var lists: [Swift.String] = []
+            for list in open + ["stated", "harmless", "reasoned"] {
+                let count = places.count { Swift.String($0["list"]) == list }
+                if count > 0 { lists.append("\(count) \(list)") }
+            }
+            let shown = left.prefix(5).map { "\(Swift.String($0["file"])):\(Swift.Int($0["line"]) ?? 0)" }.joined(separator: ", ")
+            let detail =
+                "\(left.count) of \(places.count) places left" + (lists.isEmpty ? "" : " (\(lists.joined(separator: ", ")))") + ", \(reasons) reasons that count"
+                + (left.isEmpty ? "" : ": \(shown)") + (left.count > 5 ? " and \(left.count - 5) more" : "")
+            return .init(name: name, owner: owner, sha: sha, state: left.isEmpty ? .green : .red, detail: detail)
+        }
+
         package static func readme(name: Swift.String, owner: Swift.String, sha: Git.Object.ID, status: Swift.Int, output: Swift.String, error: Swift.String) -> Sweep::Sweep.Readme {
             let text = output.split(separator: "\n").last { $0.hasPrefix("{") }.map(Swift.String.init) ?? ""
             let checked: JSON

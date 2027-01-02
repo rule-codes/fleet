@@ -25,6 +25,7 @@
             package var work: Swift.String = "work"
             package var rule: Swift.String = ""
             package var hidden: Swift.Bool = false
+            package var places: Swift.Bool = false
             package var census: Swift.String = ""
             package var run: Swift.String = ""
             package var deadline: Swift.Int = 18000
@@ -52,7 +53,12 @@
                     hidden-dependency count and the hop count instead, on any platform: swift build -c release in \
                     <work>/hiddenbuild rule codes hidden --json and, on the same build, rule codes hops --json and rule codes secrets --json, which has \
                     \(secretsLimit / 60) minutes for each repository, with one line for each \
-                    repository to <work>/hidden-<shard>.jsonl, to <work>/hops-<shard>.jsonl and to <work>/secrets-<shard>.jsonl, from hidden.json. Without --hidden, each repository's allocation count and unused report may take an \
+                    repository to <work>/hidden-<shard>.jsonl, to <work>/hops-<shard>.jsonl and to <work>/secrets-<shard>.jsonl, from hidden.json. With --places, it runs \
+                    rule codes waivers --json and rule codes traps --json instead, with the written reasons of <work>/reasons.json and one build directory \
+                    at <work>/placebuild, from places.json: a line is red while a place is left that no counting reason answers, and a \
+                    command that could not measure is notrun. It writes them to <work>/waivers-<shard>.jsonl and <work>/traps-<shard>.jsonl, and with --census and --run the \
+                    places of each, which census post --kind reasons sends, to <work>/reports/traps/<name>.json and \
+                    <work>/reports/waivers/<name>.json; traps has \(trapsLimit / 60) minutes for each repository. Without either, each repository's allocation count and unused report may take an \
                     equal share of the time then left, among those not yet counted; one that its share stops is counted again after the others, with shares of \
                     what they left. The allocation count runs in parts of four targets (--parts), kept in <work>/parts/<name> while its \
                     count is stopped by its time, so that a later run that has that folder goes on with what is left; a count that \
@@ -81,6 +87,11 @@
                     \.hidden,
                     name: .long(.literal("hidden")),
                     help: .init(abstract: "Run the hidden-dependency count, the hop count and the secrets check of each repository instead of the two checks.")
+                )
+                Command::Command.Flag(
+                    \.places,
+                    name: .long(.literal("places")),
+                    help: .init(abstract: "List the places of each repository that can crash and those that switch off the check for data races, instead of the two checks.")
                 )
                 Command::Command.Positional<Self, Swift.Int>(\.shard, name: "shard", placeholder: "shard", help: .init(abstract: "The shard, counted from 1."))
             }
@@ -114,7 +125,7 @@
             let started = now()
             let end = started + .seconds(deadline)
             let work = try Fleet.Application.Sweep.Part.absolute(self.work)
-            let kind = hidden ? "hidden" : "checks"
+            let kind = hidden ? "hidden" : places ? "places" : "checks"
             let chosen = try Fleet.Application.Sweep.read("\(work)/\(kind).json")
             let shards = chosen["shards"].array ?? []
             guard shard >= 1, let names = shards.dropFirst(shard - 1).first?.array?.map({ Swift.String($0) }) else {
@@ -128,17 +139,19 @@
             let rule = rule.isEmpty ? CommandLine.arguments.prefix(1).joined() : rule
             let graph = try Fleet.Application.Sweep.graph("\(work)/graph.json")
             let version = try await step(["swift", "--version"], nil, end)
+            let reasons = try Fleet.Application.Sweep.Reasons(in: work)
             let measuring = Fleet.Application.Sweep.Measuring(
                 graph: Self.nodes(of: graph),
                 version: version.out + version.err,
-                machine: image
+                machine: image,
+                reasons: Fleet.Application.Sweep.Reasons.safe(in: reasons, of: heads)
             )
             var pinned = Fleet.Application.Sweep.Pinned(heads: heads, graph: measuring.graph, directory: "\(work)/pinned")
             let listed = try Fleet.Application.Sweep.Listing.Shard(
                 in: work,
                 id: "\(kind)-\(shard)",
                 measuring: measuring,
-                kinds: hidden ? Self.counted : ["allocations", "validate"]
+                kinds: hidden ? Self.counted : places ? Self.placed.map(\.rawValue) : ["allocations", "validate"]
             )
             pinned.versions = listed?.listing.list.resolved
             if hidden {
@@ -162,6 +175,22 @@
                 )
                 return
             }
+            if places {
+                try await place(
+                    names,
+                    heads: heads,
+                    measuring: measuring,
+                    pinned: pinned,
+                    listed: listed,
+                    reasons: reasons,
+                    folders: (fleet: fleet, logs: logs, build: "\(work)/placebuild", records: "\(work)/reports"),
+                    rule: rule,
+                    work: work,
+                    end: end,
+                    by: step
+                )
+                return
+            }
             let users = "\(work)/userfleet"
             let records = "\(work)/reports/unused"
             try Fleet.Application.Compose.make(users)
@@ -173,7 +202,6 @@
             let validateFile = "\(work)/validate-\(shard).jsonl"
             var allocations = ""
             var validate = ""
-            let reasons = try Fleet.Application.Sweep.Reasons(in: work)
             let allocationsCheck = Fleet.Application.Sweep.Measuring.check(.allocations, [Fleet.Application.Compose.platformName])
             func counting(_ name: Swift.String, _ head: Fleet.Application.Sweep.Head) -> Swift.String {
                 Fleet.Application.Sweep.Reasons.check(allocationsCheck, reading: Fleet::Fleet.Reason.Claim.allocations, of: .init(owner: head.owner, name: name), in: reasons)

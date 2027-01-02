@@ -131,7 +131,7 @@
                     run again before you copy the digest of a call above them. Functions that reach each other are one \
                     here: the digest of a call within such a loop covers the whole loop, whether or not its other calls \
                     have a reason, so their reasons are written together. --json prints one JSON object a place, with \
-                    its list, one a reason that does not count, and at the end the numbers of places and reasons and the totals. The \
+                    its list and, for a stated place that needs no reason, carried, one a reason that does not count, and at the end the numbers of places and reasons and the totals. The \
                     exit status is 0, or 2 when the package could not be measured, as when no line of its own sources was read.
 
                     \(Fleet.Application.Reasons.help)
@@ -399,6 +399,7 @@
                     ("kind", .string(place.kind.rawValue)), ("column", .number(place.column)), ("reason", .string(place.reason)),
                     ("recorded", .string(judged.said(at: place.place))), ("below", .array(below)),
                 ] + (place.partial ? [("only a whole run decides its digest", JSON.bool(true))] : [])
+                    + (list == "stated" && judged.reason(at: place.place) == nil ? [("carried", JSON.bool(true))] : [])
             ).serialize()
         }
     }

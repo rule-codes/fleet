@@ -11,6 +11,7 @@
             case reports
             case lint
             case hidden
+            case places
             case fetch
 
             package init(check: Swift.String) {
@@ -19,6 +20,7 @@
                 case "reports", "interface", "readme", "coverage", "conformances", "laws", "standard": self = .reports
                 case "lint": self = .lint
                 case "hidden", "hops": self = .hidden
+                case "traps", "waivers": self = .places
                 case Fleet.Sweep.fetch: self = .fetch
                 case "embedded", "ios", "tvos", "watchos", "visionos": self = .build
                 default: self = .tests
@@ -35,6 +37,8 @@
         package static let reason = "the package that must fail"
 
         package static let readme = "README-161"
+
+        package static let source = "Sources/Must Fail/Must Fail.swift"
 
         package static let absent = "999.0.0"
 
@@ -58,7 +62,7 @@
 
         package func files(broken: Swift.Bool) -> [(path: Swift.String, text: Swift.String)] {
             var files = [(path: "Package.swift", text: manifest(Self.name))]
-            files.append((path: "Sources/Must Fail/Must Fail.swift", text: source(broken: broken)))
+            files.append((path: Self.source, text: source(broken: broken)))
             if self == .tests || self == .reports {
                 files.append((path: "Tests/Must Fail Tests/Must Fail Tests.swift", text: test(broken: broken)))
             }
@@ -73,7 +77,7 @@
             case .fetch:
                 files.append((path: "README.md", text: Self.taking(broken ? "exact: \"\(Self.absent)\"" : "from: \"0.1.0\"")))
 
-            case .tests, .build, .lint, .hidden:
+            case .tests, .build, .lint, .hidden, .places:
                 break
             }
             return files
@@ -82,7 +86,7 @@
         package var earlier: [(path: Swift.String, text: Swift.String)] {
             switch self {
             case .lint: [(path: "README.md", text: "# \(Self.name)\n")]
-            case .reports, .tests, .build, .allocations, .hidden, .fetch: []
+            case .reports, .tests, .build, .allocations, .hidden, .places, .fetch: []
             }
         }
 
@@ -270,6 +274,23 @@
             case .lint:
                 broken ? "import Foundation\n\npublic enum MustFail {}\n" : "public enum MustFail {}\n"
 
+            case .places:
+                broken
+                    ? """
+                    public final class MustFail: @unchecked Swift.Sendable {
+                        public var value = 0
+                        public init() {}
+                        public static func first(_ values: [Swift.Int]) -> Swift.Int { values.first! }
+                    }
+
+                    """
+                    : """
+                    public enum MustFail {
+                        public static func first(_ values: [Swift.Int]) -> Swift.Int? { values.first }
+                    }
+
+                    """
+
             case .hidden:
                 broken
                     ? """
@@ -330,7 +351,7 @@
 
         package static func results(of check: Swift.String) -> Swift.String {
             switch check {
-            case "allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "standard", "lint", "hops", "hidden":
+            case "allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "standard", "lint", "hops", "hidden", "traps", "waivers":
                 "\(check)-1.jsonl"
 
             default: "results.jsonl"
@@ -382,6 +403,9 @@
 
                 case "validate":
                     guard detail.contains(Self.readme) else { return refused("it is red without \(Self.readme)") }
+
+                case "traps", "waivers":
+                    guard detail.contains(Self.source) else { return refused("it is red without a place in \(Self.source)") }
 
                 case "readme":
                     guard detail.contains(Self.handwritten) else { return refused("it is red without \(Self.handwritten)") }

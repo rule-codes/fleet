@@ -10,6 +10,8 @@
             case hops
             case hidden
             case secrets
+            case traps
+            case waivers
             case interface
             case readme
             case coverage
@@ -52,6 +54,12 @@
                 case .secrets:
                     counting + [command + "Secrets", command + "Allocations", command + "Coverage"]
 
+                case .traps:
+                    counting + [command + "Traps", command + "Reasons", command + "Sweep.Reasons", command + "origin.swift", "Sources/Fleet Reason/"]
+
+                case .waivers:
+                    counting + [command + "Waivers", command + "Reasons", command + "Sweep.Reasons", "Sources/Fleet Reason/"]
+
                 case .interface:
                     reporting
 
@@ -92,6 +100,8 @@
             case .allocations, .hops: counting
             case .validate: ["lint", "package", "package-manager"]
             case .hidden, .secrets, .coverage: testing
+            case .traps: ["compiler", "compiler-syntax", "source", "source-trap", "swift-syntax"]
+            case .waivers: ["source", "swift-syntax"]
             case .interface: reading
             case .readme: testing + reading + ["markdown"]
             case .conformances: counting

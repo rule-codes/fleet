@@ -72,7 +72,7 @@
             handed: [Swift.String]? = nil,
             restatement: Fleet.Required.Restatement? = nil,
             keeping: Fleet.Required.Keeping? = nil,
-            payload: Swift.String? = nil,
+            reading: Fleet.Required.Reading? = nil,
             isFixed: Swift.Bool = false,
             alias: Swift.String? = nil,
             isEveryValue: Swift.Bool = false,
@@ -92,7 +92,7 @@
                     handed: handed,
                     restatement: restatement,
                     keeping: keeping,
-                    payload: payload,
+                    reading: reading,
                     isFixed: isFixed,
                     alias: alias,
                     isEveryValue: isEveryValue,
@@ -206,7 +206,7 @@
                     handed: value.flatMap(Self.handed),
                     restatement: (isStatic || isGlobal) && !accessors.settable ? value.flatMap { Self.restatement($0, of: Self.plain(pattern.identifier)) } : nil,
                     keeping: isStatic && binding.accessorBlock == nil && value.map(Self.isList) == true ? .list : nil,
-                    payload: getter.flatMap(Self.payload),
+                    reading: isStatic || isGlobal ? nil : getter.flatMap { Self.reading($0, called: Self.plain(pattern.identifier)) },
                     isFixed: binding.accessorBlock == nil ? node.bindingSpecifier.text == "let" : !accessors.settable,
                     alias: (isStatic || isGlobal) && !accessors.settable
                         ? value.flatMap { Self.alias($0, typed: binding.typeAnnotation?.type, in: Self.enclosing(Syntax(node))) } : nil,
@@ -236,55 +236,6 @@
 
             case nil: return nil
             }
-        }
-
-        static func payload(_ statements: CodeBlockItemListSyntax) -> Swift.String? {
-            guard statements.count == 1, let item = statements.first?.item else { return nil }
-            var expression = only(statements)
-            if case .stmt(let statement) = item, let wrapped = statement.as(ExpressionStmtSyntax.self) { expression = wrapped.expression }
-            guard let node = expression?.as(SwitchExprSyntax.self), bare(node.subject).trimmedDescription == "self" else { return nil }
-            var taken: [Swift.String] = []
-            var empty: Swift.Set<Swift.String> = []
-            for element in node.cases {
-                guard case .switchCase(let branch) = element, let value = only(branch.statements) else { return nil }
-                let isNil = value.is(NilLiteralExprSyntax.self)
-                guard case .case(let label) = branch.label else {
-                    guard isNil else { return nil }
-                    continue
-                }
-                guard label.caseItems.count == 1, let entry = label.caseItems.first, entry.whereClause == nil,
-                    let found = pattern(entry.pattern)
-                else { return nil }
-                if isNil {
-                    guard found.binding == nil else { return nil }
-                    empty.insert(found.name)
-                } else {
-                    guard let binding = found.binding, value.as(DeclReferenceExprSyntax.self)?.baseName.text == binding else { return nil }
-                    taken.append(found.name)
-                }
-            }
-            guard taken.count == 1, let only = taken.first, !empty.contains(only) else { return nil }
-            return only
-        }
-
-        static func pattern(_ pattern: PatternSyntax) -> (name: Swift.String, binding: Swift.String?)? {
-            let outer = pattern.as(ValueBindingPatternSyntax.self)
-            guard let expression = (outer?.pattern ?? pattern).as(ExpressionPatternSyntax.self)?.expression else { return nil }
-            if let member = expression.as(MemberAccessExprSyntax.self), member.base == nil { return (plain(member.declName.baseName), nil) }
-            guard let call = expression.as(FunctionCallExprSyntax.self), let member = call.calledExpression.as(MemberAccessExprSyntax.self),
-                member.base == nil, call.arguments.count == 1, let argument = call.arguments.first?.expression
-            else { return nil }
-            let name = plain(member.declName.baseName)
-            if argument.is(DiscardAssignmentExprSyntax.self) { return (name, nil) }
-            if let inner = argument.as(PatternExprSyntax.self)?.pattern.as(ValueBindingPatternSyntax.self) {
-                guard let bound = inner.pattern.as(IdentifierPatternSyntax.self) else { return nil }
-                return (name, bound.identifier.text)
-            }
-            guard outer != nil else { return nil }
-            let bound =
-                argument.as(PatternExprSyntax.self)?.pattern.as(IdentifierPatternSyntax.self)?.identifier
-                ?? argument.as(DeclReferenceExprSyntax.self)?.baseName
-            return bound.map { (name, $0.text) }
         }
 
         static func only(_ statements: CodeBlockItemListSyntax) -> ExprSyntax? {

@@ -4,6 +4,7 @@
     import Compiler_Symbol_Graph
     package import Fleet
     import Compiler_Symbol_Index
+    import SwiftSyntax
     import Text
 
     extension Fleet.Required {
@@ -138,16 +139,70 @@
                 guard let forced = Fleet.Required.Forced(type, cases: own.filter { $0.kind == "enum.case" }) else { continue }
                 found.formUnion(own.filter { $0.kind == "method" || $0.kind == "type.method" }.filter { forced.leaves(oneWay: $0) }.map(\.identifier))
                 found.formUnion(own.filter { $0.kind == "method" || $0.kind == "property" }.filter { forced.gives(onlyValueOf: $0) }.map(\.identifier))
-                for entry in declared where entry.symbol.kind == "property" && parents[entry.symbol.identifier] == type.identifier {
-                    let name = Fleet.Required.base(entry.symbol.components.last ?? "")
-                    let fact = facts[entry.file.description]?[entry.line]?.first { $0.name == name }
-                    if let payload = fact?.payload, forced.gives(payload: payload, of: entry.symbol) { found.insert(entry.symbol.identifier) }
-                }
                 if type.components.count == 1, enums[type.components.last]?.count == 1 {
                     found.formUnion(declared.map(\.symbol).filter { $0.kind == "func" && forced.leaves(oneValue: $0) }.map(\.identifier))
                 }
             }
+            return found.union(reading(declared, parents: parents, facts: facts))
+        }
+
+        static func reading(
+            _ declared: [Declared],
+            parents: [Swift.String: Swift.String],
+            facts: [Swift.String: [Swift.Int: [Fleet.Required.Fact]]]
+        ) -> Swift.Set<Swift.String> {
+            let members = Dictionary(grouping: declared) { parents[$0.symbol.identifier] ?? "" }
+            let types = Dictionary(declared.map { ($0.symbol.identifier, $0.symbol) }, uniquingKeysWith: { first, _ in first })
+            let enums = Dictionary(grouping: declared.map(\.symbol).filter { $0.kind == "enum" }) { $0.components.map { $0.filter { $0 != "`" } } }
+            let aliases = declared.filter { $0.symbol.kind == "typealias" }.map { $0.symbol.components.map { $0.filter { $0 != "`" } } }
+            let fact = { (entry: Declared) in
+                let name = Fleet.Required.base(entry.symbol.components.last ?? "")
+                return facts[entry.file.description]?[entry.line]?.first { $0.name == name }
+            }
+            var found: Swift.Set<Swift.String> = []
+            for entry in declared where entry.symbol.kind == "property" {
+                switch fact(entry)?.reading {
+                case .test: found.insert(entry.symbol.identifier)
+
+                case .value(let subject, let branches):
+                    guard let parent = parents[entry.symbol.identifier], !entry.symbol.requirements.contains(where: { $0.contains("==") }),
+                        let type = declaredType(entry.symbol)
+                    else { continue }
+                    var held = types[parent]
+                    if let subject {
+                        let stored = members[parent]?.first { member in
+                            member.symbol.kind == "property" && member.symbol.components.last?.filter { $0 != "`" } == subject
+                        }
+                        guard let stored, fact(stored)?.body == .stored, let spelled = declaredType(stored.symbol),
+                            let path = Fleet.Required.Cases.nominal(spelled)?.path, let scope = types[parent]?.components
+                        else { continue }
+                        held = enumeration(path, in: scope, among: enums)
+                    }
+                    guard let held, held.kind == "enum" else { continue }
+                    let clause = Fleet.Required.Forced.declaration(held.declaration, as: EnumDeclSyntax.self)?.genericParameterClause
+                    let cases = Fleet.Required.Cases(
+                        generics: Swift.Set(clause?.parameters.map(\.name.text) ?? []),
+                        cases: members[held.identifier]?.map(\.symbol).filter { $0.kind == "enum.case" } ?? [],
+                        aliases: aliases
+                    )
+                    if cases?.reads(branches, as: type) == true { found.insert(entry.symbol.identifier) }
+
+                case nil: continue
+                }
+            }
             return found
+        }
+
+        static func declaredType(_ property: Compiler.Symbol) -> TypeSyntax? {
+            Fleet.Required.Forced.declaration(property.declaration, as: VariableDeclSyntax.self)?.bindings.first?.typeAnnotation?.type
+        }
+
+        static func enumeration(_ path: [Swift.String], in scope: [Swift.String], among enums: [[Swift.String]: [Compiler.Symbol]]) -> Compiler.Symbol? {
+            let scope = scope.map { $0.filter { $0 != "`" } }
+            for depth in stride(from: scope.count, through: 0, by: -1) {
+                if let found = enums[Swift.Array(scope.prefix(depth)) + path] { return found.count == 1 ? found.first : nil }
+            }
+            return nil
         }
 
         static func admitted(_ declared: [Declared], in sources: [Swift.String: Swift.String]) -> Swift.Set<Swift.String> {

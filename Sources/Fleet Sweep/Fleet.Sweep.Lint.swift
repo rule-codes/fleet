@@ -100,7 +100,7 @@
                 notes: counts(notes),
                 rules: rules.map { .init(tool: $0.tool, rule: $0.rule, severity: $0.severity, findings: Cardinal(UInt(clamping: $0.findings))) },
                 tools: unmeasured,
-                unmeasured: Cardinal(UInt(clamping: unmeasured.count)),
+                unmeasured: Cardinal(counting: unmeasured),
                 reason: Swift.String((reason.isEmpty ? first : reason).prefix(300)),
                 package: package,
                 first: Swift.String(packageFirst.prefix(300)),

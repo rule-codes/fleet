@@ -230,7 +230,7 @@
 
         static func write(_ text: Swift.String, to path: File.Path) throws(Fleet::Fleet.Error) {
             do throws(File.System.Write.Atomic.Error) {
-                try File(path).write.atomic(contentsOf: Swift.Array(text.utf8).map(Byte.init(bitPattern:)))
+                try File(path).write.atomic(contentsOf: [Byte](utf8: text))
             } catch {
                 throw .filesystem("cannot write \(path): \(error)")
             }

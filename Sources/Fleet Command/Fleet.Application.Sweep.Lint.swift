@@ -265,7 +265,7 @@
         static func ended(_ program: [Swift.String]) async throws(Fleet::Fleet.Error) -> Process.Output {
             try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) -> Process.Output in
                 do throws(Process.Error) {
-                    return try Process.Spawn.run(
+                    return try Fleet.Application.spawn(
                         .init(executable: Package.Manager.launcher, arguments: program, environment: Fleet.Application.Sweep.Pinned.environment(naming: nil), stdout: .pipe, stderr: .pipe)
                     )
                 } catch {

@@ -82,6 +82,32 @@
             #expect(shown.contains { $0.contains("Kit Tests.swift:2:") && $0.contains("error: cannot find 'once' in scope") }, "\(shown)")
         }
 
+        @Test(.hang) func `a build that a test starts itself is given the package's mirrors`() async throws {
+            let stage = try Fleet.Application.Stage()
+            let folder = "\(stage.root)/kit"
+            try stage.write(Self.manifest, to: "kit/Package.swift")
+            try stage.write(#"{"object":[],"version":1}"#, to: "kit/.swiftpm/configuration/mirrors.json")
+            try stage.write("public func once() -> Int { 1 }\n", to: "kit/Sources/Kit/Kit.swift")
+            try stage.write(
+                """
+                #if canImport(Glibc)
+                import Glibc
+                #else
+                import Darwin
+                #endif
+                import Testing
+                @Test func named() throws {
+                    let mirrors = String(cString: try #require(getenv("SWIFTPM_MIRROR_CONFIG")))
+                    #expect(mirrors.hasSuffix("/kit/.swiftpm/configuration/mirrors.json"))
+                }
+
+                """,
+                to: "kit/Tests/Kit Tests/Kit Tests.swift"
+            )
+            let read = try await Fleet.Application.Coverage.exports(manifest: Self.manifest, root: folder, build: ".build")
+            #expect(read.failed == 0, "\(read.output)")
+        }
+
         @Test(.hang) func `what many threads, an exit without handlers and a loop over a pack ran is counted, and a branch no test ran is not`() async throws {
             let stage = try Fleet.Application.Stage()
             let folder = "\(stage.root)/kit"

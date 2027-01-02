@@ -217,7 +217,7 @@
             #endif
             return try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) -> Build in
                 do throws(Process.Error) {
-                    let output = try Process.Spawn.run(.init(executable: executable, arguments: words, stdout: .pipe, directory: path))
+                    let output = try Fleet.Application.spawn(.init(executable: executable, arguments: words, stdout: .pipe, directory: path))
                     let text = output.output
                     switch output.status {
                     case .exited(let value): return (Swift.Int(value), text)

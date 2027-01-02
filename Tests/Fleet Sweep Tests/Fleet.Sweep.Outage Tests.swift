@@ -23,6 +23,28 @@
             #expect(Fleet.Sweep.Outage.crash(in: "/w/a.swift:1:2: error: no such module 'B'") == nil)
         }
 
+        @Test func `a crash of SwiftPM is known by the place it stopped in libdispatch, not by its signal`() {
+            func dump(_ frame: Swift.String, program: Swift.String = "swift-build") -> Swift.String {
+                """
+                *** Signal 11: Backtracing from 0x7fd6bbd66960... done ***
+                Thread 2 "DispatchWorker" crashed:
+
+                0      0x00007fd6bbd66960 \(frame)
+                1 [ra] 0x00007fd6bbd5c022 _dispatch_mgr_invoke + 129 in libdispatch.so
+
+                Thread 0 "\(program)":
+
+                0      0x00007fd6b9a455eb sigsuspend + 75 in libc.so.6
+                """
+            }
+            let frame = "_dispatch_event_loop_drain + 1120 in libdispatch.so"
+            #expect(Fleet.Sweep.Outage.isManagerCrash(dump(frame)))
+            #expect(Fleet.Sweep.Outage.isManagerCrash(dump(frame).split(separator: "\n", omittingEmptySubsequences: false).map { "12\t\($0)" }.joined(separator: "\n")))
+            #expect(!Fleet.Sweep.Outage.isManagerCrash(dump("abort + 12 in libc.so.6")))
+            #expect(!Fleet.Sweep.Outage.isManagerCrash(dump(frame, program: "Kit Tests")))
+            #expect(!Fleet.Sweep.Outage.isManagerCrash("rule codes traps: UNMEASURED: the build was killed by signal 11:"))
+        }
+
         @Test func `a killed runner gives no verdict, so the step is not run`() {
             #expect(Fleet.Sweep.Outage.unjudged(step: "build", killed: true, error: "build ended with signal 9", log: "") == .memory)
         }

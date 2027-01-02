@@ -247,7 +247,7 @@
         static func text(of file: Swift.String, in root: File.Path) -> Swift.String? {
             do {
                 let bytes = try File(root / (try File.Path(file))).read.bytes()
-                return Swift.String(decoding: bytes.map(\.bitPattern), as: Swift.UTF8.self)
+                return Swift.String(decoding: bytes, as: Swift.UTF8.self)
             } catch {
                 return nil
             }

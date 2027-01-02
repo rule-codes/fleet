@@ -276,9 +276,12 @@
             taking parameters: FunctionParameterListSyntax
         ) -> Fleet.Required.Construction? {
             guard let type, let call = only(statements)?.as(FunctionCallExprSyntax.self), call.additionalTrailingClosures.isEmpty,
-                !call.arguments.isEmpty || call.trailingClosure != nil, let built = built(call.calledExpression),
-                parameters.allSatisfy({ isClosure($0.type) })
+                let built = built(call.calledExpression), parameters.allSatisfy({ isClosure($0.type) })
             else { return nil }
+            if call.arguments.isEmpty, call.trailingClosure == nil {
+                guard parameters.isEmpty, let declared = components(type) else { return nil }
+                return .init(built: built, declared: declared, takesNothing: true)
+            }
             let closures = Swift.Set(parameters.map(name))
             var taken: Swift.Set<Swift.String> = []
             for argument in call.arguments {

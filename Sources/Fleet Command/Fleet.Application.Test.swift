@@ -297,10 +297,16 @@
 
         static func swift(_ arguments: [Swift.String], in directory: Swift.String) async throws(Fleet::Fleet.Error) -> Swift.Int32 {
             let path = try Fleet.Application.Compose.path(directory)
-            let (executable, words) = Self.program(arguments)
+            #if os(Windows)
+                let (executable, words) = Self.program(arguments)
+                let stdout = Process.Stream.inherit
+            #else
+                let (executable, words) = ("/bin/bash", ["-c", Fleet.Application.Errors.Found.stamped, "bash"] + arguments)
+                let stdout = Process.Stream.pipe
+            #endif
             return try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
                 do throws(Process.Error) {
-                    let output = try Process.Spawn.run(.init(executable: executable, arguments: words, directory: path))
+                    let output = try Fleet.Application.spawn(.init(executable: executable, arguments: words, stdout: stdout, directory: path))
                     switch output.status {
                     case .exited(let value): return value
                     case .signaled(let signal), .stopped(let signal): return Swift.Int32(truncatingIfNeeded: 128 + Swift.Int(signal))

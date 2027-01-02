@@ -30,6 +30,8 @@
             let forced: Swift.Set<Swift.String>
             let wrapping: Swift.Set<Swift.String>
             let admitted: Swift.Set<Swift.String>
+            let hollow: Swift.Set<Swift.String>
+            let owners: [Swift.String: [Swift.String]]
         }
     }
 
@@ -124,7 +126,12 @@
                 lawful: laws.suites.values.reduce(into: []) { $0.formUnion($1) },
                 forced: Self.forced(declared, parents: parents, facts: facts),
                 wrapping: Self.wrapping(declared, parents: parents, facts: facts),
-                admitted: Self.admitted(declared, in: input.sources)
+                admitted: Self.admitted(declared, in: input.sources),
+                hollow: Self.hollow(declared, in: input.sources),
+                owners: Dictionary(
+                    declared.filter { Self.types.contains($0.symbol.kind) }.map { ($0.symbol.identifier, $0.symbol.components) },
+                    uniquingKeysWith: { first, _ in first }
+                )
             )
         }
     }
@@ -258,6 +265,17 @@
             return Swift.Set(found.map(\.symbol.identifier))
         }
 
+        static func hollow(_ declared: [Declared], in sources: [Swift.String: Swift.String]) -> Swift.Set<Swift.String> {
+            let names = Fleet.Required.hollow(in: sources.values)
+            var empty: [[Swift.String]] = []
+            var others: [[Swift.String]] = []
+            for symbol in declared.map(\.symbol) where types.contains(symbol.kind) || symbol.kind == "typealias" {
+                let path = symbol.components.map { $0.filter { $0 != "`" } }
+                if symbol.kind == "struct", names.contains(path.joined(separator: ".")) { empty.append(path) } else { others.append(path) }
+            }
+            return suffixes(of: empty).subtracting(suffixes(of: others))
+        }
+
         func isOwed(_ symbol: Compiler.Symbol) -> Swift.Bool {
             guard symbol.access == "public" || symbol.access == "open" || isProduct && symbol.access == "package" else { return false }
             guard !symbol.spi, !symbol.availability.contains("unavailable") else { return false }
@@ -317,9 +335,20 @@
             }
         }
 
-        func isThin(_ fact: Fleet.Required.Fact) -> Swift.Bool {
+        func isHollow(_ construction: Fleet.Required.Construction, in parent: Swift.String?) -> Swift.Bool {
+            guard construction.isOfDeclaredType, let declared = construction.declared else { return false }
+            var path = construction.built.count > declared.count ? construction.built : declared
+            if path.first == "Self" {
+                guard let parent, let owner = owners[parent] else { return false }
+                path = owner.map { $0.filter { $0 != "`" } } + path.dropFirst()
+            }
+            return hollow.contains(path.joined(separator: "."))
+        }
+
+        func isThin(_ fact: Fleet.Required.Fact, in parent: Swift.String?) -> Swift.Bool {
             if handsOverLower(fact) { return true }
             guard let construction = fact.construction else { return false }
+            if construction.takesNothing { return isHollow(construction, in: parent) }
             if construction.isOfDeclaredType { return true }
             return construction.isOfOpaqueType && !constructible.contains(construction.built.joined(separator: "."))
         }
@@ -437,7 +466,7 @@
 
                     case .written, .constant:
                         let conformances = conformance(of: symbol)
-                        let isThin = isThin(fact)
+                        let isThin = isThin(fact, in: parent)
                         let shared = conformances.filter { entry in
                             switch Fleet.Required.Conformance.kind(of: entry.name) {
                             case .example: false

@@ -77,7 +77,7 @@
             }
 
             func build() throws {
-                let output = try Process.Spawn.run(
+                let output = try Fleet.Application.spawn(
                     .init(executable: "/usr/bin/env", arguments: ["swift", "build"], stdout: .pipe, stderr: .pipe, directory: checkout)
                 )
                 #expect(output.status == .exited(code: 0), "\(Swift.String(decoding: output.stderr ?? [], as: Swift.UTF8.self))")

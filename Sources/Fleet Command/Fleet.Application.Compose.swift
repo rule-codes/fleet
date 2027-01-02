@@ -929,7 +929,6 @@
                 try Self.write("\(command)\(text)\n\(output.status)\n", at: log)
                 return (output.status, text)
             #else
-                try Self.write(command, at: log)
                 let program = Self.unnested + program
                 let total = timeout.map { "\($0.whole)" } ?? "0"
                 let arguments =
@@ -941,25 +940,41 @@
                         ["-c", "exec \"$@\" >> \"$0\" 2>&1", log] + program
                     }
                 let limit: Swift.Duration? = timeout.map { .seconds(Swift.min($0.whole, 1_000_000_000) + 60) }
-                let status = try await Self.blocking { () throws(Fleet::Fleet.Error) -> Process.Status in
-                    try Fleet::Fleet.Error.naming("cannot run \(shown)", as: Fleet::Fleet.Error.process) { () throws(Process.Error) in
-                        try Process.Spawn.run(
-                            .init(
-                                executable: "/bin/sh",
-                                arguments: arguments,
-                                environment: environment,
-                                directory: path,
-                                timeout: limit,
-                                grace: .zero
-                            )
-                        ).status
+                let spawned = Process.Spawn.Configuration(
+                    executable: "/bin/sh",
+                    arguments: arguments,
+                    environment: environment,
+                    directory: path,
+                    timeout: limit,
+                    grace: .zero
+                )
+                let (status, written) = try await Self.blocking { () throws(Fleet::Fleet.Error) -> (Process.Status, Swift.String) in
+                    try Fleet.Application.again { () throws(Fleet::Fleet.Error) -> (status: Process.Status, said: Swift.String) in
+                        try Self.logged(spawned, shown: shown, after: command, in: log)
+                    } ended: { (run: (status: Process.Status, said: Swift.String)) throws(Fleet::Fleet.Error) -> (status: Process.Status, said: Swift.String) in
+                        run
                     }
                 }
-                let written = try Fleet::Fleet.Composition.text(at: try Self.path(log))
                 let text = Swift.String(written.dropFirst(command.count))
                 try Self.write("\(written)\n\(status)\n", at: log)
                 return (status, text)
             #endif
+        }
+
+        private static func logged(
+            _ spawned: Process.Spawn.Configuration,
+            shown: Swift.String,
+            after command: Swift.String,
+            in log: Swift.String
+        ) throws(Fleet::Fleet.Error) -> (status: Process.Status, said: Swift.String) {
+            try Self.write(command, at: log)
+            let status: Process.Status
+            do throws(Process.Error) {
+                status = try Process.Spawn.run(spawned).status
+            } catch {
+                throw .process("cannot run \(shown): \(error)")
+            }
+            return (status, try Fleet::Fleet.Composition.text(at: try Self.path(log)))
         }
 
         private var environment: [Swift.String: Swift.String]? {

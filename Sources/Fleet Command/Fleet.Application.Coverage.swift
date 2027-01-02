@@ -346,7 +346,11 @@
                     Fleet.Application.Sweep.remove(record)
                     Fleet.Application.Sweep.remove(raw)
                     try Fleet.Application.Test.Limits.clear(built: suite.package == "." ? scratch : "\(scratch)/tests", .debug)
-                    let build = ["env", "-C", root, "swift", "build"] + suite.arguments + traits
+                    let mirrors = "\(root)/\(suite.package)/\(Fleet.Application.Sweep.Pinned.file)"
+                    let mirrored =
+                        File(try Fleet.Application.Compose.path(mirrors)).stat.isFile
+                        ? ["\(Fleet.Application.Sweep.Pinned.variable)=\(try Fleet.Application.Conformances.absolute(mirrors))"] : []
+                    let build = ["env", "-C", root] + mirrored + ["swift", "build"] + suite.arguments + traits
                     let times = "\(scratch)/coverage/times"
                     var ended = try await Fleet.Application.Break.Timed.run(
                         build + ["--build-tests"] + Self.counting + handler,
@@ -358,7 +362,7 @@
                         let first = "\(scratch)/coverage/events-\(name).jsonl"
                         var events = first
                         let test =
-                            ["env", "-C", root, "LLVM_PROFILE_FILE=\(raw)/%m-%p.profraw", "swift", "test", "--skip-build"]
+                            ["env", "-C", root] + mirrored + ["LLVM_PROFILE_FILE=\(raw)/%m-%p.profraw", "swift", "test", "--skip-build"]
                             + suite.arguments + traits
                         var width = Fleet.Application.Test.width
                         var selected: [Swift.String] = []

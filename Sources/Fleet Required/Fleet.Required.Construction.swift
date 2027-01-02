@@ -5,10 +5,12 @@
         package struct Construction: Hashable, Sendable {
             package let built: [Swift.String]
             package let declared: [Swift.String]?
+            package let takesNothing: Swift.Bool
 
-            package init(built: [Swift.String], declared: [Swift.String]?) {
+            package init(built: [Swift.String], declared: [Swift.String]?, takesNothing: Swift.Bool = false) {
                 self.built = built
                 self.declared = declared
+                self.takesNothing = takesNothing
             }
         }
     }

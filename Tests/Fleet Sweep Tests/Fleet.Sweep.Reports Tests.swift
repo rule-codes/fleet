@@ -221,7 +221,12 @@
             let output = #"{"package":"a","state":"empty","protocols":0,"without laws":0,"laws":0,"never executed":0,"absent":0}"#
             let line = Fleet.Sweep.Reports.laws(name: "a", owner: "stack", sha: sha, status: 0, output: output, error: "")
             #expect(line.state == .empty)
-            #expect(line.detail == "no public protocol that others can conform to")
+            #expect(line.detail == "no public protocol to judge")
+            let unjudged = output.replacing(#""laws":0,"#, with: #""not judged":3,"laws":0,"#)
+            #expect(
+                Fleet.Sweep.Reports.laws(name: "a", owner: "stack", sha: sha, status: 0, output: unjudged, error: "").detail
+                    == "no public protocol to judge; 3 protocols not judged"
+            )
         }
 
         @Test func `the conformances line counts the findings, and the interface line the last thing census said`() {

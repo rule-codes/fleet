@@ -13,6 +13,7 @@
             case .secrets: 1
             case .traps: 1
             case .waivers: 1
+            case .break: 1
             case .interface: 1
             case .readme: 1
             case .coverage: 1

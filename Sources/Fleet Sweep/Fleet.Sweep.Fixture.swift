@@ -12,6 +12,7 @@
             case lint
             case hidden
             case places
+            case breaks
             case fetch
 
             package init(check: Swift.String) {
@@ -21,6 +22,7 @@
                 case "lint": self = .lint
                 case "hidden", "hops": self = .hidden
                 case "traps", "waivers": self = .places
+                case "break": self = .breaks
                 case Fleet.Sweep.fetch: self = .fetch
                 case "embedded", "ios", "tvos", "watchos", "visionos": self = .build
                 default: self = .tests
@@ -39,6 +41,7 @@
         package static let readme = "README-161"
 
         package static let source = "Sources/Must Fail/Must Fail.swift"
+        package static let unnoticed = "1 of 2 changes noticed by no test: Sources/Must Fail/Must Fail.swift:3"
 
         package static let absent = "999.0.0"
 
@@ -63,7 +66,7 @@
         package func files(broken: Swift.Bool) -> [(path: Swift.String, text: Swift.String)] {
             var files = [(path: "Package.swift", text: manifest(Self.name))]
             files.append((path: Self.source, text: source(broken: broken)))
-            if self == .tests || self == .reports {
+            if self == .tests || self == .reports || self == .breaks {
                 files.append((path: "Tests/Must Fail Tests/Must Fail Tests.swift", text: test(broken: broken)))
             }
             if self == .reports { files.append((path: "Tests/Support/MustFail.Laws.swift", text: Self.laws)) }
@@ -77,7 +80,7 @@
             case .fetch:
                 files.append((path: "README.md", text: Self.taking(broken ? "exact: \"\(Self.absent)\"" : "from: \"0.1.0\"")))
 
-            case .tests, .build, .lint, .hidden, .places:
+            case .tests, .build, .lint, .hidden, .places, .breaks:
                 break
             }
             return files
@@ -86,7 +89,7 @@
         package var earlier: [(path: Swift.String, text: Swift.String)] {
             switch self {
             case .lint: [(path: "README.md", text: "# \(Self.name)\n")]
-            case .reports, .tests, .build, .allocations, .hidden, .places, .fetch: []
+            case .reports, .tests, .build, .allocations, .hidden, .places, .breaks, .fetch: []
             }
         }
 
@@ -111,7 +114,7 @@
 
         private func manifest(_ name: Swift.String) -> Swift.String {
             var targets = #"        .target(name: "Must Fail"),"#
-            if self == .tests || (self == .reports && name == Self.name) {
+            if self == .tests || self == .breaks || (self == .reports && name == Self.name) {
                 let support = self == .reports
                 if support { targets += "\n" + #"        .target(name: "Must Fail Test Support", dependencies: ["Must Fail"], path: "Tests/Support"),"# }
                 let taken = support ? #""Must Fail", "Must Fail Test Support""# : #""Must Fail""#
@@ -217,6 +220,15 @@
 
             case .build:
                 broken ? "#error(\"\(Self.reason)\")\n" : "public enum MustFail {}\n"
+
+            case .breaks:
+                """
+                public enum MustFail {
+                    public static func rows() -> Swift.Int { 2 }
+                    public static func columns() -> Swift.Int { 3 }
+                }
+
+                """
 
             case .fetch:
                 "public enum MustFail {}\n"
@@ -337,6 +349,20 @@
 
                     """
             }
+            if self == .breaks {
+                let columns = broken ? "_ = MustFail.columns()" : "#expect(MustFail.columns() == 3)"
+                return """
+                    import Must_Fail
+                    import Testing
+
+                    @Test
+                    func `the package that must fail`() {
+                        #expect(MustFail.rows() == 2)
+                        \(columns)
+                    }
+
+                    """
+            }
             return """
                 import Must_Fail
                 import Testing
@@ -351,7 +377,7 @@
 
         package static func results(of check: Swift.String) -> Swift.String {
             switch check {
-            case "allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "standard", "lint", "hops", "hidden", "traps", "waivers":
+            case "allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "standard", "lint", "hops", "hidden", "traps", "waivers", "break":
                 "\(check)-1.jsonl"
 
             default: "results.jsonl"
@@ -413,6 +439,9 @@
                 case "coverage":
                     let never = logs.split(separator: "\n").contains { $0.contains(Self.uncovered) && $0.contains("never executed") }
                     guard never else { return refused("\(Self.uncovered) is not named as never executed") }
+
+                case "break":
+                    guard detail.contains(Self.unnoticed) else { return refused("it is red without \(Self.unnoticed)") }
 
                 case "conformances":
                     let missing = logs.split(separator: "\n").contains { $0.contains("\"MustFail\"") && $0.contains("possible and missing") }

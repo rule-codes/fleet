@@ -76,6 +76,11 @@
     }
 
     extension `Fleet.Sweep.Method Tests` {
+        @Test func `the slow check is measured again only for a revision of its own, not for another build of rule`() {
+            #expect(Fleet.Sweep.Method.allCases.filter(\.isSlow) == [.break])
+            #expect(Fleet.Sweep.Method.break.version(listing: "any", revisions: ["test": "b"]) == "break:\(Fleet.Sweep.Method.break.revision)")
+        }
+
         @Test func `every check has a revision, counted from one`() {
             #expect(Fleet.Sweep.Method.allCases.allSatisfy { $0.revision > 0 })
         }

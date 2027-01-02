@@ -21,6 +21,7 @@
             #expect(Fleet.Sweep.Fixture(check: "hops") == .hidden)
             for check in ["traps", "waivers"] { #expect(Fleet.Sweep.Fixture(check: check) == .places) }
             #expect(Fleet.Sweep.Fixture(check: "fetch") == .fetch)
+            #expect(Fleet.Sweep.Fixture(check: "break") == .breaks)
         }
 
         @Test func `a red for the stated reason is a failure, a green or another red is not`() throws {
@@ -89,6 +90,10 @@
                     #"[{"name":"must-fail","state":"notrun","detail":"Sources/Must Fail/Must Fail.swift"}]"#
                 ),
                 ("hops", #"[{"name":"must-fail","state":"green","switches":1}]"#, "", #"[{"name":"must-fail","state":"green","switches":0}]"#),
+                (
+                    "break", #"[{"name":"must-fail","state":"red","detail":"1 of 2 changes noticed by no test: Sources/Must Fail/Must Fail.swift:3"}]"#, "",
+                    #"[{"name":"must-fail","state":"red","detail":"1 stretches of code run by no test: Sources/Must Fail/Must Fail.swift:3"}]"#
+                ),
                 ("hidden", #"[{"name":"must-fail","state":"green","hidden":1}]"#, "", #"[{"name":"must-fail","state":"notrun"}]"#),
             ]
             for (check, stated, logs, other) in cases {
@@ -156,6 +161,7 @@
             let breaks: [(fixture: Fleet.Sweep.Fixture, path: Swift.String, broken: Swift.String, whole: Swift.String)] = [
                 (.tests, "Sources/Must Fail/Must Fail.swift", "broken = true", "broken = false"),
                 (.build, "Sources/Must Fail/Must Fail.swift", "#error(\"the package that must fail\")", "public enum MustFail {}"),
+                (.breaks, "Tests/Must Fail Tests/Must Fail Tests.swift", "_ = MustFail.columns()", "#expect(MustFail.columns() == 3)"),
                 (.allocations, "Sources/Must Fail/Must Fail.swift", "values.append(index)", "over() -> Swift.Int { 1_000 }"),
                 (.allocations, "README.md", "# Must Fail\n", "# must-fail\n"),
                 (.reports, "Sources/Must Fail/Must Fail.swift", "public struct MustFail {", "public struct MustFail: Swift.Sendable, Swift.Hashable {"),

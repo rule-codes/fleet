@@ -39,7 +39,7 @@
             revisions: [Swift.String: Swift.String] = Fleet.Application.Version.revisions
         ) -> Swift.String {
             let version =
-                listing.isEmpty
+                listing.isEmpty && !method.isSlow
                 ? "\(method.rawValue):commit \(Fleet.Application.Version.built)"
                 : method.version(listing: listing, revisions: revisions)
             return (settings + [version]).joined(separator: " ")

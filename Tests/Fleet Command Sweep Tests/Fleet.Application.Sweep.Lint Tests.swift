@@ -201,8 +201,8 @@
                 @Test(.tested, .hang, arguments: ["", #", "ci": "per-issue""#])
                 func `a repository that is being linted when the time ends has no line`(ci: Swift.String) async throws {
                     let stage = try Self.stage(row: #"{"repository": "rule-codes/json", "class": "atom"\#(ci)}"#)
-                    try stage.tool("rule", Self.rule.replacing("cat ../answers/package;", with: "sleep 50;"))
-                    let ended = try await Self.run(stage, deadline: 2)
+                    try stage.tool("rule", Self.rule.replacing("cat ../answers/package;", with: "sleep 3600;"))
+                    let ended = try await Self.run(stage, deadline: 60)
                     #expect(ended.out.contains("json: the shard's time ran out while this repository was linted; it has no line\n"))
                     #expect(ended.out.contains("shard 1: 0 of 1 repositories in "))
                     #expect(try stage.text("here/work/lint-1.jsonl").isEmpty)

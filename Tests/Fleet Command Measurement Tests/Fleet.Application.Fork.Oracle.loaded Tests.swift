@@ -184,7 +184,7 @@
             #expect(try fewer.stage.exists("work/rule-forks-a-m/logs/alone-50-1.log"))
         }
 
-        static let endless = "[ -z \"$serial\" ] && [ -z \"$filters\" ] && { begin 'M_Tests.S/a()'; begin 'M_Tests.S/b()'; sleep 600; }"
+        static let endless = "[ -z \"$serial\" ] && [ -z \"$filters\" ] && { begin 'M_Tests.S/a()'; begin 'M_Tests.S/b()'; sleep 36000; }"
 
         @Test
         func `tests that hang only beside each other are a gap where the original's do not, and none where they do`() async throws {
@@ -203,7 +203,7 @@
         }
 
         static func hanging(after report: Swift.String) -> Swift.String {
-            "[ -z \"$serial$filters\" ] && { echo '\(report)' > \"$xunit\"; begin 'M_Tests.S/a()'; sleep 600; }"
+            "[ -z \"$serial$filters\" ] && { echo '\(report)' > \"$xunit\"; begin 'M_Tests.S/a()'; sleep 36000; }"
         }
 
         @Test
@@ -235,7 +235,7 @@
         func `where the original cannot be asked, or the hanging tests cannot be told, a hang beside each other is a gap`() async throws {
             let judged = try await Judged(
                 answers: [
-                    "run-fork": "[ -z \"$serial$filters\" ] && { echo '◇ Test a() started.'; echo '✔ Test a() passed after 0.1 seconds.'; sleep 600; }", "tests-original": "exit 1",
+                    "run-fork": "[ -z \"$serial$filters\" ] && { echo '◇ Test a() started.'; echo '✔ Test a() passed after 0.1 seconds.'; sleep 36000; }", "tests-original": "exit 1",
                 ]
             )
             let lines = try await judged.judge(silence: 50, exit: 1)
@@ -246,7 +246,7 @@
 
         @Test
         func `a test that hangs by itself too is named by the gap of the run`() async throws {
-            let judged = try await Judged(answers: ["run-fork": "begin 'M_Tests.S/a()'; sleep 600"])
+            let judged = try await Judged(answers: ["run-fork": "begin 'M_Tests.S/a()'; sleep 36000"])
             let lines = try await judged.judge(silence: 50, exit: 1)
             let gap = "the oracle ended `swift test` at its time limit (no output for 50 s), so this is no crash of the tests; started and not ended: M_Tests.S/a()"
             #expect(try judged.gaps() == ["run : \(gap)"])

@@ -414,14 +414,15 @@
                 let folder = "/tmp/rule-watchdog-\(Swift.Int.random(in: 0..<1_000_000_000))"
                 defer { Fleet.Application.Sweep.remove(folder) }
                 try Fleet.Application.Compose.make(folder)
-                try Script.install("#!/bin/sh\nsleep 4\n", at: "\(folder)/ls")
+                try Script.install("#!/bin/sh\necho look >> '\(folder)/looks'\nsleep 4\n", at: "\(folder)/ls")
                 let run = try await Fleet.Application.Sweep.Lint.run([
-                    "/bin/sh", "-c", #"PATH="$1:$PATH"; export PATH; exec /bin/sh -c "$0" "$1/log" 900 4 "" /bin/sh -c 'sleep 9; echo finished'"#,
+                    "/bin/sh", "-c", #"PATH="$1:$PATH"; export PATH; exec /bin/sh -c "$0" "$1/log" 900 4 "" /bin/sh -c 'sleep 600; echo finished'"#,
                     Fleet.Application.Compose.watchdog, folder,
                 ])
                 let log = try #require(Fleet.CI.Command.text(atPath: "\(folder)/log"))
                 #expect(run.code != 0)
                 #expect(log.contains("\(Fleet.Application.Compose.expired)4 s reached") && !log.contains("finished"), "\(log)")
+                #expect(Fleet.CI.Command.text(atPath: "\(folder)/looks") == "look\n")
             }
 
             @Test(.hang, arguments: [0, 1, 69])

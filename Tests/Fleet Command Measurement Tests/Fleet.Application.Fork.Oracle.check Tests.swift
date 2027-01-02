@@ -120,7 +120,7 @@
             #if !os(Windows)
                 @Test
                 func `a Swift Testing test that never ends is named by the gap of the run`() async throws {
-                    let found = try await Self.check(original: "false", fork: "true", tests: ["M.Tests/H.swift": Self.endless], silence: 20)
+                    let found = try await Self.check(original: "false", fork: "true", tests: ["M.Tests/H.swift": Self.endless], silence: 60)
                     #expect(found.failed)
                     #expect(found.gaps.map(\.kind) == ["run"])
                     #expect(found.gaps.allSatisfy { $0.message.contains("time limit") && $0.message.contains("endless()") })
@@ -128,7 +128,7 @@
 
                 @Test
                 func `an XCTest test that never ends is named by the gap of the run`() async throws {
-                    let found = try await Self.check(original: "false", fork: "true", tests: ["M.Tests/X.swift": Self.stuck], silence: 20)
+                    let found = try await Self.check(original: "false", fork: "true", tests: ["M.Tests/X.swift": Self.stuck], silence: 60)
                     #expect(found.failed)
                     #expect(found.gaps.map(\.kind) == ["run"])
                     #expect(found.gaps.allSatisfy { $0.message.contains("time limit") && $0.message.contains("X/testStuck") })
@@ -137,10 +137,10 @@
                 @Test
                 func `tests that hang only beside each other are no gap where the original's do too, and one where they do not`() async throws {
                     let tests = ["M.Tests/B.swift": Self.meeting, "N.Tests/N.swift": "import Testing\n@Test func other() {}\n"]
-                    let both = try await Self.check(original: "true", fork: "true", tests: tests, silence: 20)
+                    let both = try await Self.check(original: "true", fork: "true", tests: tests, silence: 60)
                     #expect(!both.failed)
                     #expect(both.gaps.isEmpty)
-                    let fork = try await Self.check(original: "false", fork: "true", tests: tests, silence: 20)
+                    let fork = try await Self.check(original: "false", fork: "true", tests: tests, silence: 60)
                     #expect(fork.failed)
                     #expect(fork.gaps.map(\.kind) == ["run"])
                     #expect(fork.gaps.allSatisfy { $0.message.contains("beside each other") && $0.message.contains("first()") })
@@ -150,7 +150,7 @@
             @Test
             func `with several test targets a test that hangs alone beside others that hang only together stays a gap`() async throws {
                 let tests = ["M.Tests/B.swift": Self.meeting, "N.Tests/H.swift": Self.endless]
-                let found = try await Self.check(original: "false", fork: "true", tests: tests, silence: 15)
+                let found = try await Self.check(original: "false", fork: "true", tests: tests, silence: 60)
                 #expect(found.failed)
                 #expect(found.gaps.contains { $0.message.contains("time limit") && $0.message.contains("endless()") })
             }

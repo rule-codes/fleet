@@ -123,18 +123,20 @@
                 .product(name: "\(product)", package: "\(repository.name)")
                 ```
 
-                \(name) Where another dependency still takes the original, the root package also sets a mirror, for the address as that dependency writes it:
+                \(name) Where another dependency still takes the original, the root package also sets a mirror, for the address as that dependency writes it. Then update, because a `Package.resolved` from before keeps the original's commit; the last line names the commit that was built:
 
                 ```sh
                 swift package config set-mirror --original \(theirs) --mirror \(ours)
                 swift package config set-mirror --original \(theirs).git --mirror \(ours)
+                swift package update
+                git -C .build/checkouts/\(repository.name) rev-parse HEAD
                 ```
                 """
         }
 
         static func isSwap(_ line: Swift.Substring) -> Swift.Bool {
             line.allSatisfy(\.isWhitespace)
-                || ["```", "// The original", "// This fork", ".package(url: ", ".product(name: ", "The `package:` name", "swift package config set-mirror "]
+                || ["```", "// The original", "// This fork", ".package(url: ", ".product(name: ", "The `package:` name", "swift package config set-mirror ", "swift package update", "git -C .build/checkouts/"]
                     .contains { line.hasPrefix($0) }
         }
 

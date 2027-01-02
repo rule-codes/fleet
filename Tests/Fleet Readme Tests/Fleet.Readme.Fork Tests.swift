@@ -145,11 +145,13 @@
                     .product(name: "Yams", package: "swift-log")
                     ```
 
-                    The `package:` names stay. Where another dependency still takes the original, the root package also sets a mirror, for the address as that dependency writes it:
+                    The `package:` names stay. Where another dependency still takes the original, the root package also sets a mirror, for the address as that dependency writes it. Then update, because a `Package.resolved` from before keeps the original's commit; the last line names the commit that was built:
 
                     ```sh
                     swift package config set-mirror --original https://github.com/apple/swift-log --mirror https://github.com/rule-forks/swift-log
                     swift package config set-mirror --original https://github.com/apple/swift-log.git --mirror https://github.com/rule-forks/swift-log
+                    swift package update
+                    git -C .build/checkouts/swift-log rev-parse HEAD
                     ```
 
                     ## License

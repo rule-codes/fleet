@@ -25,7 +25,9 @@
                 #endif
                 @Test func hangs() async throws { try await Task.sleep(for: .seconds(900)) }
                 @Test func dies() async throws {
-                    try await Task.sleep(for: .seconds(1))
+                    let stream = CommandLine.arguments.first { $0.contains("/swiftpm-test-output-") } ?? ""
+                    var status = stat()
+                    while stat(stream, &status) != 0 || status.st_nlink < 2 { try await Task.sleep(for: .milliseconds(100)) }
                     _ = kill(getpid(), SIGKILL)
                     try await Task.sleep(for: .seconds(900))
                 }
@@ -52,11 +54,11 @@
                 #expect(slow.code == 0)
                 #expect(slow.lines == [])
 
-                let hung = try await Fleet.Application.Test.Run.tests(test + ["--filter", "slow|hangs"], in: root, limit: .seconds(30))
+                let hung = try await Fleet.Application.Test.Run.tests(test + ["--filter", "slow|hangs"], in: root, limit: .seconds(90))
                 #expect(hung.code == Fleet.Application.Test.Run.late)
                 #expect(
                     hung.lines == [
-                        "the tests did not end within 30 s, so they were stopped; begun and not ended:", "  hangs() (Tests/Kit Tests/Kit Tests.swift:7)",
+                        "the tests did not end within 90 s, so they were stopped; begun and not ended:", "  hangs() (Tests/Kit Tests/Kit Tests.swift:7)",
                     ]
                 )
 

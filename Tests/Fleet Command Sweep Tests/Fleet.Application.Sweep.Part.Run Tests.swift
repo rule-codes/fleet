@@ -86,7 +86,7 @@
 
             @Test
             func `a part whose build stalls is divided, and each half has a result of its own`() async throws {
-                let results = try await Self.results(of: #"if [ -n "$both" ]; then sleep 60; fi"#, silence: 10)
+                let results = try await Self.results(of: #"if [ -n "$both" ]; then sleep 3600; fi"#, silence: 10)
                 #expect(results.mapValues(\.detail) == ["alpha": "its sources do not compile: alpha", "beta": "its sources do not compile: beta"])
             }
 

@@ -166,8 +166,8 @@
         @Test
         func `tests that hang or take too long are stopped, and the test that started last is named`() async throws {
             var silent = try Tested()
-            try await silent.add("hangs", ["Hangs_Tests.S/a()"], chunk: "begin 'Hangs_Tests.S/a()'; sleep 600", alone: "begin 'Hangs_Tests.S/a()'; sleep 600")
-            try await silent.add("still", ["Still_Tests.S/b()"], chunk: "sleep 600", alone: "sleep 600")
+            try await silent.add("hangs", ["Hangs_Tests.S/a()"], chunk: "begin 'Hangs_Tests.S/a()'; sleep 36000", alone: "begin 'Hangs_Tests.S/a()'; sleep 36000")
+            try await silent.add("still", ["Still_Tests.S/b()"], chunk: "sleep 36000", alone: "sleep 36000")
             _ = try await silent.sweep("--chunk", "1", "--silence", "50")
             let results = try silent.results()
             #expect(try silent.said("hangs") == "red: a test hangs: no output for 50 s after a() started")
@@ -182,7 +182,7 @@
         @Test
         func `the test that hangs is named by the events of its process, not by a log that was cut short`() async throws {
             var part = try Tested()
-            let hang = "begin 'Cut_Tests.S/b()' > /dev/null; echo \"Test Case 'S.testLast' started\"; sleep 600"
+            let hang = "begin 'Cut_Tests.S/b()' > /dev/null; echo \"Test Case 'S.testLast' started\"; sleep 36000"
             try await part.add("cut", ["Cut_Tests.S/b()", "Cut_Tests.S/testLast"], chunk: hang, alone: hang)
             _ = try await part.sweep("--silence", "20")
             #expect(try part.said("cut") == "red: a test hangs: no output for 20 s after b() started")
@@ -198,7 +198,7 @@
             #expect(try part.results()["slow"]?.attempts?.map(\.kind) == [.shared, .limit])
         }
 
-        @Test(arguments: [("--silence", "/bin/sleep 60", "wrote no output for 20 s"), ("--list-timeout", "while true; do echo x; sleep 1; done", "did not end within 20 s")])
+        @Test(arguments: [("--silence", "/bin/sleep 3600", "wrote no output for 20 s"), ("--list-timeout", "while true; do echo x; sleep 1; done", "did not end within 20 s")])
         func `a listing that hangs or takes too long leaves every repository without a result`(option: Swift.String, list: Swift.String, reason: Swift.String) async throws {
             var part = try Tested()
             try await part.add("a", ["A_Tests.S/a()"])

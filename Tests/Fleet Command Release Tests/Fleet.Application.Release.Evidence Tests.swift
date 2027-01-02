@@ -1,4 +1,5 @@
 #if Command && !os(Windows)
+    import File_System
     import Fleet_Command_Test_Support
     import Fleet
     import Fleet_Policy
@@ -154,6 +155,18 @@
                 let written = try JSON.parse(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path("\(root)/evidence/low/0.1.0/copies.json")))
                 #expect((written["compared"].array ?? []).map { Swift.String($0["name"]) } == ["other/outer", "pasted"])
                 #expect((written["matches"].array ?? []).map { Swift.String($0["source"]) } == ["other/outer"])
+            }
+        }
+
+        @Test
+        func `a plan whose records cannot be written is no plan`() async throws {
+            try await `Fleet.Application.Release Tests`.release { root, _ in
+                let absent = Swift.String(repeating: "0", count: 40)
+                let outer = try Sweep::Sweep.List.Entry(json: .object([("name", .string("other/outer")), ("sha", .string(absent)), ("role", .string("package"))]))
+                let entries = try Fleet.Application.Release.list(at: "\(root)/list.json").entries + [outer]
+                try `Fleet.Application.Release Tests`.Commands.list(entries, in: root)
+                await #expect(throws: Fleet::Fleet.Error.self) { try await `Fleet.Application.Release Tests`.plan(in: root) }
+                #expect(!File.System.Stat.exists(at: try Fleet.Application.Compose.path("\(root)/plan.json")))
             }
         }
 

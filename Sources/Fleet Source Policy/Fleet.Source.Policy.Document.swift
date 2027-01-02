@@ -17,7 +17,7 @@
                 self.contents = contents
                 self.schema = schema
                 self.digest = .init(
-                    NIST.FIPS.`180`.SHA256.digest(contents.utf8.map(Byte.init(_:))).hex
+                    NIST.FIPS.`180`.SHA256.digest([Byte](utf8: contents)).hex
                 )
             }
         }

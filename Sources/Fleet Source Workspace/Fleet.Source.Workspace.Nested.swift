@@ -13,7 +13,7 @@
 
             init(folder: Git.Path, manifest: [Byte], among files: [Git.Path]) {
                 self.folder = folder
-                let graph = Package.Manifest.Declaration(tree: Parser.parse(source: Swift.String(decoding: manifest.map(\.bitPattern), as: Swift.UTF8.self)))
+                let graph = Package.Manifest.Declaration(tree: Parser.parse(source: Swift.String(decoding: manifest, as: Swift.UTF8.self)))
                 let shared = folder.isWithin("Sources") || folder.isWithin("Tests")
                 guard shared, graph.unhandledSourceShape == nil else {
                     self.targets = nil

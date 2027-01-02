@@ -207,7 +207,7 @@
             guard !patch.isEmpty else { return nil }
             let file = try Fleet.Application.Compose.path("\(work)/patches/\(name).patch")
             do throws(File.System.Write.Atomic.Error) {
-                try File(file).write.atomic(contentsOf: patch.map(Byte.init(bitPattern:)))
+                try File(file).write.atomic(contentsOf: [Byte](bitPatterns: patch))
             } catch {
                 throw .filesystem("cannot write the patch of \(name): \(error)")
             }

@@ -20,7 +20,7 @@
         }
 
         public static func text(_ path: File.Path?) -> Swift.String? {
-            bytes(path).map { Swift.String(decoding: $0.map(\.bitPattern), as: Swift.UTF8.self) }
+            bytes(path).map { Swift.String(decoding: $0, as: Swift.UTF8.self) }
         }
 
         static func script(_ path: File.Path?) -> Swift.String? {

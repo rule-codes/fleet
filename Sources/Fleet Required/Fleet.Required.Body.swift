@@ -24,7 +24,7 @@
     }
 
     extension Fleet.Required.Body {
-        package var digest: NIST.FIPS.`180`.Digest { NIST.FIPS.`180`.SHA256.digest(tokens.utf8.map(Byte.init(_:))) }
+        package var digest: NIST.FIPS.`180`.Digest { NIST.FIPS.`180`.SHA256.digest([Byte](utf8: tokens)) }
     }
 
     extension Fleet.Required.Body {

@@ -18,7 +18,7 @@
             measurer: Swift.String
         ) -> Swift.String {
             let text = (["\(repository)", revision, measurer] + (folder.isEmpty ? [] : [folder])).joined(separator: "\u{0}")
-            return NIST.FIPS.`180`.SHA256.digest(Swift.Array(text.utf8).map(Byte.init(_:))).hex
+            return NIST.FIPS.`180`.SHA256.digest([Byte](utf8: text)).hex
         }
 
         static func counts(

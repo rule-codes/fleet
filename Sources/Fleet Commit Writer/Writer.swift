@@ -54,7 +54,7 @@ extension Writer {
             return 1
         }
         do throws(File.System.Write.Atomic.Error) {
-            try File(file).write.atomic(contentsOf: Swift.Array(text.utf8).map(Byte.init(bitPattern:)))
+            try File(file).write.atomic(contentsOf: [Byte](bitPatterns: text.utf8))
             return 0
         } catch {
             say("Fleet Commit Writer: cannot write \(file): \(error)")

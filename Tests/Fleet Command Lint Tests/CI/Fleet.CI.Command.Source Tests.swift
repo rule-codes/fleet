@@ -168,7 +168,7 @@
             .init(
                 rule: rule,
                 diagnostic: .init(
-                    location: .init(fileID: "ISO639.swift", filePath: "\(file)", line: Text.Line.Number(UInt(line)), column: Text.Line.Column(_unchecked: Cardinal(UInt(1)))),
+                    location: .init(fileID: "ISO639.swift", filePath: "\(file)", line: Text.Line.Number(UInt(line)), column: Text.Line.Column(1)),
                     severity: severity,
                     identifier: rule.token,
                     message: "fixture finding"

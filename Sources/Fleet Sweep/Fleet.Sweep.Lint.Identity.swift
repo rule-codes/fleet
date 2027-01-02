@@ -38,7 +38,7 @@
                 .sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
             var text = title
             for line in lines { text += "\n" + line }
-            let bytes = text.utf8.map(Byte.init(_:))
+            let bytes = [Byte](utf8: text)
             return NIST.FIPS.`180`.SHA256.digest(bytes).hex
         }
     }

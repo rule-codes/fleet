@@ -10,7 +10,7 @@
             for (section, body) in read().bodies {
                 for sentence in body.paragraphs.flatMap(Self.sentences) where Self.binds(sentence) {
                     let text = sentence.joined(separator: " ")
-                    let digest = NIST.FIPS.`180`.SHA256.digest(text.utf8.map(Byte.init(_:))).hex
+                    let digest = NIST.FIPS.`180`.SHA256.digest([Byte](utf8: text)).hex
                     let id = Fleet.Standard.Clause.ID.sentence("\(section)-\(digest.prefix(8))")
                     if seen.insert(id).inserted { sentences.append(.init(id: id, title: text)) }
                 }

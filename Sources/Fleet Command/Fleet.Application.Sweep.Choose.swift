@@ -75,7 +75,11 @@
                 Command::Command.Flag(\.unlinted, name: .long(.literal("without-lint")), help: .init(abstract: "Owe no lint."))
                 Command::Command.Flag(\.checks, name: .long(.literal("checks")), help: .init(abstract: "Write the shards of the two checks, allocations and validate."))
                 Command::Command.Flag(\.hidden, name: .long(.literal("hidden")), help: .init(abstract: "Write the shards of the hidden-dependency and hop counts owed."))
-                Command::Command.Flag(\.places, name: .long(.literal("places")), help: .init(abstract: "Write the shards of the repositories whose places that can crash, or that switch off the check for data races, are owed."))
+                Command::Command.Flag(
+                    \.places,
+                    name: .long(.literal("places")),
+                    help: .init(abstract: "Write the shards of the repositories whose places that can crash, or that switch off the check for data races, are owed.")
+                )
                 Command::Command.Flag(\.narrow, name: .long(.literal("narrow")), help: .init(abstract: "Print the repositories a sweep after a push tests: the moved ones and their dependents."))
                 Command::Command.Option(\.toolchain, name: .long(.literal("toolchain")), placeholder: "name", help: .init(abstract: "The toolchain the hop and hidden-dependency counts build with."))
                 Command::Command.Flag(\.output, name: .long(.literal("output")), help: .init(abstract: "Write the step's outputs to GITHUB_OUTPUT and the names tested to <work>/tested.txt."))

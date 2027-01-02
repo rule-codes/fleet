@@ -18,6 +18,8 @@
 
         private var log: Swift.String { "\(directory)/calls.log" }
 
+        private var known: Swift.String { "\(directory)/known.log" }
+
         private var toolchain: Swift.String { "\(directory)/toolchain" }
 
         private func tree(_ module: Swift.String) -> Swift.String { "\(directory)/trees/\(module).json" }
@@ -61,15 +63,19 @@
         }
 
         private static func digest(_ parts: [Swift.String]) -> Swift.String {
-            Swift.String(NIST.FIPS.`180`.SHA256.digest(parts.joined(separator: "\u{0}").utf8.map(Byte.init(_:))).hex)
+            Swift.String(NIST.FIPS.`180`.SHA256.digest([Byte](utf8: parts.joined(separator: "\u{0}"))).hex)
         }
 
         func build(_ root: Swift.String, targets: [Swift.String] = []) async throws(Fleet::Fleet.Error) {
             let version = try await Fleet.Application.Sweep.Lint.run(["swift", "--version"]).out
             var kept = Log()
-            if try Self.text(toolchain) == version, let text = try Self.text(log) { kept = Log(text) }
-            if !kept.isWhole {
-                kept = Log()
+            var known = Log()
+            if try Self.text(toolchain) == version, let text = try Self.text(log) {
+                kept = Log(text)
+                known = try Self.text(self.known).map(Log.init) ?? kept
+            }
+            if !kept.isWhole || !known.isWhole {
+                (kept, known) = (Log(), Log())
                 for folder in ["out", "debug", "trees"] { Fleet.Application.Sweep.remove("\(directory)/\(folder)") }
             }
             Fleet.Application.Sweep.remove(toolchain)
@@ -88,21 +94,31 @@
                     break
                 }
             }
-            try keep(Log(output), onto: kept, of: version, partly: !targets.isEmpty)
+            try keep(Log(output), onto: kept, beside: known, of: version, partly: !targets.isEmpty)
             if let failed { throw .unmeasured("the package does not build:\n\(Fleet.Application.Break.Trial.tail(failed))") }
         }
 
-        private func keep(_ new: Log, onto kept: Log, of version: Swift.String, partly: Swift.Bool) throws(Fleet::Fleet.Error) {
+        private func keep(_ new: Log, onto kept: Log, beside known: Log, of version: Swift.String, partly: Swift.Bool) throws(Fleet::Fleet.Error) {
             try Fleet.Application.Compose.make("\(directory)/trees")
-            let merged = new.merged(onto: kept, partly: partly)
             for call in new.calls { Fleet.Application.Sweep.remove(self.call(call.invocation.module)) }
-            let left = Swift.Set(merged.calls.map(\.invocation.module))
-            for module in Swift.Set(kept.calls.map(\.invocation.module)).subtracting(left) {
-                Fleet.Application.Sweep.remove(call(module))
-                Fleet.Application.Sweep.remove(tree(module))
+            let current = new.merged(onto: Log(targets: kept.targets, calls: known.calls), partly: partly)
+            var all = new.merged(onto: known, partly: true)
+            let modules = Swift.Set(current.calls.map(\.invocation.module))
+            for call in all.calls where !modules.contains(call.invocation.module) {
+                guard try Self.isGone(call.invocation) else { continue }
+                all.calls.removeAll { $0.invocation.module == call.invocation.module }
+                Fleet.Application.Sweep.remove(self.call(call.invocation.module))
+                Fleet.Application.Sweep.remove(tree(call.invocation.module))
             }
-            try Fleet.Application.Compose.write(merged.text, at: log)
+            try Fleet.Application.Compose.write(all.text, at: self.known)
+            try Fleet.Application.Compose.write(current.text, at: log)
             try Fleet.Application.Compose.write(version, at: toolchain)
+        }
+
+        private static func isGone(_ invocation: Invocation) throws(Fleet::Fleet.Error) -> Swift.Bool {
+            guard let list = invocation.list, File.System.Stat.exists(at: try Fleet.Application.Compose.path(list)) else { return true }
+            for source in try invocation.sources() ?? [] where File.System.Stat.exists(at: try Fleet.Application.Compose.path(source)) { return false }
+            return true
         }
 
         func holds(_ invocation: Invocation) throws(Fleet::Fleet.Error) -> Swift.Bool {

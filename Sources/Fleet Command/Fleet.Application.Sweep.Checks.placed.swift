@@ -41,7 +41,7 @@
                 let head = heads[name] ?? .init(sha: "")
                 let commit = try head.commit(of: name)
                 let root = "\(folders.fleet)/\(name)"
-                if let kept = try listed?.lines(of: name, owner: head.owner, checks: Self.placed.map { ($0.rawValue, check($0)) }) {
+                if let kept = try listed?.lines(of: name, owner: head.owner, checks: Self.placed.map { ("\($0)", check($0)) }) {
                     for (method, line) in zip(Self.placed, kept) { try write(line.reused(at: commit), method, of: name) }
                     continue
                 }

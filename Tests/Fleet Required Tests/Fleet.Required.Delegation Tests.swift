@@ -87,6 +87,49 @@
             #expect(Fleet.Required.facts(in: "extension Element { \(declaration) }").first?.delegation != .forwarding)
         }
 
+        static func relayed(_ declaration: Swift.String) -> Fleet.Required.Delegation? {
+            Fleet.Required.facts(in: "extension Element { \(declaration) }").first?.delegation
+        }
+
+        @Test(arguments: [
+            "func encoded(padding: Padding = .included) -> String {\nspan.withUnsafeBufferPointer { buffer in\nunsafe Base32.string(buffer, padding: padding)\n}\n}",
+            "var isValid: Bool {\nBase32.isValid(wrapped)\n}",
+            "var isValid: Bool { Base32.Hex.isValid(self.wrapped) }",
+            "func callAsFunction<T>(_ value: T, padding: Padding = .included) -> String {\ncallAsFunction(RFC.`4648`.BigEndian(value), padding: padding)\n}",
+            "func encodedString(padding: Padding) -> String {\nString.base32.hex(self.map(Byte.init(bitPattern:)), padding: padding)\n}",
+            "init?(base64URLEncoded string: some StringProtocol, strictness: Strictness = .strict) {\nguard let decoded = Base64.URL.decode(string, strictness: strictness) else {\nreturn nil\n}\nself = decoded\n}",
+            "init?(_ string: Text) {\nguard let decoded = Base64.decode(string) else { return nil }\nself.init(decoded)\n}",
+            "subscript<T>(dynamicMember keyPath: KeyPath<String, T>) -> T {\nself.rawValue[keyPath: keyPath]\n}",
+        ])
+        func `a member that only hands its input to one other declaration forwards`(declaration: Swift.String) {
+            #expect(Self.relayed(declaration) == .forwarding)
+        }
+
+        @Test(arguments: [
+            "func encoded(padding: Padding) -> String {\nspan.withUnsafeBufferPointer { buffer in\nunsafe Base32.string(buffer, padding: .omitted)\n}\n}",
+            "func encoded(padding: Padding) -> String {\nspan.withUnsafeBufferPointer { buffer in\nunsafe Base32.string(buffer)\n}\n}",
+            "func encoded(padding: Padding) -> String {\nspan.map { buffer in\nBase32.string(buffer, padding: padding)\n}\n}",
+            "var isValid: Bool { Base32.isValid(wrapped, strictness: .lenient) }",
+            "var isValid: Bool { Base32.isCanonical(wrapped) }",
+            "var isValid: Bool { Base32.isValid(wrapped.lowercased()) }",
+            "var isValid: Bool { !Base32.isValid(wrapped) }",
+            "func callAsFunction<T>(_ value: T, padding: Padding) -> String {\ncallAsFunction(UInt8(value), padding: padding)\n}",
+            "func callAsFunction<T>(_ value: T, padding: Padding) -> String {\ncallAsFunction(BigEndian(value), padding: .omitted)\n}",
+            "func callAsFunction<T>(_ value: T, padding: Padding) -> String {\nencode(BigEndian(value), padding: padding)\n}",
+            "func encodedString(padding: Padding) -> String {\nString.base32(self.map(Byte.init(truncatingIfNeeded:)), padding: padding)\n}",
+            "func encodedString(padding: Padding) -> String {\nString.base32(self.map(Byte.init(bitPattern:)), padding: .omitted)\n}",
+            "init?(_ string: Text) {\nguard let decoded = Base64.decode(string, strictness: .strict) else { return nil }\nself = decoded\n}",
+            "init?(_ string: Text, strictness: Strictness) {\nguard let decoded = Base64.decode(string) else { return nil }\nself = decoded\n}",
+            "init?(width: Int, height: Int) {\nguard let size = Size.make(height, width) else { return nil }\nself = size\n}",
+            "init?(_ string: Text) {\nguard let decoded = Base64.decode(string), decoded.isEmpty else { return nil }\nself = decoded\n}",
+            "init?(_ string: Text) {\nguard let decoded = Base64.decode(string) else { return nil }\nself = decoded.reversed()\n}",
+            "subscript<T>(dynamicMember keyPath: KeyPath<String, T>) -> T {\nself.rawValue.lowercased()[keyPath: keyPath]\n}",
+            "subscript(index: Int) -> Character {\nself.rawValue[keyPath: index]\n}",
+        ])
+        func `a member that chooses, drops, swaps or checks something does not forward`(declaration: Swift.String) {
+            #expect(Self.relayed(declaration) != .forwarding)
+        }
+
         @Test(arguments: ["self.where { $0.owner.eq(member.owner) }", "self.where { $0.owner == member }", "filter { $0.owner.id == member.id }"])
         func `a one-line query filter on its one parameter filters`(body: Swift.String) {
             #expect(Self.delegation(body, "_ member: Member") == .filtering)

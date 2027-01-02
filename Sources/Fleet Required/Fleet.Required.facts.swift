@@ -127,7 +127,7 @@
                 Self.construction($0.statements, returning: node.signature.returnClause?.type, taking: node.signature.parameterClause.parameters)
             }
             var delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
-            if delegation == nil, Self.nests(node) { delegation = .forwarding }
+            if delegation == nil, Self.nests(node) || Self.relays(node) { delegation = .forwarding }
             let value = node.body.flatMap { Self.only($0.statements) }
             let parameters = node.signature.parameterClause.parameters
             let isStatic = node.modifiers.contains { $0.name.text == "static" || $0.name.text == "class" }
@@ -153,7 +153,7 @@
             let body: Fleet.Required.Fact.Body =
                 node.body.map { Self.stores($0.statements, taking: parameters) || Self.wraps($0.statements, taking: parameters) ? .assigning : .written } ?? .absent
             var delegation = node.body.flatMap { Self.delegation($0.statements, taking: node.signature.parameterClause.parameters) }
-            if delegation == nil, Self.nests(node) { delegation = .forwarding }
+            if delegation == nil, Self.nests(node) || Self.relays(node) { delegation = .forwarding }
             let keeping = node.body.flatMap { Self.keeping($0.statements, taking: node.signature.parameterClause.parameters) }
             let restatement = node.optionalMark == nil && node.signature.parameterClause.parameters.isEmpty ? node.body.flatMap { Self.restatement(storing: $0.statements) } : nil
             add(node.initKeyword, body, failable: node.optionalMark != nil, delegation: delegation, restatement: restatement, keeping: keeping)
@@ -168,7 +168,12 @@
         override func visit(_ node: SubscriptDeclSyntax) -> SyntaxVisitorContinueKind {
             record(node, name: node.subscriptKeyword, attributes: node.attributes)
             let accessors = Self.accessors(node.accessorBlock)
-            add(node.subscriptKeyword, accessors.written ? .written : .absent, settable: accessors.settable)
+            add(
+                node.subscriptKeyword,
+                accessors.written ? .written : .absent,
+                settable: accessors.settable,
+                delegation: Self.relays(node) ? .forwarding : nil
+            )
             return .skipChildren
         }
 
@@ -197,6 +202,7 @@
                     literal: value.map(Self.isLiteral) ?? false,
                     handover: getter.flatMap(Self.only).map { Self.handsOver($0, taking: []) } ?? false,
                     construction: construction,
+                    delegation: getter.map { Self.relays($0, called: Self.plain(pattern.identifier)) } == true ? .forwarding : nil,
                     handed: value.flatMap(Self.handed),
                     restatement: (isStatic || isGlobal) && !accessors.settable ? value.flatMap { Self.restatement($0, of: Self.plain(pattern.identifier)) } : nil,
                     keeping: isStatic && binding.accessorBlock == nil && value.map(Self.isList) == true ? .list : nil,

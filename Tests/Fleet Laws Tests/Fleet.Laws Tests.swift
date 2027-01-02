@@ -271,6 +271,46 @@
         }
 
         @Test
+        func `a law may name a protocol through a public typealias that a dependency declares`() {
+            let dependency = "public enum `Tik Tok` {}\npublic typealias TikTok = `Tik Tok`\n"
+            let library = """
+                extension `Tik Tok` { public enum OAuth {} }
+
+                extension `Tik Tok`.OAuth {
+                    @Interface(.concrete)
+                    public struct API: API.Interface { public protocol Interface { func read() -> Int } }
+                }
+
+                extension TikTok {
+                    @Interface(.concrete)
+                    public struct Client: Client.Interface { public protocol Interface { var oauth: TikTok.OAuth.API { get } } }
+                }
+                """
+            let support = "extension `Tik Tok`.Laws { public static func reads(_ client: TikTok.Client) -> Bool { true } }"
+            func laws(_ dependencies: [Fleet.Laws.Source]) -> Fleet.Laws {
+                .init(supports: [(Self.path("Laws.swift"), support)], libraries: [(Self.path("Tik Tok.swift"), library)], dependencies: dependencies)
+            }
+            let known = laws([(Self.path("TikTok.swift"), dependency)])
+            #expect(known.protocols.map(\.name) == ["Tik Tok.Client.Interface", "Tik Tok.OAuth.API.Interface"])
+            #expect(known.functions.map(\.protocols) == [["Tik Tok.Client.Interface", "Tik Tok.OAuth.API.Interface"]])
+            #expect(laws([]).functions.map(\.protocols) != known.functions.map(\.protocols))
+        }
+
+        @Test
+        func `an alias of a dependency is not followed where it is private or the package declares the name`() {
+            let library = "public enum Room { public protocol Door { func open() } }\npublic enum Hall {}"
+            let support = "extension Room.Laws { public static func opens(_ door: some Hall.Door) -> Bool { true } }"
+            for dependency in ["public typealias Hall = Room", "typealias Hall = Room"] {
+                let laws = Fleet.Laws(
+                    supports: [(Self.path("Laws.swift"), support)],
+                    libraries: [(Self.path("Room.swift"), library)],
+                    dependencies: [(Self.path("Hall.swift"), dependency)]
+                )
+                #expect(laws.functions.map(\.protocols) == [[]])
+            }
+        }
+
+        @Test
         func `the laws of a protocol are those that name it`() throws {
             let laws = Self.laws([Self.count, Self.store].joined(separator: "\n"))
             let ledger = try #require(laws.protocols.first)

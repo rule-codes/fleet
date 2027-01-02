@@ -12,12 +12,16 @@
             var refinements: [[Swift.String]: [Reference]] = [:]
             var aliases: [[Swift.String]: [Reference]] = [:]
             var bounds: [[Swift.String]: [Reference]] = [:]
+            var declared: Swift.Set<[Swift.String]> = []
+            var imported: [[Swift.String]: [Swift.String]] = [:]
         }
     }
 
     extension Fleet.Laws.Names {
-        init(_ files: [Fleet.Laws.Visitor], types: Source::Source.Swift.Types) {
+        init(_ files: [Fleet.Laws.Visitor], dependencies: [Fleet.Laws.Visitor], types: Source::Source.Swift.Types) {
             self.init(types: types)
+            declared = Swift.Set(files.flatMap(\.declared))
+            for alias in dependencies.flatMap(\.aliases) where alias.isPublic && imported[alias.path] == nil { imported[alias.path] = alias.named }
             for file in files {
                 for alias in file.aliases { aliases[alias.path, default: []] += alias.targets }
                 for bound in file.bounds { bounds[canonical(bound.path), default: []] += bound.references }
@@ -73,7 +77,31 @@
         }
 
         func canonical(_ path: [Swift.String]) -> [Swift.String] {
-            types.canonical(path.joined(separator: ".")).split(separator: ".").map(Swift.String.init)
+            var path = local(path)
+            for _ in 0..<8 {
+                guard let followed = followed(path) else { break }
+                path = local(followed)
+            }
+            return path
+        }
+
+        func local(_ path: [Swift.String]) -> [Swift.String] {
+            types.canonical(path.joined(separator: ".")).split(separator: ".").map { $0.filter { $0 != "`" } }
+        }
+
+        func followed(_ path: [Swift.String]) -> [Swift.String]? {
+            for index in path.indices {
+                let prefix = Swift.Array(path.prefix(index + 1))
+                guard !declared.contains(prefix), let target = imported[prefix], let first = target.first, !target.starts(with: prefix) else { continue }
+                var scope = Swift.Array(prefix.dropLast())
+                while !scope.isEmpty, !holds(scope + [first]) { scope.removeLast() }
+                return scope + target + path.dropFirst(index + 1)
+            }
+            return nil
+        }
+
+        func holds(_ path: [Swift.String]) -> Swift.Bool {
+            imported[path] != nil || declared.contains { $0.starts(with: path) }
         }
 
         func known(_ reference: Fleet.Laws.Reference) -> [Swift.String]? {

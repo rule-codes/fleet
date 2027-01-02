@@ -22,6 +22,7 @@
             let own = path + [Self.plain(name)]
             let isAnswered = Self.has("Interface", attributes)
             let answered: [Fleet.Laws.Reference] = isAnswered ? [.init(path: ["Interface"], scope: own)] : []
+            declared.append(own)
             bounds.append((own, Self.references(in: parameters, scope: own) + Self.references(in: clause, scope: own) + answered))
             scopes.append(.init(text: name.text, path: [Self.plain(name)], references: [], isPublic: false, isHidden: Self.isHidden(attributes), isAnswered: isAnswered))
             return .visitChildren

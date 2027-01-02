@@ -49,7 +49,8 @@
                     the types it names or stands in, or when it takes the @Interface type that answers for the protocol, \
                     itself or in a stored property of a Test Support type, and with it the protocols of the @Interface types that its \
                     Interface protocol requires as properties, and theirs; a law of a protocol that refines it is not one, because not \
-                    every conforming type can run it. A law function ran when the tests executed it, by the record rule \
+                    every conforming type can run it. A type written through a public typealias of a dependency is the \
+                    type it names. A law function ran when the tests executed it, by the record rule \
                     codes coverage reads; one under a platform condition that does not hold here is absent and not \
                     judged. With --built it reads the record rule codes coverage left in the build directory and runs \
                     no test. It prints each protocol without a law function and each law function no test runs, with \
@@ -102,7 +103,8 @@
             guard let package = manifest.name else { throw .configuration("Package.swift names no package") }
             let supports = Fleet::Fleet.Readme.Manifest(text).supports
             let sources = try Self.sources(under: supports)
-            let laws = Fleet::Fleet.Laws(supports: sources, libraries: try Self.sources(under: manifest.libraries.map(\.path.description)))
+            let libraries = try Self.sources(under: manifest.libraries.map(\.path.description))
+            var laws = Fleet::Fleet.Laws(supports: sources, libraries: libraries)
             var measured: [Test::Test.Coverage.Function] = []
             var absent: Swift.Set<Swift.String> = []
             if !laws.protocols.isEmpty, !laws.functions.isEmpty {
@@ -113,6 +115,12 @@
                 guard !read.exports.isEmpty else { throw .unmeasured("the tests gave no coverage record") }
                 measured = Test::Test.Coverage.Export(read.exports)
                     .functions(root: root, libraries: supports.map { (target: $0, directory: "\(root)/\($0)") })
+                let scratch = build.hasPrefix("/") ? build : "\(root)/\(build)"
+                laws = Fleet::Fleet.Laws(
+                    supports: sources,
+                    libraries: libraries,
+                    dependencies: try Self.dependencies(in: ["\(scratch)/checkouts", "\(scratch)/tests/checkouts"])
+                )
                 let traits = Swift.Set(manifest.traits)
                 let declared = sources.flatMap { Source::Source.Swift.declarations(in: $0.text, traits: traits) }
                 absent = Swift.Set(try await Fleet.Application.Coverage.absent(["": declared], scratch: "\(build)/laws").values.joined())
@@ -175,6 +183,24 @@
                     ("never executed", .number(verdict.unrun.count)), ("absent", .number(verdict.absent.count)),
                 ]).serialize()
             )
+        }
+
+        static func dependencies(in folders: [Swift.String]) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Laws.Source] {
+            var sources: [Fleet::Fleet.Laws.Source] = []
+            for folder in folders where File.System.Stat.exists(at: try Fleet.Application.Compose.path(folder)) {
+                for checkout in try Fleet.Application.Sweep.Graph.entries(of: folder).sorted() {
+                    let directory = "\(folder)/\(checkout)/Sources"
+                    guard File.System.Stat.exists(at: try Fleet.Application.Compose.path(directory)) else { continue }
+                    for file in try Fleet.Application.Allocations.swiftFiles(under: directory) {
+                        let text = try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file))
+                        guard let path = Git.Path(rawValue: "\(checkout)/Sources\(file.dropFirst(directory.count))") else {
+                            throw .configuration("\(file) is no path inside \(directory)")
+                        }
+                        sources.append((path, text))
+                    }
+                }
+            }
+            return sources
         }
 
         static func sources(under directories: [Swift.String]) throws(Fleet::Fleet.Error) -> [Fleet::Fleet.Laws.Source] {

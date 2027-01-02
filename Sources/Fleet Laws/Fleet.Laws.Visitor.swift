@@ -11,7 +11,7 @@
         final class Visitor: SyntaxVisitor {
             typealias Found = (function: Function, references: [Reference], owner: [Swift.String])
             typealias Declared = (path: [Swift.String], line: Swift.Int, isOpen: Swift.Bool, isRequiring: Swift.Bool, refinements: [Reference])
-            typealias Alias = (path: [Swift.String], targets: [Reference], isPublic: Swift.Bool)
+            typealias Alias = (path: [Swift.String], targets: [Reference], named: [Swift.String]?, isPublic: Swift.Bool)
             typealias Bound = (path: [Swift.String], references: [Reference])
 
             let file: Git.Path
@@ -21,6 +21,7 @@
             var protocols: [Declared] = []
             var aliases: [Alias] = []
             var bounds: [Bound] = []
+            var declared: [[Swift.String]] = []
             var scopes: [Scope] = []
 
             init(file: Git.Path, isSupport: Swift.Bool, tree: SourceFileSyntax) {
@@ -74,6 +75,7 @@
             override func visit(_ node: ProtocolDeclSyntax) -> SyntaxVisitorContinueKind {
                 let isHidden = Self.isHidden(node.attributes) || scopes.contains(where: \.isHidden)
                 let own = path + [Self.plain(node.name)]
+                declared.append(own)
                 protocols.append(
                     (own, line(of: Syntax(node.name)), isShown(node.modifiers) && !isHidden, Self.isRequiring(node.memberBlock.members), refinements(of: node, scope: path))
                 )
@@ -82,7 +84,8 @@
             }
 
             override func visit(_ node: TypeAliasDeclSyntax) -> SyntaxVisitorContinueKind {
-                aliases.append((path + [Self.plain(node.name)], Self.references(in: node.initializer.value, scope: path), isShown(node.modifiers)))
+                let value = node.initializer.value
+                aliases.append((path + [Self.plain(node.name)], Self.references(in: value, scope: path), Self.path(of: value), isShown(node.modifiers)))
                 return .skipChildren
             }
 

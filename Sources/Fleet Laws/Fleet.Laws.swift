@@ -22,11 +22,15 @@
     extension Fleet.Laws {
         package typealias Source = (file: Git.Path, text: Swift.String)
 
-        package init(supports: [Source], libraries: [Source] = []) {
+        package init(supports: [Source], libraries: [Source] = [], dependencies: [Source] = []) {
             let supporting = supports.map { Visitor.read($0, isSupport: true) }
             var types = Source::Source.Swift.Types()
             for source in supports + libraries { types.merge(Source::Source.Swift.types(in: source.text)) }
-            let names = Names(supporting + libraries.map { Visitor.read($0, isSupport: false) }, types: types)
+            let names = Names(
+                supporting + libraries.map { Visitor.read($0, isSupport: false) },
+                dependencies: dependencies.filter { $0.text.contains("typealias") }.map { Visitor.read($0, isSupport: false) },
+                types: types
+            )
             let functions = supporting.flatMap(\.functions).map { found in
                 var function = found.function
                 function.protocols = names.protocols(of: found).sorted()

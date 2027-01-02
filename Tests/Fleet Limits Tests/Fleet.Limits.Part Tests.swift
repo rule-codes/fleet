@@ -16,17 +16,21 @@
             #expect(Fleet.Limits.Part(index: index, count: count) == nil)
         }
 
-        @Test func `a part names the last digits of the lines it runs`() throws {
-            #expect(try #require(Fleet.Limits.Part("2/3")).arguments == ["--filter", ":[0-9]*[147]:[0-9]+$"])
-            #expect(try #require(Fleet.Limits.Part("1/3")).arguments == ["--skip", ":[0-9]*[147]:[0-9]+$", "--skip", ":[0-9]*[258]:[0-9]+$"])
+        @Test func `a part names the lengths of the file names it runs`() throws {
+            #expect(try #require(Fleet.Limits.Part("2/3")).arguments == ["--filter", "/([^/]{3})*[^/]{1}:[0-9]+:[0-9]+$"])
+            #expect(
+                try #require(Fleet.Limits.Part("1/3")).arguments
+                    == ["--skip", "/([^/]{3})*[^/]{1}:[0-9]+:[0-9]+$", "--skip", "/([^/]{3})*[^/]{2}:[0-9]+:[0-9]+$"]
+            )
         }
 
         @Test func `one part of one filters nothing`() throws {
             #expect(try #require(Fleet.Limits.Part(index: 1, count: 1)).arguments == [])
         }
 
-        @Test(arguments: [2, 3, 7, 10]) func `the parts together run each test once, and the first runs one whose name gives no line`(count: Int) throws {
-            let tests = (1...40).map { "A_Tests.S/`one: 2`()/A Tests.swift:\($0):6" } + ["A_Tests.Case/testOne"]
+        @Test(arguments: [2, 3, 7, 10]) func `the parts together run each test once, the tests of a file together, and the first runs one whose name gives no file`(count: Int) throws {
+            let files = (1...20).map { "\(String(repeating: "A", count: $0)) Tests.swift" }
+            let tests = files.flatMap { file in (1...12).map { "A_Tests.S/`one/b: 2`()/\(file):\($0):6" } } + ["A_Tests.Case/testOne"]
             var runs: [String: [Int]] = [:]
             for index in 1...count {
                 let arguments = try #require(Fleet.Limits.Part(index: index, count: count)).arguments
@@ -38,6 +42,8 @@
             }
             #expect(tests.allSatisfy { runs[$0]?.count == 1 })
             #expect(runs["A_Tests.Case/testOne"] == [1])
+            for file in files { #expect(Set(tests.filter { $0.contains("/\(file):") }.map { runs[$0] }).count == 1) }
+            #expect(Set(runs.values.joined()) == Set(1...count))
         }
     }
 #endif

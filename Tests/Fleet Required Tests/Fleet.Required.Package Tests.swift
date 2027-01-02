@@ -299,6 +299,58 @@
             )
         }
 
+        static func rawChecked(_ other: Swift.String) -> [Swift.String] {
+            said(
+                report(
+                    [
+                        file: """
+                        struct A {
+                            let rawValue: String
+                            init?(rawValue: String) { guard f(rawValue) else { return nil }; self.rawValue = rawValue }
+                            \(other)
+                        }
+                        """
+                    ],
+                    [
+                        symbol("s:3Kit1AV", "struct", "A", line: 1), symbol("s:3Kit1AV8rawValue", "property", "A.rawValue", line: 2),
+                        symbol("s:3Kit1AVraw", "init", "A.init(rawValue:)", line: 3),
+                    ],
+                    [
+                        of("s:3Kit1AV8rawValue", "s:3Kit1AV"), of("s:3Kit1AVraw", "s:3Kit1AV"),
+                        conforms("s:3Kit1AV", "s:SY", "Swift.RawRepresentable"),
+                    ],
+                    laws: .init(requirements: ["s:SY": ["rawValue", "init(rawValue:)"]])
+                )
+            )
+        }
+
+        @Test func `a checked raw value that is stored unchanged owes its refusal and no round trip`() {
+            #expect(Self.rawChecked("") == ["A.init(rawValue:) | example | ", "A.init(rawValue:) | refusal | give it an input it refuses and expect nil"])
+        }
+
+        @Test func `a checked raw value that another initializer can pass by still owes its round trip`() {
+            #expect(Self.rawChecked("init(_ text: String) { self.rawValue = text }").contains { $0.contains("round trip") })
+        }
+
+        static func routed(_ body: Swift.String) -> [Swift.String] {
+            said(
+                report(
+                    [file: "extension A {\n    static var route: HTTP.Route<Input> { \(body) }\n}"],
+                    [symbol("s:3Kit1AV5route", "type.property", "A.route", line: 2)],
+                    [of("s:3Kit1AV5route", "s:3Kit1AV"), conforms("s:3Kit1AV", "s:4Http6RoutedP", "HTTP.Routed")],
+                    laws: .init(suites: ["law": ["s:4Http6RoutedP"]], requirements: ["s:4Http6RoutedP": ["route"]])
+                )
+            )
+        }
+
+        @Test func `a route that the builder reads and prints from one description owes no law`() {
+            #expect(Self.routed(".get; \"a\"") == [])
+        }
+
+        @Test func `a route with a reader of its own owes its law`() {
+            #expect(Self.routed(".get; Reader()") == ["A: HTTP.Routed | law |  of HTTP.Routed for A"])
+        }
+
         static func constant(_ name: Swift.String, _ value: Swift.String, isProduct: Swift.Bool = false) -> [Swift.String] {
             let symbols = [Self.symbol("s:3Kit1AV1a", "type.property", "A.\(name)", line: 2)]
             let source = [Self.file: "extension A {\n    static let \(name) = \(value)\n}"]

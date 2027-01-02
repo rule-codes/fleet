@@ -32,6 +32,30 @@
             #expect(Self.bodies("struct A { init(\(parameters)) { \(body) } }") == ["init": .written])
         }
 
+        static func parts(_ body: Swift.String, typed type: Swift.String = "HTTP.Route<Input>") -> [[Swift.String]?] {
+            Fleet.Required.facts(in: "extension A { static var route: \(type) { \(body) } }").map(\.parts)
+        }
+
+        @Test(arguments: [
+            (".get; \"entries\"; HTTP.Query.Field<B>.Optional(\"before\")", ["HTTP.Query.Field.Optional"]),
+            ("HTTP.Method.get; \\.id", []), ("method; segments; HTTP.Body.json(Input.Field.self)", ["HTTP.Body.json"]),
+        ])
+        func `a route of the builder's own parts names what it builds`(body: Swift.String, parts: [Swift.String]) {
+            #expect(Self.parts(body) == [parts])
+        }
+
+        @Test(arguments: [
+            ".get; Package.Packaged()", "HTTP.Body.json(Coder())", "HTTP.Query.form(B.self, allowing: .all)", "coded",
+            "return HTTP.Route(Whole())", "HTTP.Body.coded { $0 }", "HTTP.Route(read).map(B())",
+        ])
+        func `a route with a part of its own names none`(body: Swift.String) {
+            #expect(Self.parts(body) == [nil])
+        }
+
+        @Test func `only a route of the route type is read as one`() {
+            #expect(Self.parts(".get", typed: "B.Route") == [nil])
+        }
+
         @Test(arguments: [
             ("var a: B.Type { B.self }", ["B"]), ("static var a: B.C.Type { get { B.C<Int>.self } }", ["B", "C"]), ("static let a = B.self", ["B"]),
         ])

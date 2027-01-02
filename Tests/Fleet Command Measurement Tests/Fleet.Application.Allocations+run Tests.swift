@@ -13,7 +13,6 @@
     import Source
     import Source_Swift
     import Tagged
-    import Standard_Library_Extensions_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -191,6 +190,42 @@
             """,
         ]
 
+        static let single = """
+            // swift-tools-version: 6.4
+
+            import PackageDescription
+
+            let package = Package(
+                name: "gate",
+                platforms: [.macOS(.v27)],
+                products: [.library(name: "Gate", targets: ["Gate"])],
+                targets: [.target(name: "Gate")],
+                swiftLanguageModes: [.v6]
+            )
+
+            """
+
+        static let blocking = """
+            import Synchronization
+
+            public final class Gate: Sendable {
+                let stops = Atomic<Int>(0)
+
+                public init() {}
+
+                /// Ends each run that started before it.
+                public func stop() {
+                    stops.add(1, ordering: .releasing)
+                }
+
+                /// Runs until another thread calls `stop()`.
+                public func run() {
+                    let seen = stops.load(ordering: .acquiring)
+                    while stops.load(ordering: .acquiring) == seen {}
+                }
+            }
+            """
+
         static let typed = [
             "Package.swift": """
             // swift-tools-version: 6.4
@@ -292,7 +327,30 @@
             #expect(failures.contains("the hand-written counted call \"Gate.kept() waits before it is counted\" timed out"), "\(failures)")
         }
 
-        @Test(.hang)
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
+        func `a count run of a package with a call that blocks until stopped ends, and reports that call as timed out`() async throws {
+            let root = Self.root()
+            defer { Fleet.Application.Sweep.remove(root) }
+            let build = try #require(Fleet.Application.Allocations.Built.directory)
+            let (checkout, scratch) = try await Self.committed(
+                ["Package.swift": Self.single, "Sources/Gate/Gate.swift": Self.blocking],
+                under: root,
+                building: build
+            )
+
+            let command = Fleet.Application.Allocations(build: build, count: true, path: checkout, limit: 5)
+            var (source, countings) = try command.gathered()
+            let settled = try await command.settled(&countings, source: &source, scratch: scratch)
+            guard case .ran = settled else {
+                Issue.record("the count run did not run to its end: \(settled)")
+                return
+            }
+            let uncounted = countings.flatMap(\.uncounted)
+            #expect(uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Source::Source.Swift.Plan.Refusal.timedOut })
+            #expect(countings.flatMap(\.results).contains { $0.call == "Gate.stop()" })
+        }
+
+        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
         func `what the first instantiation of a generic call allocates is not counted`() async throws {
             let root = Self.root()
             defer { Fleet.Application.Sweep.remove(root) }

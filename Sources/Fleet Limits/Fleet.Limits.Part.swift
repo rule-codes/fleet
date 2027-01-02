@@ -28,8 +28,7 @@
         }
 
         private func pattern(_ index: Swift.Int) -> Swift.String {
-            let digits = (0..<10).filter { $0 % count == index - 1 }.map(Swift.String.init).joined()
-            return ":[0-9]*[\(digits)]:[0-9]+$"
+            "/([^/]{\(count)})*[^/]{\(index - 1)}:[0-9]+:[0-9]+$"
         }
     }
 #endif

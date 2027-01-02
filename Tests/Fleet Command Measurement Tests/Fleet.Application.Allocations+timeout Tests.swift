@@ -192,56 +192,5 @@
             #expect(counting.plan.values.contains { $0.expression.contains("count: 32") })
             #expect(counting.plan.calls.contains { $0.declaration == "Kit.read(_:)" })
         }
-
-        @Test(.timeLimit(.minutes(30)), .bug("https://github.com/rule-codes/Issues/issues/448"))
-        func `a count run of a package with a call that blocks until stopped ends, and reports that call as timed out`() async throws {
-            let root = "/tmp/rule-allocations-timeout-\(Swift.UInt.random(in: 0...Swift.UInt.max))"
-            defer { Fleet.Application.Sweep.remove(root) }
-            let checkout = "\(root)/gate"
-            try Fleet.Application.Allocations.create("\(checkout)/Sources/Gate")
-            let manifest = """
-                // swift-tools-version: 6.4
-
-                import PackageDescription
-
-                let package = Package(
-                    name: "gate",
-                    platforms: [.macOS(.v27)],
-                    products: [.library(name: "Gate", targets: ["Gate"])],
-                    targets: [.target(name: "Gate")],
-                    swiftLanguageModes: [.v6]
-                )
-
-                """
-            try Fleet.Application.Rename.write(manifest, to: Fleet.Application.Compose.path("\(checkout)/Package.swift"))
-            try Fleet.Application.Rename.write(Self.gate, to: Fleet.Application.Compose.path("\(checkout)/Sources/Gate/Gate.swift"))
-
-            for step in [
-                ["git", "-C", checkout, "init", "--initial-branch=main"],
-                ["git", "-C", checkout, "add", "."],
-                ["git", "-C", checkout, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--message=gate"],
-            ] {
-                let run = try await Fleet.Application.Sweep.Lint.run(step)
-                #expect(run.code == 0, "\(step): \(run.err)")
-            }
-            let scratch = "\(root)/build/allocations"
-            try Fleet.Application.Allocations.create("\(scratch)/.swiftpm/configuration")
-            let mirrors = """
-                {"object":[{"original":"https://github.com/rule-codes/gate","mirror":"\(checkout)"}],"version":1}
-                """
-            try Fleet.Application.Rename.write(mirrors, to: Fleet.Application.Compose.path("\(scratch)/.swiftpm/configuration/mirrors.json"))
-
-            let command = Fleet.Application.Allocations(build: "\(root)/build", count: true, path: checkout, limit: 5)
-            var (source, countings) = try command.gathered()
-            let settled = try await command.settled(&countings, source: &source, scratch: scratch)
-
-            guard case .ran = settled else {
-                Issue.record("the count run did not run to its end: \(settled)")
-                return
-            }
-            let uncounted = countings.flatMap(\.uncounted)
-            #expect(uncounted.contains { $0.declaration == "Gate.run()" && $0.reason == Source::Source.Swift.Plan.Refusal.timedOut })
-            #expect(countings.flatMap(\.results).contains { $0.call == "Gate.stop()" })
-        }
     }
 #endif

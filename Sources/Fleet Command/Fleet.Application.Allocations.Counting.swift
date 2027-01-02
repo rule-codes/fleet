@@ -1,4 +1,5 @@
 #if Command
+    internal import Cardinal
     internal import Source
     internal import Source_Identity
     internal import Source_Swift
@@ -249,7 +250,7 @@
                     let judged = Benchmark.Suite.Growth.judged(
                         together: together,
                         alone: (alone[call.declaration] ?? []).compactMap { grown[$0.test] },
-                        of: call.inputs
+                        of: Cardinal(Swift.UInt(Swift.max(0, call.inputs)))
                     )
                 else { return nil }
                 return (call.declaration, judged.small, judged.large, judged.product)

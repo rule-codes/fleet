@@ -1,4 +1,6 @@
 #if Command
+    import Cardinal
+    import Text
     import Fleet
     import Fleet_Coverage
     import Path
@@ -12,7 +14,7 @@
             _ mangled: Swift.String,
             target: Swift.String = "Kit",
             file: Path::Path = "Sources/Kit/Kit.swift",
-            count: Swift.Int
+            count: Cardinal
         ) -> Test::Test.Coverage.Function {
             .init(target: target, mangled: mangled, file: file, line: 1, count: count)
         }

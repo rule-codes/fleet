@@ -1,4 +1,7 @@
 #if Command
+    internal import Cardinal
+    internal import Tagged
+    internal import Text
     import Test_Coverage
     internal import Git
     internal import Fleet
@@ -98,7 +101,7 @@
                         name: (scopes.map(\.text) + ["\(node.name.text)(\(labels))"]).joined(separator: "."),
                         file: file,
                         line: line(of: Syntax(node.name)),
-                        body: body.map { .init(line: $0.line, column: $0.column) }
+                        body: body.map { .init(line: .init(Swift.UInt($0.line)), column: .init(Cardinal(Swift.UInt($0.column)))) }
                     )
                     let references =
                         Self.references(in: node.genericParameterClause, scope: path)

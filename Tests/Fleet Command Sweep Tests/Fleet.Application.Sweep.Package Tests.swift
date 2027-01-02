@@ -305,19 +305,26 @@
                 unread["README.md"] = "# b\n\n## Install\n\n- `.package(url: \"https://github.com/rule-codes/b.git\", branch: \"main\")`\n- `.product(name: \"B\", package: \"b\")`\n"
                 var bare = Self.library("e", taking: right)
                 bare["README.md"] = "# e\n"
+                var stale = Self.library("f", taking: "branch: \"main\"")
+                stale["Package.swift"] = stale["Package.swift"]?.replacing(
+                    "targets: [\"F\"])],",
+                    with: "targets: [\"F\"]), .library(name: \"F Test Support\", targets: [\"F\"])],"
+                )
                 try Self.packages(
                     [
                         "a": Self.library("a", taking: right), "b": unread, "c": Self.library("c", taking: "exact: \"0.5.0\""),
-                        "d": Self.library("d", taking: right, source: "#if !Extra\n#error(\"taken without its trait\")\n#endif\n"), "e": bare,
+                        "d": Self.library("d", taking: right, source: "#if !Extra\n#error(\"taken without its trait\")\n#endif\n"), "e": bare, "f": stale,
                     ],
                     in: work
                 )
                 var run = try Run(.init(platform: "fetch", part: "fetch-01", work: work, deadline: 1800))
                 try await run.go()
                 let results = Swift.Dictionary(uniqueKeysWithValues: run.results.map { ($0.name, $0) })
-                #expect(results.mapValues(\.state) == ["a": .green, "b": .red, "c": .red, "d": .green, "e": .red], "\(results.mapValues(\.detail))")
+                #expect(results.mapValues(\.state) == ["a": .green, "b": .red, "c": .red, "d": .green, "e": .red, "f": .red], "\(results.mapValues(\.detail))")
                 #expect(results["a"]?.untested?.contains("takes it by its version") == true)
-                #expect(results["b"]?.detail.contains("the README's line names no version: .package(url: \"https://github.com/rule-codes/b.git\", branch: \"main\")") == true)
+                for name in ["b", "f"] {
+                    #expect(results[name]?.detail.contains("the install lines of the README of rule-codes/\(name) are not those `rule codes readme` writes") == true)
+                }
                 #expect(results["c"]?.detail.contains("0.5.0") == true)
                 #expect(results["e"]?.detail.contains("the README has no line a user can copy to take the package") == true)
                 #expect(try Fleet.Composition.text(at: File.Path("\(work)/first/d.project/Sources/First/main.swift")) == "import D\n\nprint(\"built\")\n")

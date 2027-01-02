@@ -14,8 +14,17 @@
 
         mutating func take(_ name: Swift.String, from checkout: Swift.String, since t0: Swift.ContinuousClock.Instant) throws(Fleet::Fleet.Error) -> Swift.Bool {
             do throws(Fleet::Fleet.Error) {
-                let step = try Fleet::Fleet.Readme.Step(readme: try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(checkout)/README.md")))
-                guard step.takesVersion else { throw .configuration("the README's line names no version: \(step.package)") }
+                let readme = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(checkout)/README.md"))
+                let step = try Fleet::Fleet.Readme.Step(readme: readme)
+                guard step.takesVersion else {
+                    _ = try Fleet::Fleet.Readme.released(
+                        readme,
+                        as: try Fleet.Application.Sweep.Form.release(checkout) { release throws(Sweep::Sweep.Release.Error) in try release.version(of: name) },
+                        repository: .init(owner: heads[name]?.owner ?? Fleet::Fleet.organization, name: name),
+                        manifest: .init(try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(checkout)/Package.swift")))
+                    )
+                    throw .configuration("the README's line names no version: \(step.package)")
+                }
                 let program = try Fleet.Application.Release.Try.program(taking: [(step, checkout)])
                 try lay([step], as: name, program: program)
                 taken[name] = step

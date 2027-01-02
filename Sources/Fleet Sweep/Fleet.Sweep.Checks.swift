@@ -34,6 +34,7 @@
                     package = said
                     continue
                 }
+                guard Swift.String(said["state"] as JSON?) != "reason that does not count" else { continue }
                 do throws(JSON.Error) {
                     lines.append(try .init(json: said))
                 } catch {

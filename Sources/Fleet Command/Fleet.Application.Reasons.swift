@@ -30,7 +30,9 @@
             With --json, traps, waivers and break print one line for each place that can have a reason, whatever its \
             list, with state place, check, place, digest, list, file, line and the code the reason speaks of, and shared \
             where another place has the same digest; then each reason that does not count; and last the number of places, \
-            in all and per list, and of the reasons that count and that do not. census report makes of these lines the \
+            in all and per list, and of the reasons that count and that do not. allocations --count gives these on the \
+            line of each declaration not counted that a reason can speak of, with state, check, place, digest, list and \
+            code, without file and line, and the numbers on the package's line. census report makes of these lines the \
             record that census joins the stated reasons with.
             """
 
@@ -81,15 +83,19 @@
             _ check: Swift.String,
             list: Swift.String,
             at place: Source::Source.Identity,
-            file: Swift.String,
-            line: Swift.Int,
+            file: Swift.String? = nil,
+            line: Swift.Int? = nil,
             code: Swift.String,
             shared: Swift.Set<Source::Source.Identity>
         ) -> [(Swift.String, JSON)] {
-            [
+            var fields: [(Swift.String, JSON)] = [
                 ("state", .string("place")), ("check", .string(check)), ("place", .string(place.name)), ("digest", .string(place.digest.description)),
-                ("list", .string(list)), ("file", .string(file)), ("line", .number(line)), ("code", .string(code)),
-            ] + (shared.contains(place) ? [("shared", JSON.bool(true))] : [])
+                ("list", .string(list)),
+            ]
+            if let file { fields.append(("file", .string(file))) }
+            if let line { fields.append(("line", .number(line))) }
+            fields.append(("code", .string(code)))
+            return fields + (shared.contains(place) ? [("shared", JSON.bool(true))] : [])
         }
 
         static func closing(_ lists: [Swift.String], _ judged: Fleet::Fleet.Reason.Judged) -> [(Swift.String, JSON)] {

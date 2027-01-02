@@ -6,6 +6,7 @@
 
     #if os(macOS)
         import Darwin
+        import MachO
     #endif
 
     extension Fleet.Application.Sweep {

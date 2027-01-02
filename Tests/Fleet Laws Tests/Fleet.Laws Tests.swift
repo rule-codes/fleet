@@ -159,6 +159,26 @@
         }
 
         @Test
+        func `a contract that refines a covered one, or that no covered one requires, stays without a law`() {
+            let library = """
+                public enum Room {}
+
+                extension Room {
+                    @Interface(.concrete)
+                    public struct API: API.Interface { public protocol Interface { func read() -> Int } }
+
+                    @Interface(.concrete)
+                    public struct Uploads: Uploads.Interface { public protocol Interface { func upload() } }
+
+                    public protocol Refined: Room.API.Interface {}
+                }
+                """
+            let support = "extension Room.Laws { public static func reads(_ api: Room.API) -> Bool { true } }"
+            let laws = Fleet.Laws(supports: [(Self.path("Room.Laws.swift"), support)], libraries: [(Self.path("Room.swift"), library)])
+            #expect(Fleet.Laws.Verdict(laws) { _ in true }.lawless.map(\.name) == ["Room.Refined", "Room.Uploads.Interface"])
+        }
+
+        @Test
         func `a function is a law where it answers violations, or is static and answers Bool inside Laws`() {
             let support = """
                 extension Feed.Laws {

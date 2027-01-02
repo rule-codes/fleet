@@ -46,14 +46,14 @@
             return Swift.String(file[..<end.lowerBound].dropFirst(prefix.count))
         }
 
-        func key(of name: Swift.String, check: Swift.String) -> Swift.String? {
-            Fleet::Fleet.Sweep.Subject(name, in: measuring.graph).map {
+        func key(of name: Swift.String, as kind: Swift.String, check: Swift.String) -> Swift.String? {
+            measuring.subject(of: name, for: .init(rawValue: kind)).map {
                 listing.list.key(of: $0, compiler: measuring.compiler, machine: measuring.machine, check: check)
             }
         }
 
         func line(_ kind: Swift.String, of name: Swift.String, owner: Swift.String, check: Swift.String) -> Sweep::Sweep.List.Kept.Line? {
-            key(of: name, check: check).flatMap { kept[kind]?.line($0, of: .init(owner: owner, name: name)) }
+            key(of: name, as: kind, check: check).flatMap { kept[kind]?.line($0, of: .init(owner: owner, name: name)) }
         }
 
         func lines(
@@ -76,7 +76,7 @@
         ) throws(Fleet::Fleet.Error) {
             let held = listing.list.held(line)
             guard ["green", "red", "excepted", "offplatform", "empty"].contains(Swift.String(held["state"])) || Swift.Bool(held["measured"]) == true,
-                let key = key(of: name, check: check)
+                let key = key(of: name, as: kind, check: check)
             else { return }
             try write(.init(key: key, repository: .init(owner: owner, name: name), line: line), as: kind)
         }
@@ -104,7 +104,7 @@
         func keep(_ result: Sweep::Sweep.Result, platform: Swift.String, check: Swift.String) throws(Fleet::Fleet.Error) {
             let written = try result.written()
             guard Fleet::Fleet.Sweep.Stored.decides(result), result.origin != nil || Swift.String(listing.list.held(written)["state"]) != "notrun",
-                let key = key(of: result.name, check: check)
+                let key = key(of: result.name, as: platform, check: check)
             else { return }
             var line = result
             line.origin = nil

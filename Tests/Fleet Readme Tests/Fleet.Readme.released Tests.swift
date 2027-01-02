@@ -21,7 +21,7 @@
             """
         )
 
-        static let kept = "## Start\n\n- `.package(url: \"https://github.com/rule-codes/store\", branch: \"main\")` in a file.\n"
+        static let kept = "## Start\n\n- `.package(url: \"https://github.com/rule-codes/store\", branch: \"main\")` in a file."
 
         static func readme(released version: Version.Semantic? = nil) -> Swift.String {
             Fleet.Readme.render(
@@ -30,7 +30,7 @@
                 manifest: manifest,
                 interface: nil,
                 laws: .init(),
-                existing: "# store\n\n\(kept)",
+                start: kept,
                 released: version
             )
         }

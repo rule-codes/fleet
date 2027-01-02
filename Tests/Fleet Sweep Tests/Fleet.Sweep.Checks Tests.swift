@@ -76,6 +76,56 @@
             #expect(unread.key == "k")
         }
 
+        static func place(_ check: Swift.String, _ list: Swift.String, _ line: Swift.Int) -> Swift.String {
+            #"{"state":"place","check":"\#(check)","place":"p\#(line)","digest":"d","list":"\#(list)","file":"Sources/A.swift","line":\#(line),"code":"a!"}"#
+        }
+
+        static func totals(_ places: Swift.Int, reasons: Swift.Int) -> Swift.String {
+            #"{"places":\#(places),"places per list":{},"reasons that count":\#(reasons),"reasons that do not count":0}"#
+        }
+
+        @Test(
+            arguments: [
+                ([], 0, Sweep.State.green, "0 of 0 places left, 0 reasons that count"),
+                (["finding"], 0, .red, "1 of 1 places left (1 finding), 0 reasons that count: Sources/A.swift:0"),
+                (["stated", "undecided"], 1, .red, "1 of 2 places left (1 undecided, 1 stated), 1 reasons that count: Sources/A.swift:1"),
+                (["stated", "harmless"], 2, .green, "0 of 2 places left (1 stated, 1 harmless), 2 reasons that count"),
+                (
+                    Swift.Array(repeating: "finding", count: 7), 0, .red,
+                    "7 of 7 places left (7 finding), 0 reasons that count: Sources/A.swift:0, Sources/A.swift:1, Sources/A.swift:2, Sources/A.swift:3, Sources/A.swift:4 and 2 more"
+                ),
+            ]
+        )
+        func `places are red while one is a finding or undecided, and show how many are stated and harmless`(
+            _ lists: [Swift.String],
+            _ reasons: Swift.Int,
+            _ state: Sweep.State,
+            _ detail: Swift.String
+        ) {
+            let output = (lists.enumerated().map { Self.place("traps", $0.element, $0.offset) } + [Self.totals(lists.count, reasons: reasons)]).joined(separator: "\n")
+            let check = Fleet.Sweep.Checks.places(of: .traps, name: "kit", owner: "stack", sha: sha, status: 0, output: output, error: "")
+            #expect(check.state == state)
+            #expect(check.detail == detail)
+        }
+
+        @Test(arguments: [("unreasoned", Sweep.State.red), ("reasoned", .green)])
+        func `a place that switches off the check for data races is red without a reason`(_ list: Swift.String, _ state: Sweep.State) {
+            let output = "\(Self.place("waivers", list, 3))\n\(Self.totals(1, reasons: 0))"
+            #expect(Fleet.Sweep.Checks.places(of: .waivers, name: "kit", owner: "stack", sha: sha, status: 0, output: output, error: "").state == state)
+        }
+
+        @Test func `places that were not measured are neither red nor green`() {
+            func said(_ status: Swift.Int, _ output: Swift.String, _ error: Swift.String = "") -> Sweep.Check {
+                Fleet.Sweep.Checks.places(of: .traps, name: "kit", owner: "stack", sha: sha, status: status, output: output, error: error)
+            }
+            let unread = said(2, Self.totals(0, reasons: 0), "rule codes traps: the reasons were not read\n")
+            #expect(unread.state == .notrun)
+            #expect(unread.detail == "rule codes traps: the reasons were not read")
+            #expect(said(0, "").state == .notrun)
+            #expect(said(0, "").detail == "rule codes traps --json ended with 0")
+            #expect(said(0, "\(Self.place("traps", "finding", 1))\n\(Self.totals(2, reasons: 0))").state == .notrun)
+        }
+
         @Test func `a check of secrets that fails is notrun, and one without its numbers counts none`() {
             let silent = Fleet.Sweep.Checks.secrets(name: "kit", owner: "stack", sha: sha, status: 2, output: #"{"package":"kit","marked":1}"#, error: "")
             #expect(silent.state == .notrun)
@@ -83,6 +133,50 @@
             let bare = Fleet.Sweep.Checks.secrets(name: "kit", owner: "stack", sha: sha, status: 0, output: #"{"package":"kit","marked":1}"#, error: "")
             #expect(bare.state == .green)
             #expect(bare.detail == "1 functions take a secret: 0 steps depend on it, 0 unknown")
+        }
+
+        static func place(_ list: Swift.String, _ line: Swift.Int, kind: Swift.String = "comparison", file: Swift.String = "Sources/Kit/Kit.swift") -> Swift.String {
+            "{\"state\":\"place\",\"check\":\"break\",\"place\":\"Kit.swift \(line)\",\"digest\":\"1\",\"list\":\"\(list)\",\"file\":\"\(file)\",\"line\":\(line),\"code\":\"a < b\",\"kind\":\"\(kind)\"}\n"
+        }
+
+        func breaks(_ places: Swift.String, _ counts: Swift.String = #"{"breaks":4,"places":1}"#, status: Swift.Int = 0, error: Swift.String = "") -> Sweep.Check {
+            Fleet.Sweep.Checks.breaks(name: "kit", owner: "stack", sha: sha, status: status, output: places + counts + "\n", error: error)
+        }
+
+        @Test func `a package is red with the file and line of each change no test notices and of code no test runs, reason or not`() {
+            let found = Self.place("unnoticed", 9) + Self.place("reasoned", 4) + Self.place("unrun", 2, kind: "unrun", file: "Sources/Kit/A.swift") + Self.place("not measured", 9)
+            let red = breaks(found + Self.place("answered", 30) + Self.place("refused", 31))
+            #expect(red.state == .red)
+            #expect(red.detail == "3 of 4 changes noticed by no test, 1 stretches of code run by no test: Sources/Kit/A.swift:2; Sources/Kit/Kit.swift:4,9")
+        }
+
+        @Test func `a package is green when a test notices every change, and empty when it has none`() {
+            #expect(breaks(Self.place("answered", 3) + Self.place("refused", 5)).state == .green)
+            #expect(breaks("").detail == "a test notices each of 4 changes, and the tests run all the code")
+            #expect(breaks("", #"{"breaks":0,"places":0}"#).state == .empty)
+            #expect(breaks(Self.place("unrun", 2, kind: "unrun"), #"{"breaks":0,"places":1}"#).state == .red)
+        }
+
+        @Test func `a package that is not judged whole is notrun, never red or green`() {
+            let refused = Fleet.Sweep.Checks.breaks(name: "kit", owner: "stack", sha: sha, status: 2, output: #"{"state":"unmeasured","reason":"the tests fail:\nerror: no"}"# + "\n", error: "other")
+            #expect((refused.state, refused.detail) == (.notrun, "the tests fail: error: no"))
+            #expect(breaks("", "", error: "it stopped").detail == "it stopped")
+            #expect(breaks("", "").detail == "rule codes break --json ended with 0")
+            let waiting = breaks(Self.place("unnoticed", 9), #"{"breaks":4,"not judged yet":3,"places":1}"#)
+            #expect((waiting.state, waiting.detail) == (.notrun, "3 of 4 changes are not judged yet"))
+            let unbuilt = breaks(
+                "",
+                error: "rule codes break: Shim is not measured: Sources/Shim holds no Swift file\nrule codes break: Kit Glue is not measured: the tests are built without its code\n"
+            )
+            #expect((unbuilt.state, unbuilt.detail) == (.notrun, "the tests are built without the code of Kit Glue"))
+            #expect(breaks("", error: "rule codes break: Shim is not measured: Sources/Shim holds no Swift file\n").state == .green)
+        }
+
+        @Test func `the places sent to census are each place and the closing line, and nothing else`() {
+            let output = Self.place("unnoticed", 9) + #"{"stretches":4,"unrun":0}"# + "\n" + #"{"breaks":4,"not judged yet":2,"places":1}"# + "\n"
+            #expect(Fleet.Sweep.Checks.places(in: output).map { $0["breaks"].isNull } == [true, false])
+            #expect(Fleet.Sweep.Checks.waiting(in: output) == 2)
+            #expect(Fleet.Sweep.Checks.waiting(in: "") == 0)
         }
 
         @Test func `a README check without its counts or its state is notrun with how it ended`() {

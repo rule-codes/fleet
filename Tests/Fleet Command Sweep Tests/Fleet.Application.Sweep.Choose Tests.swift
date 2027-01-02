@@ -55,6 +55,7 @@
                         shards=[1]
                         checks=[1]
                         hidden=[]
+                        places=[]
                         narrow=true
 
                         """
@@ -62,7 +63,7 @@
                 #expect(try stage.text("work/lint.json") == #"{"shards":[["text"]]}"# + "\n")
                 #expect(try stage.text("work/checks.json") == #"{"shards":[["text","json"]]}"# + "\n")
                 #expect(try stage.text("work/tested.txt") == "text json\n")
-                #expect(try stage.text("output") == "shards=[1]\nchecks=[1]\nhidden=[]\nnarrow=true\n")
+                #expect(try stage.text("output") == "shards=[1]\nchecks=[1]\nhidden=[]\nplaces=[]\nnarrow=true\n")
             }
 
             @Test func `outputs that no option asked for are empty, and nothing is narrow`() async throws {
@@ -70,7 +71,7 @@
                 let ended = try await stage.run("sweep", "choose", "--without-lint", "--output", environment: ["GITHUB_OUTPUT": "\(stage.root)/output"])
                 #expect(!ended.out.contains("Narrow"))
                 #expect(ended.out.contains("owed=0\n"))
-                #expect(try stage.text("output") == "shards=[]\nchecks=[]\nhidden=[]\nnarrow=false\n")
+                #expect(try stage.text("output") == "shards=[]\nchecks=[]\nhidden=[]\nplaces=[]\nnarrow=false\n")
                 #expect(try stage.text("work/tested.txt") == "\n")
             }
 

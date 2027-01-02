@@ -446,8 +446,7 @@
             inventory: Swift.String,
             measuring: Fleet.Application.Sweep.Measuring
         ) async throws(Fleet::Fleet.Error) -> (known: Sweep::Sweep.Check?, key: Sweep::Sweep.Measurement) {
-            let read = try await run(["git", "ls-tree", "HEAD", "--", "Package.swift", "Sources", "Tests"], in: root)
-            guard read.code == 0 else { throw .repository("git cannot read the tree of \(name): \(read.err)") }
+            let code = try await Fleet.Application.Sweep.code(of: name, in: root)
             let names = try Fleet.Application.Standard.isTagged(in: root)
             var excluded: [Fleet::Fleet.Inventory.Row.Exclusion]? = []
             if names {
@@ -458,7 +457,7 @@
                 }
             }
             let key = Sweep::Sweep.Measurement(
-                content: read.out + (excluded ?? []).map { "\($0.what) \($0.reason) \($0.detail)\n" }.joined(),
+                content: code + (excluded ?? []).map { "\($0.what) \($0.reason) \($0.detail)\n" }.joined(),
                 beneath: [:],
                 outside: [:],
                 compiler: measuring.compiler,

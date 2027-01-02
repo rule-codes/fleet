@@ -9,6 +9,7 @@
     package import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Sweep
 
     extension Fleet.Application.Sweep {
         @Memberwise
@@ -20,6 +21,7 @@
             package var unlinted: Swift.Bool = false
             package var checks: Swift.Bool = false
             package var hidden: Swift.Bool = false
+            package var places: Swift.Bool = false
             package var narrow: Swift.Bool = false
             package var toolchain: Swift.String = ""
             package var output: Swift.Bool = false
@@ -44,13 +46,16 @@
                     With --hidden it also writes <work>/hidden.json, the shards of the hidden-dependency counts owed and the key of each \
                     ({"shards": [[names]], "keys": {name: key}}), and prints hidden=[1, …]: a count is owed for a \
                     repository whose head, a dependency's head or --toolchain is not what its last count read, which \
-                    the state keeps under hidden, and under hops for the hop count made on the same build; with --only, for those it names. With --narrow it prints \
+                    the state keeps under hidden, and under hops for the hop count made on the same build; with --only, for those it names. \
+                    With --places it also writes <work>/places.json, the shards of the repositories whose places are owed, and prints places=[1, …]: \
+                    they are owed where the state's traps is not the package's content with that of all beneath it and the safe reasons \
+                    of <work>/reasons.json for both, or its waivers is not the package's own content; with --only, for those it names. With --narrow it prints \
                     narrow=true|false and tested=<names, separated by spaces>: the repositories whose head moved since \
                     the last sweep and every repository that depends on them, directly or not, from graph.json, and those \
                     <work>/owed.txt names; \
                     narrow=false (no state, or no graph) tests the whole fleet. The checks then shard those only. Without \
                     --lint-id it reads the id from <work>/lintid; --only also takes names separated by spaces. With \
-                    --output it writes shards, checks, hidden (each [] when not asked) and narrow to \
+                    --output it writes shards, checks, hidden, places (each [] when not asked) and narrow to \
                     GITHUB_OUTPUT, and the names tested to <work>/tested.txt, for a workflow's step. The exit status is 0, or 2 when the work directory could not be read.
                     """
             )
@@ -70,6 +75,11 @@
                 Command::Command.Flag(\.unlinted, name: .long(.literal("without-lint")), help: .init(abstract: "Owe no lint."))
                 Command::Command.Flag(\.checks, name: .long(.literal("checks")), help: .init(abstract: "Write the shards of the two checks, allocations and validate."))
                 Command::Command.Flag(\.hidden, name: .long(.literal("hidden")), help: .init(abstract: "Write the shards of the hidden-dependency and hop counts owed."))
+                Command::Command.Flag(
+                    \.places,
+                    name: .long(.literal("places")),
+                    help: .init(abstract: "Write the shards of the repositories whose places that can crash, or that switch off the check for data races, are owed.")
+                )
                 Command::Command.Flag(\.narrow, name: .long(.literal("narrow")), help: .init(abstract: "Print the repositories a sweep after a push tests: the moved ones and their dependents."))
                 Command::Command.Option(\.toolchain, name: .long(.literal("toolchain")), placeholder: "name", help: .init(abstract: "The toolchain the hop and hidden-dependency counts build with."))
                 Command::Command.Flag(\.output, name: .long(.literal("output")), help: .init(abstract: "Write the step's outputs to GITHUB_OUTPUT and the names tested to <work>/tested.txt."))
@@ -137,6 +147,19 @@
                     try Fleet.Application.Compose.write(owed.json.serialize() + "\n", at: "\(work)/hidden.json")
                     lines.append("hidden=\(Self.numbers(Fleet::Fleet.Sweep.Choice.shards(owed.owed).count))")
                 }
+                if places {
+                    let heads = try Fleet.Application.Sweep.heads("\(work)/heads.json")
+                    let measuring = Fleet.Application.Sweep.Measuring(
+                        graph: Fleet.Application.Sweep.Checks.nodes(of: nodes),
+                        version: "",
+                        machine: "",
+                        reasons: Fleet.Application.Sweep.Reasons.safe(in: try Fleet.Application.Sweep.Reasons(in: work), of: heads)
+                    )
+                    let shards = Fleet::Fleet.Sweep.Choice.shards(Self.placed(names, by: measuring, state: state, only: only))
+                    let json = JSON.object([("shards", .array(shards.map { .array($0.map(JSON.string)) }))])
+                    try Fleet.Application.Compose.write(json.serialize() + "\n", at: "\(work)/places.json")
+                    lines.append("places=\(Self.numbers(shards.count))")
+                }
                 for line in lines { print(line) }
                 if output {
                     try write(lines)
@@ -144,6 +167,22 @@
             } catch {
                 Console.Output.error("rule codes sweep choose: \(error)\n")
                 Process.Exit.normal(2)
+            }
+        }
+
+        static func placed(
+            _ names: [Swift.String],
+            by measuring: Fleet.Application.Sweep.Measuring,
+            state: JSON,
+            only: [Swift.String]
+        ) -> [Swift.String] {
+            names.filter { name in
+                guard only.isEmpty else { return only.contains(name) }
+                return Fleet.Application.Sweep.Checks.placed.contains { method in
+                    guard let subject = measuring.subject(of: name, for: method) else { return true }
+                    let measured = subject.measurement(resolved: [:], compiler: "", machine: "", check: "")
+                    return Swift.String(state[method.rawValue][name]) != "\(measured.content) \(measured.beneath)"
+                }
             }
         }
 
@@ -156,7 +195,7 @@
                 lines.first { $0.hasPrefix(key + "=") }.map { Swift.String($0.dropFirst(key.count).dropFirst()) } ?? other
             }
             var outputs: [Swift.String] = []
-            for key in ["shards", "checks", "hidden"] {
+            for key in ["shards", "checks", "hidden", "places"] {
                 outputs.append("\(key)=\(value(key, or: "[]"))")
             }
             let narrow = value("narrow", or: "false")

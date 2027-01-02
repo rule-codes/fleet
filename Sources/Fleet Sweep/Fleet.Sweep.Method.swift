@@ -10,6 +10,9 @@
             case hops
             case hidden
             case secrets
+            case traps
+            case waivers
+            case `break`
             case interface
             case readme
             case coverage
@@ -52,6 +55,15 @@
                 case .secrets:
                     counting + [command + "Secrets", command + "Allocations", command + "Coverage"]
 
+                case .traps:
+                    counting + [command + "Traps", command + "Reasons", command + "Sweep.Reasons", command + "origin.swift", "Sources/Fleet Reason/"]
+
+                case .waivers:
+                    counting + [command + "Waivers", command + "Reasons", command + "Sweep.Reasons", "Sources/Fleet Reason/"]
+
+                case .break:
+                    []
+
                 case .interface:
                     reporting
 
@@ -88,10 +100,12 @@
             let testing = counting + ["llvm-bitcode-file-format", "test"]
             let reading = ["compiler", "compiler-symbol", "package-manager"]
             return switch self {
-            case .tests, .package, .standard: []
+            case .tests, .package, .standard, .break: []
             case .allocations, .hops: counting
             case .validate: ["lint", "package", "package-manager"]
             case .hidden, .secrets, .coverage: testing
+            case .traps: ["compiler", "compiler-syntax", "package-manager", "source", "source-trap", "swift-syntax"]
+            case .waivers: ["package-manager", "source", "swift-syntax"]
             case .interface: reading
             case .readme: testing + reading + ["markdown"]
             case .conformances: counting
@@ -99,7 +113,10 @@
             }
         }
 
+        package var isSlow: Swift.Bool { self == .break }
+
         package func version(listing: Swift.String, revisions: [Swift.String: Swift.String]) -> Swift.String {
+            guard !isSlow else { return "\(rawValue):\(revision)" }
             let prefixes = prefixes
             let title = Fleet.Sweep.Lint.Identity.title("rule \(rawValue) \(revision)", of: packages, at: revisions)
             let digest = Fleet.Sweep.Lint.Identity.digest(listing: listing, title: title) { path in

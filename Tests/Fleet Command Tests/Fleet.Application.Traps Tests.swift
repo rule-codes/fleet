@@ -618,6 +618,31 @@
 
         #if os(Linux)
             @Test(.hang)
+            func `a folder that another package was built in gives the places of a build from nothing`() async throws {
+                let stage = try Self.built()
+                let top = """
+                    // swift-tools-version: 6.4
+                    import PackageDescription
+                    let package = Package(name: "top", dependencies: [.package(path: "../low")], targets: [.target(name: "Top", dependencies: [.product(name: "Low", package: "low")])])
+
+                    """
+                try stage.write("// swift-tools-version: 6.4\nimport PackageDescription\nlet package = Package(name: \"bare\", targets: [.target(name: \"Bare\")])\n", to: "bare/Package.swift")
+                try stage.write("public func bare() {}\n", to: "bare/Sources/Bare/Bare.swift")
+                try stage.write(top, to: "top/Package.swift")
+                try stage.write("import Low\npublic func whole(_ a: Swift.Int?) -> Swift.Int { Low.gone(a, 1) }\n", to: "top/Sources/Top/Top.swift")
+                func places(of package: Swift.String, in folder: Swift.String) async throws -> [Swift.String] {
+                    let ended = try await stage.run(["traps", "--json", "--build", "\(stage.root)/\(folder)", "--reasons", "\(stage.root)/none.json"], in: try Fleet.Application.Compose.path(package))
+                    return ended.out.split(separator: "\n").filter { $0.contains("\"state\":\"place\"") }.map(Swift.String.init)
+                }
+                let alone = try await places(of: "top", in: "alone")
+                #expect(alone.count == 1)
+                for package in ["top", "bare", "top"] {
+                    let found = try await places(of: package, in: "shared")
+                    if package == "top" { #expect(found == alone) }
+                }
+            }
+
+            @Test(.hang)
             func `the trees of a module that the package no longer has are removed`() async throws {
                 let stage = try Self.built()
                 _ = try await stage.run(["traps", "--reasons", "\(stage.root)/none.json"], in: "kit")

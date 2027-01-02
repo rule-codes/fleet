@@ -115,8 +115,7 @@
                     With --changed, a README.md at the root of a repository whose README the sweep writes (by rule.codes' \
                     inventory: a public, unarchived repository of \(Fleet.organization), \(Fleet.interfaces), \(Fleet.products) or, with an \
                     original stated, \(Fleet.forks), and no .github) is an error when it differs from origin/main, and --fix \
-                    puts back the file of origin/main, or removes it where origin/main has none. A `## Start` section is a \
-                    person's and may change. In a fork only what the generator writes is compared: the title, the opening \
+                    puts back the file of origin/main, or removes it where origin/main has none. In a fork only what the generator writes is compared: the title, the opening \
                     paragraphs it writes, the licence section and the items under `## What differs from …`; all else, such \
                     as a paragraph of one's own in the opening or beside those items, is a person's and may change. Any other README \
                     that origin/main holds with a person's text elsewhere is not judged. \

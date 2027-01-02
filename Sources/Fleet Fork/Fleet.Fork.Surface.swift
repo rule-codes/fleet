@@ -1,7 +1,7 @@
 #if Command
     import ECMA_48
     package import Compiler
-    package import Compiler_Symbol_Graph
+    package import Compiler_Symbol
     package import Fleet
     internal import Standard_Library_Extensions
     internal import SwiftParser

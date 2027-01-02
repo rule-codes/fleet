@@ -1,6 +1,6 @@
 #if Command
     package import Compiler
-    package import Compiler_Symbol_Graph
+    package import Compiler_Symbol
     import Product_Macro
     package import Fleet
     package import Compiler_Symbol_Index

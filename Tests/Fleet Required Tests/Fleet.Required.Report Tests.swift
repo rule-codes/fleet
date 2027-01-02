@@ -1,6 +1,6 @@
 #if Command
     import Compiler
-    import Compiler_Symbol_Graph
+    import Compiler_Symbol
     import Git
     import Fleet
     import Compiler_Symbol_Index

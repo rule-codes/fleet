@@ -1,7 +1,7 @@
 #if Command
     package import Command
     import Compiler
-    import Compiler_Symbol_Graph
+    import Compiler_Symbol
     import Console
     import File_System
     import Git

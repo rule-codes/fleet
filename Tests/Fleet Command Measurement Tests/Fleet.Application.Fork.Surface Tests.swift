@@ -1,7 +1,7 @@
 #if Command
     import Fleet_Command_Test_Support
     import Compiler
-    import Compiler_Symbol_Graph
+    import Compiler_Symbol
     import File_System
     import JSON
     import Fleet

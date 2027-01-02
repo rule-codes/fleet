@@ -1,6 +1,6 @@
 #if Command
     package import Compiler
-    package import Compiler_Symbol_Graph
+    package import Compiler_Symbol
     internal import Fleet
 
     extension Fleet.Fork.Surface {

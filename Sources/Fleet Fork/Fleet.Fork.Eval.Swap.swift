@@ -22,6 +22,16 @@
                 .map { Swift.String($0.dropFirst(host.count)) }
         }
 
+        package static func taken(by resolved: JSON, upstream: (Swift.String) -> Swift.String?) -> [Fleet.Fork.Eval.Swap] {
+            let host = "https://github.com/"
+            return (resolved["pins"].array ?? []).compactMap { pin in
+                guard let location = Swift.String(pin["location"] as JSON?), location.hasPrefix(host) else { return nil }
+                let named = location.dropFirst(host.count)
+                let slug = Swift.String(named.hasSuffix(".git") ? named.dropLast(4) : named)
+                return upstream(slug).map { .init(original: $0, fork: host + slug) }
+            }
+        }
+
         package static func mirrors(_ swaps: [Fleet.Fork.Eval.Swap]) -> JSON {
             .object([
                 (

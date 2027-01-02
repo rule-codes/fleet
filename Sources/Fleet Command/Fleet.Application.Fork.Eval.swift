@@ -164,9 +164,11 @@
             guard let measured = Git::Git.Object.ID(rawValue: taken) else { throw .repository("\(taken) is not a commit") }
             subject.revision = measured
             let manifest = [Fleet.CI.Command.text(atPath: "\(sides.fork)/Package.swift")].compactMap(\.self).joined()
-            sides.swaps = Fleet::Fleet.Fork.Eval.Swap.forks(in: manifest).compactMap { fork in
+            let forks = Fleet::Fleet.Fork.Eval.Swap.forks(in: manifest)
+            sides.swaps = forks.compactMap { fork in
                 stated[fork]?.upstream.map { .init(original: $0, fork: "https://github.com/\(fork)") }
             }
+            sides.inventory = stated
             let platform = Fleet.Application.Compose.platformName
             let stored = await stored(of: subject)
             let counter = try await Counter(work: work, end: end)

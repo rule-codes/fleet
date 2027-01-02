@@ -36,7 +36,7 @@
                 name: "break",
                 abstract: "Say which code no test runs, and which small breaks of the code no test notices.",
                 discussion: """
-                    Run it in a package directory, on Linux (rule-codes/Issues#270, rules N1 and N2). It first runs the \
+                    Run it in a package directory, on Linux (rules N1 and N2). It first runs the \
                     tests as rule codes coverage does and prints as unrun each stretch of a target between two \
                     branches that no test ran, with its text; a stretch inside another unrun one is counted and not \
                     printed. The right side of ??, && and || is a stretch of its own. The message of a trap, the body \

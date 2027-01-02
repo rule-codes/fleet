@@ -8,12 +8,13 @@
     import Path
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Conformances {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test func `a conformance probe turns on every trait that the package names`() throws {
                 let traits = try Fleet.Application.Conformances.traits(
                     dumped: #"{"traits":[{"name":"default","enabledTraits":[]},{"name":"Serializer"},{"name":"Coder"}]}"#
@@ -627,18 +628,20 @@
                     try stage.write("struct\n", to: "answers/untested")
                     try stage.write("error: no tests found\n", to: "answers/tested")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
-                        func proof(traited: Swift.Bool) async throws -> Swift.String? {
-                            try await Fleet.Application.Conformances.Writer(root: "\(root)/kit", originals: [:], traited: traited).proof([])
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
+                            func proof(traited: Swift.Bool) async throws -> Swift.String? {
+                                try await Fleet.Application.Conformances.Writer(root: "\(root)/kit", originals: [:], traited: traited).proof([])
+                            }
+                            #expect(try await proof(traited: true) == "it does not build with its default traits: \(root)/kit/Sources/Kit/Kit.swift:5: by default")
+                            #expect(try await proof(traited: false)?.hasPrefix("it does not build: ") == true)
+                            try Fleet.Application.Compose.write("", at: "\(root)/answers/rules")
+                            #expect(try await proof(traited: false) == nil)
+                            try Fleet.Application.Compose.write("/a.swift:3:1: error: bad\n", at: "\(root)/answers/tested")
+                            #expect(try await proof(traited: true) == "it does not build: /a.swift:3: bad")
+                            try Fleet.Application.Compose.write("one\ntwo\n", at: "\(root)/answers/broken")
+                            #expect(try await proof(traited: true) == "it does not build with its default traits: one two")
                         }
-                        #expect(try await proof(traited: true) == "it does not build with its default traits: \(root)/kit/Sources/Kit/Kit.swift:5: by default")
-                        #expect(try await proof(traited: false)?.hasPrefix("it does not build: ") == true)
-                        try Fleet.Application.Compose.write("", at: "\(root)/answers/rules")
-                        #expect(try await proof(traited: false) == nil)
-                        try Fleet.Application.Compose.write("/a.swift:3:1: error: bad\n", at: "\(root)/answers/tested")
-                        #expect(try await proof(traited: true) == "it does not build: /a.swift:3: bad")
-                        try Fleet.Application.Compose.write("one\ntwo\n", at: "\(root)/answers/broken")
-                        #expect(try await proof(traited: true) == "it does not build with its default traits: one two")
                     }
                 }
 
@@ -754,11 +757,13 @@
                     let stage = try Self.stage()
                     try stage.write("public struct\n", to: "answers/untested")
                     await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
-                        let subject = Source::Source.Swift.Conformance.Subject(name: "Plain", kind: .struct, file: "Sources/Kit/Kit.swift")
-                        let change = Source::Source.Swift.Conformance.Change.addition(.init(subject: subject, conformance: .equatable, parameters: []))
-                        let refused = try await Fleet.Application.Conformances.written([change, change], root: "\(root)/kit", files: ["Sources/Kit/Kit.swift"], traited: false)
-                        #expect(refused.count == 1)
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
+                            let subject = Source::Source.Swift.Conformance.Subject(name: "Plain", kind: .struct, file: "Sources/Kit/Kit.swift")
+                            let change = Source::Source.Swift.Conformance.Change.addition(.init(subject: subject, conformance: .equatable, parameters: []))
+                            let refused = try await Fleet.Application.Conformances.written([change, change], root: "\(root)/kit", files: ["Sources/Kit/Kit.swift"], traited: false)
+                            #expect(refused.count == 1)
+                        }
                     }
                 }
 

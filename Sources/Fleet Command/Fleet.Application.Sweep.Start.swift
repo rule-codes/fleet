@@ -29,7 +29,7 @@
                     Each workflow of --workflows (names without .yml, separated by spaces) whose earlier run in \
                     --repository is requested, queued, pending, waiting or in progress is not started: its first job \
                     would end it at once. A run of named repositories or of a list counts for neither. --server names a workflow that starts only when a repository of --moved \
-                    (a JSON array of owner/name) is a pin of --pins (a Package.resolved) or is rule-codes/.github; when \
+                    (a JSON array of owner/name) is a pin of --pins (a Package.resolved) or is \(Fleet.organization)/.github; when \
                     the pins cannot be read, it starts. It reads and starts through gh, with GH_TOKEN. The exit status is \
                     0 when every start was made, 2 when one could not be made.
                     """
@@ -42,7 +42,7 @@
                     \.repository,
                     name: .long(.literal("repository")),
                     placeholder: "owner/name",
-                    help: .init(abstract: "The repository of the workflows (default: rule-codes/.github).")
+                    help: .init(abstract: "The repository of the workflows (default: \(Fleet.organization)/.github).")
                 )
                 Command::Command.Option(\.ref, name: .long(.literal("ref")), placeholder: "branch", help: .init(abstract: "The branch the workflows run on (default: main)."))
                 Command::Command.Option(\.workflows, name: .long(.literal("workflows")), placeholder: "name ...", help: .init(abstract: "The sweeps, separated by spaces."))

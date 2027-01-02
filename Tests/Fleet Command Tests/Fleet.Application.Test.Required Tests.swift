@@ -9,11 +9,12 @@
         import Compiler_Symbol_Index
         import Fleet_Required
         import Standard_Library_Extensions_Test_Support
+        import Fleet_Test_Support
         import Testing
 
         @testable import Fleet_Command
 
-        @Suite struct `Fleet.Application.Test.Required Tests` {
+        @Suite(.instance) struct `Fleet.Application.Test.Required Tests` {
             static let manifest = """
                 import PackageDescription
                 let package = Package(
@@ -205,7 +206,7 @@
                     public enum Plain { case one }
                     public struct Name: Hashable { let text: String }
                     extension Name {
-                        public func hash(into hasher: inout Hasher) { hasher.combine(text) }
+                        public func hash(into hasher: inout Hasher) { hasher.combine(text.count) }
                         public static func == (left: Name, right: String) -> Bool { left.text == right }
                     }
                     """,
@@ -271,6 +272,34 @@
                         "List.buildBlock(_:), example: met by builds",
                     ]
                 )
+            }
+
+            static func list(_ name: Swift.String, element: Swift.String) -> Swift.String {
+                """
+                public struct \(name) {
+                    var entries: [Int]
+                }
+                extension \(name): Collection {
+                    public var startIndex: Int { entries.startIndex }
+                    public var endIndex: Int { entries.endIndex }
+                    public var count: Int { entries.count }
+                    public subscript(position: Int) -> Int { \(element) }
+                    public func index(after i: Int) -> Int { entries.index(after: i) }
+                }
+                extension \(name): Hashable {
+                    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.entries == rhs.entries }
+                    public func hash(into hasher: inout Hasher) { hasher.combine(entries) }
+                }
+                """
+            }
+
+            @Test(.hang) func `a conformance handed to the one stored property owes no law, one that offsets does`() async throws {
+                let report = try await Self.report(
+                    "handed",
+                    sources: ["List": Self.list("List", element: "entries[position]"), "Shifted": Self.list("Shifted", element: "entries[position] + 1")],
+                    tests: ["List Tests": "import Testing"]
+                )
+                #expect(Self.lines(report) == ["Shifted: Swift.Collection, law: unmet"])
             }
 
             @Test(.hang) func `a view owes a snapshot of its whole text, and in a product nothing, while package declarations count there`() async throws {
@@ -544,13 +573,15 @@
                 let scene = try Scene()
                 try scene.write("", at: "gone/x")
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter("gone")
-                    scene.remove()
-                    do throws(Fleet.Error) {
-                        _ = try Fleet.Application.Test.Required.here(json: false)
-                        Issue.record("a folder that is gone was resolved")
-                    } catch {
-                        #expect("\(error)".contains("cannot resolve the current directory: "))
+                    try Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("gone")
+                        scene.remove()
+                        do throws(Fleet.Error) {
+                            _ = try Fleet.Application.Test.Required.here(json: false)
+                            Issue.record("a folder that is gone was resolved")
+                        } catch {
+                            #expect("\(error)".contains("cannot resolve the current directory: "))
+                        }
                     }
                 }
             }
@@ -560,21 +591,25 @@
                 let stage = try Fleet.Application.Stage()
                 try stage.tool("swift", "shift 2; for name; do echo \"$name!\"; done; exit \"${CODE:-0}\"")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    let identifiers = Swift.Set((0..<401).map { "s:\($0)" })
-                    let names = try await Fleet.Application.Test.Required.demangled(identifiers)
-                    #expect(names.count == 401)
-                    #expect(names["s:400"] == "$s400!" && names["s:0"] == "$s0!")
-                    #expect(try await Fleet.Application.Test.Required.demangled([]).isEmpty)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        let identifiers = Swift.Set((0..<401).map { "s:\($0)" })
+                        let names = try await Fleet.Application.Test.Required.demangled(identifiers)
+                        #expect(names.count == 401)
+                        #expect(names["s:400"] == "$s400!" && names["s:0"] == "$s0!")
+                        #expect(try await Fleet.Application.Test.Required.demangled([]).isEmpty)
+                    }
                 }
                 #expect(try stage.calls.count == 3)
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, ["CODE": "1"])
-                    do throws(Fleet.Error) {
-                        _ = try await Fleet.Application.Test.Required.demangled(["s:1"])
-                        Issue.record("a failed demangle gave names")
-                    } catch {
-                        #expect("\(error)".contains("swift demangle failed: "))
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root, ["CODE": "1"])
+                        do throws(Fleet.Error) {
+                            _ = try await Fleet.Application.Test.Required.demangled(["s:1"])
+                            Issue.record("a failed demangle gave names")
+                        } catch {
+                            #expect("\(error)".contains("swift demangle failed: "))
+                        }
                     }
                 }
             }

@@ -33,7 +33,7 @@
                     lists/<digest>.json of the branch sweeps. The release may not start, and the command writes no plan and \
                     names every reason, when census does not call a row ready at the very commit of the list, when the two \
                     lists differ in a row, a commit, a version or a package from outside the fleet, when a row takes a \
-                    package of rule-codes the list does not release, when rule codes release check refuses a row, when a row that was \
+                    package of \(Fleet.organization) the list does not release, when rule codes release check refuses a row, when a row that was \
                     released before gets a lower version than rule codes release next computes for it, or that version cannot be \
                     decided, or when a row gets a breaking version and a package that takes it, by census's catalogue, is no row. \
                     Otherwise it writes, into <into>/evidence/<name>/<version>, what a buyer gets \

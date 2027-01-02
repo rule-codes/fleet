@@ -2,10 +2,11 @@
     import Fleet
     import Fleet_Laws
     import Fleet_Readme
+    import Fleet_Test_Support
     import Testing
     import Version
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Readme.released Tests` {
         static let slug = Fleet.Repository.Slug(owner: "rule-codes", name: "store")
 

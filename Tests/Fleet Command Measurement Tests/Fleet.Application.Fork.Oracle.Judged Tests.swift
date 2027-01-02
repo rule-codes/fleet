@@ -2,11 +2,12 @@
     import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Fork.Oracle.Judged Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Fork.Oracle.Judged Tests` {
         typealias Judged = Fleet.Application.Stage.Judged
 
         static let bare = "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"m\", targets: [.target(name: \"M\")])\n"

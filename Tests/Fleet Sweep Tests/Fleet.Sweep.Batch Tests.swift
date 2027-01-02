@@ -4,12 +4,13 @@
     import NIST_FIPS_180
     import Fleet
     import Sweep
+    import Fleet_Test_Support
     import Testing
     import Time
 
     @testable import Fleet_Sweep
 
-    @Suite struct `Fleet.Sweep.Batch Tests` {
+    @Suite(.instance) struct `Fleet.Sweep.Batch Tests` {
         typealias Batch = Fleet.Sweep.Batch
         typealias List = Sweep::Sweep.List
         typealias Outcome = Sweep::Sweep.Comparison.Outcome

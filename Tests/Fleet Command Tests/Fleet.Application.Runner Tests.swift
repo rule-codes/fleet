@@ -5,11 +5,12 @@
     import Fleet_Composition
     import Lint
     import Fleet_Policy
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Runner Tests` {
+    @Suite(.instance) struct `Fleet.Application.Runner Tests` {
         typealias Runner = Fleet.Application.Runner
 
         @Test(arguments: [(["swift-linter"], true), (["/tools/swift-linter-1", "a"], true), (["/tools/rule"], false), (["/"], false), ([""], false), ([], false)])
@@ -25,7 +26,7 @@
             let stage = try Fleet.Application.Stage()
             let result = await #expect(processExitsWith: .exitCode(code)) {
                 [root = stage.root as Swift.String, environment = environment as [Swift.String: Swift.String], arguments = arguments as [Swift.String]] in
-                try Fleet.Policy.$current.withValue(.tested) {
+                try await Fleet.Policy.tested.bound {
                     try Fleet.Application.Stage.capture(into: "\(root)/ended")
                     try Fleet.Application.Stage.enter(root, environment, in: "\(root)")
                     Runner.main(["swift-linter"] + arguments)

@@ -5,11 +5,12 @@
     import Fleet
     import Fleet_Fork
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Fork.Oracle+run Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Fork.Oracle+run Tests` {
         typealias Judged = Fleet.Application.Stage.Judged
 
         static let platform = Fleet.Application.Compose.platformName

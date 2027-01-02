@@ -34,10 +34,10 @@
                     line has the count and the seconds, with the part that went to the dependencies. The second package \
                     of tests is judged too when Tests/Package.swift is there. The build's own output goes to standard \
                     error. The exit status is 1 when there is an error, else 0. With packages given, each a checkout's \
-                    directory or the name of a repository in rule-codes, it judges those instead: it writes one package \
+                    directory or the name of a repository in \(Fleet.organization), it judges those instead: it writes one package \
                     of them into --into, as rule codes compose does, and builds that in debug. --among <directory> adds \
                     each package in that directory whose manifest names a given one, so that a change to a public \
-                    interface shows what it breaks: rule codes errors ../sql --among .. --among ../../rule-works. It reads \
+                    interface shows what it breaks: rule codes errors ../sql --among .. --among ../../\(Fleet.products). It reads \
                     checkouts, not census, because census's public record leaves out private packages.
                     """
             )
@@ -62,7 +62,7 @@
                     name: "packages",
                     placeholder: "package",
                     arity: .atLeast(0),
-                    help: .init(abstract: "A changed package: a checkout's directory, or the name of a repository in rule-codes.")
+                    help: .init(abstract: "A changed package: a checkout's directory, or the name of a repository in \(Fleet.organization).")
                 )
             }
         }

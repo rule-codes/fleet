@@ -1,10 +1,11 @@
 #if Command
     import Git
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Roles {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test func `each role names its holder`() throws {
                 let document = """
                     {"roles": [

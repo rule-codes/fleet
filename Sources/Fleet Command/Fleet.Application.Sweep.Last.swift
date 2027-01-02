@@ -27,7 +27,7 @@
                 abstract: "Write the state of a platform's last sweep, state/<platform>.json of the branch sweeps.",
                 discussion: """
                     It reads the file from the branch sweeps of --repository (default: GITHUB_REPOSITORY, else \
-                    rule-codes/.github) through gh, with GH_TOKEN. When the file cannot be read, as before a platform's \
+                    \(Fleet.organization)/.github) through gh, with GH_TOKEN. When the file cannot be read, as before a platform's \
                     first sweep, it writes {} and says so. The exit status is 0 when the file is written, 2 when it \
                     could not be written.
                     """

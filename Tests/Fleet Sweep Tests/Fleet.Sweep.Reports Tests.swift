@@ -4,11 +4,12 @@
     import Fleet
     import Fleet_Composition
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Sweep
 
-    @Suite struct `Fleet.Sweep.Reports Tests` {
+    @Suite(.instance) struct `Fleet.Sweep.Reports Tests` {
         let sha = Git.Object.ID(rawValue: "000000000000000000000000000000000000000a")!
 
         @Test func `the coverage line takes the package line's state and counts`() {

@@ -11,6 +11,13 @@
             return reader.facts
         }
 
+        package static func holdings(in text: Swift.String) -> [Fleet.Required.Holding] {
+            let tree = Parser.parse(source: text)
+            let reader = Reader(tree: tree)
+            reader.walk(tree)
+            return reader.holdings
+        }
+
         package static func spans(in text: Swift.String) -> [Fleet.Required.Span] {
             let tree = Parser.parse(source: text)
             let reader = Reader(tree: tree)
@@ -32,6 +39,7 @@
         var facts: [Fleet.Required.Fact] = []
         var spans: [Fleet.Required.Span] = []
         var types: [Swift.Bool] = []
+        var holdings: [Fleet.Required.Holding] = []
 
         init(tree: SourceFileSyntax) {
             converter = SourceLocationConverter(fileName: "", tree: tree)
@@ -76,7 +84,8 @@
             isFixed: Swift.Bool = false,
             alias: Swift.String? = nil,
             isEveryValue: Swift.Bool = false,
-            parts: [Swift.String]? = nil
+            parts: [Swift.String]? = nil,
+            forwarded: Swift.String? = nil
         ) {
             facts.append(
                 .init(
@@ -96,13 +105,15 @@
                     isFixed: isFixed,
                     alias: alias,
                     isEveryValue: isEveryValue,
-                    parts: parts
+                    parts: parts,
+                    forwarded: forwarded
                 )
             )
         }
 
         override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
             record(node, name: node.name, attributes: node.attributes)
+            if let holding = Self.holding(node, at: line(node.name.positionAfterSkippingLeadingTrivia)) { holdings.append(holding) }
             return .visitChildren
         }
 
@@ -142,7 +153,8 @@
                 literal: value.map(Self.isLiteral) ?? false,
                 handover: handover ?? false,
                 construction: construction,
-                delegation: delegation
+                delegation: delegation,
+                forwarded: Self.forwards(node)
             )
             return .skipChildren
         }
@@ -172,7 +184,8 @@
                 node.subscriptKeyword,
                 accessors.written ? .written : .absent,
                 settable: accessors.settable,
-                delegation: Self.relays(node) ? .forwarding : nil
+                delegation: Self.relays(node) ? .forwarding : nil,
+                forwarded: accessors.settable ? nil : Self.forwards(node)
             )
             return .skipChildren
         }
@@ -212,7 +225,8 @@
                         ? value.flatMap { Self.alias($0, typed: binding.typeAnnotation?.type, in: Self.enclosing(Syntax(node))) } : nil,
                     isEveryValue: (isStatic || isGlobal) && !accessors.settable && Self.plain(pattern.identifier) == "allCases"
                         && value.map(Self.isBothTruths) == true,
-                    parts: Self.route(node, binding)
+                    parts: Self.route(node, binding),
+                    forwarded: isStatic || isGlobal ? nil : getter.flatMap { Self.forwards($0, called: Self.plain(pattern.identifier)) }
                 )
             }
             return .skipChildren

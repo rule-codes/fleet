@@ -1,8 +1,9 @@
 #if Command
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Inventory.computed Tests` {
+    @Suite(.instance) struct `Fleet.Inventory.computed Tests` {
         private static let placement: Swift.String = """
             {"owners": ["rule-codes"], "placement": [
               {"repository": "rule-codes/Docker", "class": "atom"},

@@ -1,15 +1,15 @@
 public enum Fleet {}
 
 extension Fleet {
-    public static let organization: Swift.String = "rule-codes"
+    package static var organization: Swift.String { Instance.current.organization }
 
-    public static let interfaces: Swift.String = "rule-interfaces"
+    package static var interfaces: Swift.String { Instance.current.interfaces }
 
-    public static let forks: Swift.String = "rule-forks"
+    package static var forks: Swift.String { Instance.current.forks }
 
-    public static let products: Swift.String = "rule-works"
+    package static var products: Swift.String { Instance.current.products }
 
-    public static let organizations: [Swift.String] = [organization, interfaces, products, forks, "rule-law"]
+    package static var organizations: [Swift.String] { Instance.current.organizations }
 
-    public static let swept: [Swift.String] = [organization, interfaces, products, forks]
+    package static var swept: [Swift.String] { Instance.current.swept }
 }

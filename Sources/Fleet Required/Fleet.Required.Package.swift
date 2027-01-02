@@ -12,6 +12,7 @@
             let isProduct: Swift.Bool
             let declared: [Declared]
             let facts: [Swift.String: [Swift.Int: [Fact]]]
+            let holdings: [Swift.String: [Swift.Int: Holding]]
             let places: [Swift.String: Swift.String]
             let parents: [Swift.String: Swift.String]
             let requirements: Swift.Set<Swift.String>
@@ -105,6 +106,7 @@
                 isProduct: input.isProduct,
                 declared: declared.sorted { ($0.file, $0.line, $0.symbol.identifier) < ($1.file, $1.line, $1.symbol.identifier) },
                 facts: facts,
+                holdings: input.sources.mapValues { Dictionary(Fleet.Required.holdings(in: $0).map { ($0.line, $0) }, uniquingKeysWith: { first, _ in first }) },
                 places: places,
                 parents: parents,
                 requirements: requirements,
@@ -371,6 +373,8 @@
             var laws: [Swift.String: (type: Swift.String, conformance: (identifier: Swift.String, name: Swift.String), first: Declared)] = [:]
             var written: Swift.Set<Swift.String> = []
             var shown: [Swift.String: [Declared]] = [:]
+            var forwarded: [Swift.String: (type: Swift.String, conformance: (identifier: Swift.String, name: Swift.String), first: Declared)] = [:]
+            let holders = holders()
             for entry in declared where isOwed(entry.symbol) {
                 let symbol = entry.symbol
                 let parent = parents[symbol.identifier]
@@ -403,6 +407,12 @@
                         if let parts = fact.parts, !parts.contains(where: constructible.contains), !shared.isEmpty,
                             shared.allSatisfy({ Fleet.Required.Conformance.kind(of: $0.name) == .law })
                         {
+                            continue
+                        }
+                        if let parent, !shared.isEmpty, let held = holders[parent], held.name == fact.forwarded,
+                            shared.allSatisfy({ held.conformances.contains($0.identifier) })
+                        {
+                            for conformance in shared { forwarded["\(parent)\n\(conformance.identifier)"] = (parent, conformance, entry) }
                             continue
                         }
                         if let parent, !shared.isEmpty {
@@ -480,6 +490,11 @@
                         return .init(first.symbol.name, .snapshot, .shown(any), first.symbol.name, file: first.file, line: first.line)
                     }
                 }
+            }
+            let asked = Dictionary(grouping: laws.values, by: \.type).mapValues { Swift.Set($0.map(\.conformance.identifier)) }
+            for (key, law) in forwarded.sorted(by: { $0.key < $1.key }) {
+                let refined = Fleet.Required.Holding.refined[law.conformance.identifier] ?? []
+                if !refined.isDisjoint(with: asked[law.type] ?? []), laws[key] == nil { laws[key] = law }
             }
             var pictured: Swift.Set<Swift.String> = []
             for law in laws.values.sorted(by: { $0.conformance.name < $1.conformance.name }) {
@@ -622,5 +637,31 @@
         }
 
         static let types: Swift.Set<Swift.String> = ["struct", "enum", "class", "protocol"]
+    }
+
+    extension Fleet.Required.Package {
+        func holders() -> [Swift.String: (name: Swift.String, conformances: Swift.Set<Swift.String>)] {
+            let nominal = Dictionary(grouping: declared.map(\.symbol).filter { ["struct", "enum", "class"].contains($0.kind) }) {
+                $0.components.map { $0.filter { $0 != "`" } }
+            }
+            var found: [Swift.String: (name: Swift.String, conformances: Swift.Set<Swift.String>)] = [:]
+            for entry in declared where entry.symbol.kind == "struct" {
+                guard let held = holdings[entry.file.description]?[entry.line] else { continue }
+                found[entry.symbol.identifier] = (held.name, conformances(of: held, in: entry.symbol.components, among: nominal))
+            }
+            return found
+        }
+
+        func conformances(
+            of held: Fleet.Required.Holding,
+            in scope: [Swift.String],
+            among nominal: [[Swift.String]: [Compiler.Symbol]]
+        ) -> Swift.Set<Swift.String> {
+            guard let path = Fleet.Required.Cases.nominal(held.type)?.path else { return [] }
+            if let type = Self.enumeration(path, in: scope, among: nominal) { return always[type.identifier] ?? [] }
+            guard path.count == 1, let name = path.first, let known = Fleet.Required.Holding.library(name) else { return [] }
+            let isSugar = held.type.is(ArrayTypeSyntax.self) || held.type.is(DictionaryTypeSyntax.self)
+            return isSugar || !constructible.contains(name) ? known : []
+        }
     }
 #endif

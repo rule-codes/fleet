@@ -36,6 +36,8 @@
             package let isEveryValue: Swift.Bool
             @Default(nil)
             package let parts: [Swift.String]?
+            @Default(nil)
+            package let forwarded: Swift.String?
         }
     }
 #endif

@@ -6,11 +6,12 @@
     import Process_Current
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Test Tests` {
+    @Suite(.instance) struct `Fleet.Application.Test Tests` {
         @Test func `a package with a test target is built once and then tested, one without is built, and the tests package is tested`() {
             let tested = Fleet.Application.Test.steps(manifest: ".testTarget(name: \"A Tests\")", tests: true, width: 8)
             #expect(tested.map(\.directory) == [".", ".", ".", "Tests", "Tests"])
@@ -190,9 +191,11 @@
                     try stage.write("", to: "calls")
                     let result = await #expect(processExitsWith: .exitCode(code), observing: [\.standardErrorContent]) {
                         [root = stage.root as Swift.String, last = last as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, ["LAST": last])
-                        let finished = try await Fleet.Application.Test.finished(["package", "resolve", "--enable-all-traits"], in: "\(root)/kit")
-                        Process.Exit.normal(finished.code)
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, ["LAST": last])
+                            let finished = try await Fleet.Application.Test.finished(["package", "resolve", "--enable-all-traits"], in: "\(root)/kit")
+                            Process.Exit.normal(finished.code)
+                        }
                     }
                     #expect(try stage.calls.count == runs)
                     let said = Swift.String(decoding: try #require(result).standardErrorContent, as: Swift.UTF8.self)

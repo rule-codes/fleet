@@ -5,6 +5,7 @@
     import Fleet
     import Fleet_Counted
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -75,10 +76,12 @@
             let scene = try await Allocations.Scene()
             defer { scene.remove() }
             let ended = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) { [scene = scene as Allocations.Scene] in
-                try scene.enter()
-                scene.remove()
-                var command = Allocations()
-                try await command.run()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    scene.remove()
+                    var command = Allocations()
+                    try await command.run()
+                }
             }
             let said = Swift.String(decoding: try #require(ended).standardErrorContent, as: Swift.UTF8.self)
             #expect(said.contains("cannot resolve the current directory: "))

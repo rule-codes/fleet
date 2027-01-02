@@ -11,13 +11,14 @@
     import Fleet_Sweep
     import Synchronization
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
     import Thread
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Compose {
-        @Suite(.hang) struct `Run Test` {
+        @Suite(.instance, .hang) struct `Run Test` {
             typealias Compose = Fleet.Application.Compose
             typealias Stage = Fleet.Application.Stage
 
@@ -814,19 +815,21 @@
                 )
                 let root = fleet.stage.root
                 await #expect(processExitsWith: .success) { [root = root as Swift.String, hasSuffix = hasSuffix as Swift.Bool] in
-                    try Stage.enter(root)
-                    let names = ["alpha", "beta", "gamma", "whole"]
-                    let release = Compose(repositories: names.map { "\(root)/\($0)" }, build: true, xcodebuild: true, configuration: hasSuffix ? "release" : "debug")
-                    let directory = try Compose.directory("\(root)/composition")
-                    let results = try await release.built(try await release.members(under: directory), in: directory)
-                    #expect(
-                        results.map { "\($0.name) \($0.state.rawValue): \($0.detail)" } == [
-                            "alpha red: a build command fails: SwiftCompile normal arm64 (in target 'Alpha' from project 'alpha')",
-                            "beta notbuilt: it depends on alpha, whose build fails",
-                            "gamma red: its tests do not compile: gamma/Tests/Gamma Tests/A.swift:1:1: error: torn",
-                            "whole green: it builds; its tests were not run",
-                        ]
-                    )
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Stage.enter(root)
+                        let names = ["alpha", "beta", "gamma", "whole"]
+                        let release = Compose(repositories: names.map { "\(root)/\($0)" }, build: true, xcodebuild: true, configuration: hasSuffix ? "release" : "debug")
+                        let directory = try Compose.directory("\(root)/composition")
+                        let results = try await release.built(try await release.members(under: directory), in: directory)
+                        #expect(
+                            results.map { "\($0.name) \($0.state.rawValue): \($0.detail)" } == [
+                                "alpha red: a build command fails: SwiftCompile normal arm64 (in target 'Alpha' from project 'alpha')",
+                                "beta notbuilt: it depends on alpha, whose build fails",
+                                "gamma red: its tests do not compile: gamma/Tests/Gamma Tests/A.swift:1:1: error: torn",
+                                "whole green: it builds; its tests were not run",
+                            ]
+                        )
+                    }
                 }
                 let calls = try fleet.stage.calls.filter { $0.hasPrefix("xcodebuild") }
                 #expect(calls.count == (hasSuffix ? 1 : 2))

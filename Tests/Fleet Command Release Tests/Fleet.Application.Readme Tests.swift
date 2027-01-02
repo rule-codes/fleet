@@ -7,12 +7,13 @@
     import Fleet_CI_Validation
     import Fleet_Readme
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Readme {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test(arguments: Fleet.CI.Validation.Readme.Family.allCases)
             func `the help names each family the check knows, with its meaning and how to choose it`(
                 _ family: Fleet.CI.Validation.Readme.Family

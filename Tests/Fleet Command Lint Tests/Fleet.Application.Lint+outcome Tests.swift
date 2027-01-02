@@ -347,7 +347,7 @@
                 let stage = try Stage()
                 let root = stage.root
                 await #expect(processExitsWith: .success) { [root = root as Swift.String] in
-                    try await Fleet.Policy.$current.withValue(.tested) {
+                    try await Fleet.Policy.tested.bound {
                         try Stage.enter(root, ["XDG_CACHE_HOME": "\(root)/cache"])
                         let bench = try await Bench.made()
                         let origin = try Bench()
@@ -393,7 +393,7 @@
                 for (name, body) in [("swift-format", "exit 0"), ("swiftlint", "echo '[]'"), ("linter", "echo \"$*\"")] {
                     let text = "#!/bin/sh\n\(body)\n"
                     try await stage.program(text, at: "tools/\(name)")
-                    tools[name] = .init(origin: .local, digest: .init(NIST.FIPS.`180`.SHA256.digest(text.utf8.map(Byte.init(_:))).hex))
+                    tools[name] = .init(origin: .local, digest: .init(NIST.FIPS.`180`.SHA256.digest([Byte](utf8: text)).hex))
                 }
                 let policy = Fleet.Source.Policy.current
                 let documents = [policy.format.document, policy.format.repair, policy.lint.document]
@@ -441,7 +441,7 @@
                 let root = stage.root
                 try stage.tool("curl", "echo 'curl: (22) 404' >&2; exit 22")
                 await #expect(processExitsWith: .success) { [root = root as Swift.String] in
-                    try await Fleet.Policy.$current.withValue(.tested) {
+                    try await Fleet.Policy.tested.bound {
                         try Stage.enter(root)
                         let bench = try await Bench.made()
                         let resolved = Fleet.Application.Lint.Lower.Test.resolved

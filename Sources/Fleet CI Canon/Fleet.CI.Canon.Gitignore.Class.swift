@@ -35,14 +35,10 @@
     extension Fleet.CI.Canon.Gitignore.Class {
         internal var canonPath: Git.Path { "canon/gitignore-\(rawValue).txt" }
 
-        package static let assignments: [Fleet::Fleet.Repository.Slug: Self] = [
-            .init(owner: "rule-law", name: "legal"): .legal,
-            .init(owner: Fleet::Fleet.organization, name: "toolchain-issues"): .reproducers,
-        ]
+        package static var assignments: [Fleet::Fleet.Repository.Slug: Self] { Fleet::Fleet.Instance.current.gitignores.compactMapValues(Self.init(rawValue:)) }
 
         package static func of(repository: Fleet::Fleet.Repository.Slug, manifest: String?) -> Fleet.CI.Canon.Gitignore.Class {
             if let assigned = assignments[repository] { return assigned }
-            if repository.description == "\(Fleet::Fleet.products)/rule-codes-rules" { return .rule }
             if repository.owner.description == Fleet::Fleet.forks { return .fork }
             if repository.description.hasSuffix("/.github") { return .profile }
             guard let manifest else { return conventional(repository) ?? .scaffold }

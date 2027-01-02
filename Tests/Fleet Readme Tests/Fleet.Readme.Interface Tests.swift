@@ -2,9 +2,10 @@
     import Fleet
     import Fleet_Laws
     import Fleet_Readme
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Readme.Interface Tests` {
+    @Suite(.instance) struct `Fleet.Readme.Interface Tests` {
         typealias Interface = Fleet.Readme.Interface
 
         @Test func `a record that is no JSON, or holds no symbols, is refused with the reason`() {

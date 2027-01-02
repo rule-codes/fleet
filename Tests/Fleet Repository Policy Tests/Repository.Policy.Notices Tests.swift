@@ -2,10 +2,11 @@
     import Git
     import Fleet
     import Fleet_Repository_Policy
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Repository.Policy.Notices {
-        @Suite
+        @Suite(.instance)
         struct Test {
             static let tracked: [Git.Path] = ["NOTICE.md", "Sources/Core/Core.swift"]
 

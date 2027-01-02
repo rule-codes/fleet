@@ -5,12 +5,13 @@
     import Fleet
     import Fleet_Sweep
     import Process
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Fork
 
-    @Suite struct `Fleet.Fork.Oracle Tests` {
+    @Suite(.instance) struct `Fleet.Fork.Oracle Tests` {
         typealias Oracle = Fleet.Fork.Oracle
 
         let roots = ["/work/package": "", "/fork": "", "/work/upstream/Tests": "Tests"]

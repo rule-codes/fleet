@@ -47,7 +47,7 @@
             let folder = "\(root)/tools"
             func tool(_ name: Swift.String) throws -> Fleet.Source.Preparation.Tool {
                 let text = try Fleet.Composition.text(at: Fleet.Application.Compose.path("\(folder)/\(name)"))
-                return .init(origin: .local, digest: .init(NIST.FIPS.`180`.SHA256.digest(text.utf8.map(Byte.init(_:))).hex))
+                return .init(origin: .local, digest: .init(NIST.FIPS.`180`.SHA256.digest([Byte](bitPatterns: text.utf8)).hex))
             }
             let (format, lint, linter) = (try tool("swift-format"), try tool("swiftlint"), try tool("linter"))
             let policy = Fleet.Source.Policy.current
@@ -65,7 +65,7 @@
                             ),
                             bundle: bundle,
                             linterRules: bundle.rules,
-                            repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0) },
+                            repository: subject.repository.flatMap { Fleet.Repository.Coordinate($0, in: "rule-codes") },
                             linterEnvironment: application.linterEnvironment(swiftFormat: "\(folder)/swift-format")
                         )
                         profiles[bundle.token] = try Fleet.Error.naming("the profile is not written as JSON") { () throws(JSON.Error) in try profile.digest }
@@ -98,7 +98,7 @@
                     root = stage.root as Swift.String, revision = revision as Swift.String, policy = policy as Swift.String, repository = repository as Swift.String,
                     isHomeless = isHomeless as Swift.Bool, stated = stage.redirected as [Swift.String: Swift.String]
                 ] in
-                try await Fleet.Policy.$current.withValue(.tested) {
+                try await Fleet.Policy.tested.bound {
                     try Stage.enter(root, stated.merging(["XDG_CACHE_HOME": "\(root)/cache"]) { $1 })
                     if isHomeless { for name in ["XDG_CACHE_HOME", "HOME"] { try Environment.write.unset(name) } }
                     var command = Fleet.CI.Command.Source(

@@ -3,12 +3,13 @@
     import JSON
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             typealias Fork = Fleet.Application.Fork
 
             static func said(_ body: () async throws(Fleet.Error) -> JSON) async -> Swift.String {
@@ -32,7 +33,9 @@
                 #expect(await said("rule-forks/m", "1.0.0", "\(stage.root)/torn.json").hasPrefix("census's comparison of rule-forks/m is no JSON: "))
                 #expect(await Fork.compiles("rule-forks/m", matching: "1.0.0", comparison: file))
                 let other = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [file = file as Swift.String] in
-                    #expect(await !Fork.compiles("rule-forks/m", matching: "2.0.0", comparison: file))
+                    await Fleet.Instance.$current.withValue(.tested) {
+                        #expect(await !Fork.compiles("rule-forks/m", matching: "2.0.0", comparison: file))
+                    }
                 }
                 #expect(
                     Swift.String(decoding: try #require(other).standardOutputContent, as: Swift.UTF8.self)
@@ -45,12 +48,14 @@
                 let stage = try Fleet.Application.Stage()
                 try stage.tool("swift", "echo 'Working copy of https://x/a resolved at main (abc)'; [ -e broken ] || exit 0; echo \"$PWD/Sources/A.swift:3:1: error: no such type\"; exit 1")
                 let told = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    try Fleet.Application.Compose.make("\(root)/m")
-                    #expect(try await Fork.failure(of: "\(root)/m", log: "\(root)/m.log") == nil)
-                    #expect(try await Fork.uncompiled("\(root)/m", log: "\(root)/m.log") == nil)
-                    try Fleet.Application.Compose.write("", at: "\(root)/m/broken")
-                    #expect(try await Fork.uncompiled("\(root)/m", log: "\(root)/m.log") == "Sources/A.swift:3:1: error: no such type")
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        try Fleet.Application.Compose.make("\(root)/m")
+                        #expect(try await Fork.failure(of: "\(root)/m", log: "\(root)/m.log") == nil)
+                        #expect(try await Fork.uncompiled("\(root)/m", log: "\(root)/m.log") == nil)
+                        try Fleet.Application.Compose.write("", at: "\(root)/m/broken")
+                        #expect(try await Fork.uncompiled("\(root)/m", log: "\(root)/m.log") == "Sources/A.swift:3:1: error: no such type")
+                    }
                 }
                 let line = "Working copy of https://x/a resolved at main (abc)\n"
                 #expect(Swift.String(decoding: try #require(told).standardOutputContent, as: Swift.UTF8.self) == line + line + line)

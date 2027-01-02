@@ -2,12 +2,13 @@
     import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Issue {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             typealias Issue = Fleet.Application.Issue
 
             @Test
@@ -39,11 +40,13 @@
                 try stage.tool("gh", "case \"$*\" in *o/kept/*) echo closed;; *o/odd/*) echo what;; *) echo open; exit 1;; esac")
                 try stage.tool("curl", "case \"$*\" in *o/odd/*) echo '{\"state\": \"open\"}';; *) echo '{\"state\": \"closed\"}';; esac")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root)
-                    #expect(await Issue.state(of: .init(repository: "o/kept", number: "1")) == .closed)
-                    #expect(await Issue.state(of: .init(repository: "o/odd", number: "2")) == .open)
-                    #expect(await Issue.state(of: .init(repository: "o/refused", number: "3")) == .closed)
-                    #expect(await Issue.state(of: .init(repository: "a\0b", number: "4")) == .unread)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root)
+                        #expect(await Issue.state(of: .init(repository: "o/kept", number: "1")) == .closed)
+                        #expect(await Issue.state(of: .init(repository: "o/odd", number: "2")) == .open)
+                        #expect(await Issue.state(of: .init(repository: "o/refused", number: "3")) == .closed)
+                        #expect(await Issue.state(of: .init(repository: "a\0b", number: "4")) == .unread)
+                    }
                 }
                 let calls = try stage.calls
                 #expect(calls.first == "gh api repos/o/kept/issues/1 --jq .state")

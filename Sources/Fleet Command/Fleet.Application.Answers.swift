@@ -52,7 +52,7 @@
                     \.repository,
                     name: .long(.literal("repository")),
                     placeholder: "owner/name",
-                    help: .init(abstract: "The known package to ask about (default: rule-codes/always).")
+                    help: .init(abstract: "The known package to ask about (default: \(Fleet.organization)/always).")
                 )
                 Command::Command.Flag(\.unlinted, name: .long(.literal("without-lint")), help: .init(abstract: "Ask the host only."))
                 Command::Command.Option(\.rule, name: .long(.literal("rule")), placeholder: "file", help: .init(abstract: "The rule program that lints (default: this program)."))

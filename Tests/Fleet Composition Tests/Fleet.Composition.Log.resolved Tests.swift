@@ -1,10 +1,11 @@
 #if Command
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Composition
 
-    @Suite struct `Fleet.Composition.Log.resolved Tests` {
+    @Suite(.instance) struct `Fleet.Composition.Log.resolved Tests` {
         typealias Log = Fleet.Composition.Log
 
         @Test func `the revision of each dependency is kept as SwiftPM prints it, once and without colour`() {

@@ -6,13 +6,14 @@
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
     import Synchronization
+    import Fleet_Test_Support
     import Testing
     import Thread
 
     @testable import Fleet_Command
 
     extension Fleet.CI.Command.Source.Baseline {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             typealias Baseline = Fleet.CI.Command.Source.Baseline
 
             static func temporary() throws -> File.Directory {

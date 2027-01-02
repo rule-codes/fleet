@@ -2,12 +2,13 @@
     import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Last {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             @Test
             func `the state of the last sweep is written as the branch holds it, from the repository that is named`() async throws {
                 let stage = try Fleet.Application.Stage()

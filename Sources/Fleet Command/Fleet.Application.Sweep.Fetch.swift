@@ -59,7 +59,7 @@
                     \.heads,
                     name: .long(.literal("heads")),
                     placeholder: "file",
-                    help: .init(abstract: "The sweep's heads, [{\"name\", \"sha\", \"owner\"}], owner rule-codes when absent (default: work/heads.json).")
+                    help: .init(abstract: "The sweep's heads, [{\"name\", \"sha\", \"owner\"}], owner \(Fleet.organization) when absent (default: work/heads.json).")
                 )
                 Command::Command.Option(
                     \.into,

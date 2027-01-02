@@ -6,12 +6,13 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Compare {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             static let list = """
                 [{"name": "rule-codes/json", "sha": "1111111111111111111111111111111111111111", "role": "row"},
                  {"name": "rule-codes/text", "sha": "%", "role": "released"}]

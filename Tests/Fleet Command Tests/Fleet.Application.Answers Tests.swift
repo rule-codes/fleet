@@ -2,12 +2,13 @@
     import Fleet_Command_Test_Support
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Answers {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             static let checks = #"[{"repository":"rule-codes/pair","kind":"linux","head":"22","state":"green"}]"#
 
             @Test(arguments: [checks, #"{"checks":\#(checks)}"#])

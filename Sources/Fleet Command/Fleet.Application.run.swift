@@ -5,7 +5,7 @@
 
     extension Fleet::Fleet.Application {
         public static func run(under policy: Fleet::Fleet.Policy, arguments: [Swift.String] = Swift.CommandLine.arguments) async {
-            await Fleet::Fleet.Policy.$current.withValue(policy) {
+            await policy.bound {
                 guard !Runner.isInvoked(as: arguments) else {
                     Runner.main(arguments)
                     return

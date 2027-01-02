@@ -33,7 +33,7 @@
                 abstract: "Open, update or close the issue that says a check of the sweep does not measure, or a build is red.",
                 discussion: """
                     One open issue per check, titled "The <check> check of the sweep does not measure", in \
-                    --repository (default: rule-codes/.github). Without --measured it opens the issue, or updates the \
+                    --repository (default: \(Fleet.organization)/.github). Without --measured it opens the issue, or updates the \
                     open one and keeps the time since when the check has not measured. With --measured it closes the \
                     open one, and does nothing when none is open. With --machine it is another issue of the same \
                     check, "The machine or the network fails the <check> check of the sweep", for a package whose \
@@ -57,7 +57,7 @@
                     \.repository,
                     name: .long(.literal("repository")),
                     placeholder: "owner/name",
-                    help: .init(abstract: "The repository of the issue (default: rule-codes/.github).")
+                    help: .init(abstract: "The repository of the issue (default: \(Fleet.organization)/.github).")
                 )
                 Command::Command.Option(\.summary, name: .long(.literal("summary")), placeholder: "file", help: .init(abstract: "Where the alarm goes when no issue can be written."))
                 Command::Command.Flag(\.measured, name: .long(.literal("measured")), help: .init(abstract: "The run measured: close the check's open issue."))

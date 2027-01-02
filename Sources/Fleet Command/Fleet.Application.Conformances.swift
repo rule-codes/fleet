@@ -35,7 +35,7 @@
                 name: "conformances",
                 abstract: "Say which of Sendable, Equatable and Hashable hold for the package's public value types.",
                 discussion: """
-                    Run it in a package directory (rule-codes/Issues#134). It reads the package structs and enums of \
+                    Run it in a package directory. It reads the package structs and enums of \
                     each library target, an enum without a case left out, and asks the compiler from a scratch package \
                     under <build>/conformances, which names this one by its path, whether each type conforms to \
                     Sendable, Equatable and Hashable, inferred conformances included; each generic parameter is given \

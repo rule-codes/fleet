@@ -1,9 +1,10 @@
 #if Command
     import Fleet
     import Fleet_Readme
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Readme.Clash Tests` {
+    @Suite(.instance) struct `Fleet.Readme.Clash Tests` {
         typealias Clash = Fleet.Readme.Clash
 
         static let ours = Fleet.Repository.Slug(owner: "rule-codes", name: "a")

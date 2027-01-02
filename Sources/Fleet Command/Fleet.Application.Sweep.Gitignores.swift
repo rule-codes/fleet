@@ -29,7 +29,7 @@
                 name: "gitignores",
                 abstract: "Commit to each repository's main the canonical part of the .gitignore of its class, where it differs.",
                 discussion: """
-                    Each repository of rule-codes, rule-forks and rule-interfaces that the heads name is read at its main. One \
+                    Each repository of \(Fleet.organization), \(Fleet.forks) and \(Fleet.interfaces) that the heads name is read at its main. One \
                     whose Package.swift makes it a package, a generator, an interface or a fork gets the text of \
                     gitignore-<class>.txt of --canon up to its end line; the lines a repository holds below that line stay. \
                     A .gitignore without the end line is the repository's own and is left, and so is a fork without one. A \
@@ -66,7 +66,7 @@
             }
         }
 
-        static let organizations: Swift.Set<Swift.String> = [Fleet.organization, Fleet.forks, Fleet.interfaces]
+        static var organizations: Swift.Set<Swift.String> { Swift.Set(Fleet.Instance.stated([Fleet.organization, Fleet.forks, Fleet.interfaces])) }
 
         static func message(run: Swift.String) -> Swift.String {
             let made = "Written by `rule codes sweep gitignores` of rule \(Fleet.Application.Version.built.prefix(9)), from its canon."

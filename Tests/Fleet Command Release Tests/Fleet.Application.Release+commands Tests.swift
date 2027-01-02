@@ -6,17 +6,19 @@
     import NIST_FIPS_180
     import Process
     import Fleet
+    import Fleet_Policy
     import Fleet_Composition
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
     import Synchronization
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension `Fleet.Application.Release Tests` {
-        @Suite(.hang) struct Commands {
+        @Suite(.instance, .hang) struct Commands {
             typealias Outer = `Fleet.Application.Release Tests`
 
             static func fixture(_ body: (_ stage: Fleet.Application.Stage, _ root: Swift.String, _ copies: Swift.String) async throws -> Void) async throws {
@@ -253,8 +255,10 @@
                     #expect(Release.Make.isLimited("HTTP 429: Too Many Requests"))
                     try await Outer.hook("[ -e limited ] && exit 0; touch limited; echo 'error: 429' >&2; exit 1", in: "\(copies)/rule-codes/low")
                     let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = root as Swift.String, copies = copies as Swift.String] in
-                        let made = try await Release.Make(into: root, remote: copies).made(clock: Fleet.Application.Stage.Still())
-                        try #require(made.new == 3)
+                        try await Fleet.Policy.tested.bound {
+                            let made = try await Release.Make(into: root, remote: copies).made(clock: Fleet.Application.Stage.Still())
+                            try #require(made.new == 3)
+                        }
                     }
                     let said = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
                     #expect(said.contains("low: the remote's limit is reached; trying again in 60 s\n"))
@@ -275,7 +279,7 @@
     }
 
     extension `Fleet.Application.Release Tests`.Commands {
-        @Suite(.hang) struct Try {
+        @Suite(.instance, .hang) struct Try {
             static let readme = "# a\n\n## Install\n\n- `.package(url: \"https://github.com/rule-codes/a\", .upToNextMinor(from: \"0.1.0\"))`\n- `.product(name: \"A\", package: \"a\")`\n"
 
             static func manifest(_ products: Swift.String) -> Swift.String {

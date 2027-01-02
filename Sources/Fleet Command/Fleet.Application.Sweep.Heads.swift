@@ -31,16 +31,16 @@
         package static var configuration: Command::Command.Configuration {
             .init(
                 name: "heads",
-                abstract: "Write the head of main of every public repository of rule-codes, rule-interfaces and rule-works.",
+                abstract: "Write the head of main of every public repository of \(Fleet.organization), \(Fleet.interfaces) and \(Fleet.products).",
                 discussion: """
                     The file is [{"name", "owner", "sha"}], sorted by name, with no archived repository, no repository \
-                    without a head, and no .github repository of an organization other than rule-codes. --at names heads \
+                    without a head, and no .github repository of an organization other than \(Fleet.organization). --at names heads \
                     in place of the pushed ones, as name@commit separated by spaces; with --only, the repositories a \
                     sweep is asked for, a head named by --at while --only is empty is refused; the pushed head \
                     of a fork is kept beside it as "main". --list names a list of commits by its digest: \
                     the file then holds the commits of lists/<digest>.json on the branch sweeps of GITHUB_REPOSITORY (rule codes sweep list \
                     puts it there) and no head of main, the list goes to list.json beside it, and the results kept for lists \
-                    (listed/) to listed-<kind>.jsonl. --forks reads rule-forks too: a sweep \
+                    (listed/) to listed-<kind>.jsonl. --forks reads \(Fleet.forks) too: a sweep \
                     builds the forks, the harness, which pushes what it changes, does not. --held is what a census answers when \
                     asked what it holds; with it, the organizations read are those the answer names under "owners", when \
                     it names any. --while "<repository> <commit>" gives the heads as they stood at the last moment that commit \
@@ -87,7 +87,7 @@
                     \.held,
                     name: .long(.literal("held")),
                     placeholder: "file",
-                    help: .init(abstract: "What a census holds: read the organizations it names, rule-forks among them.")
+                    help: .init(abstract: "What a census holds: read the organizations it names, \(Fleet.forks) among them.")
                 )
                 Command::Command.Option<Self, Swift.String>.Many(
                     \.during,
@@ -95,7 +95,7 @@
                     placeholder: "commit",
                     help: .init(abstract: "The heads as they stood while this commit, \"<repository> <commit>\", was one of them. Repeat it.")
                 )
-                Command::Command.Flag(\.forks, name: .long(.literal("forks")), help: .init(abstract: "Read the public repositories of rule-forks too."))
+                Command::Command.Flag(\.forks, name: .long(.literal("forks")), help: .init(abstract: "Read the public repositories of \(Fleet.forks) too."))
                 Command::Command.Flag(\.output, name: .long(.literal("output")), help: .init(abstract: "Write started=<now> and the pinned heads to GITHUB_OUTPUT."))
                 Command::Command.Option<Self, Swift.String>.Many(
                     \.pins,
@@ -106,7 +106,7 @@
             }
         }
 
-        package static let organizations: [Swift.String] = [Fleet.organization, Fleet.interfaces, Fleet.products]
+        package static var organizations: [Swift.String] { Fleet.Instance.stated([Fleet.organization, Fleet.interfaces, Fleet.products]) }
 
         static func organizations(_ named: [Swift.String], forks: Swift.Bool) -> [Swift.String] {
             forks && !named.contains(Fleet.forks) ? named + [Fleet.forks] : named

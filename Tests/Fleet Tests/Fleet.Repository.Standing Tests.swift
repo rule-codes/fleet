@@ -1,10 +1,11 @@
 #if Command
     import Git
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Repository.Standing {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test func `a row gives its class and that it is public`() {
                 let standing = Fleet.Repository.Standing(.init(repository: .init(owner: "rule-codes", name: "byte"), kind: "atom"), stated: "product")
                 #expect(standing == .init(kind: "atom", published: true, embedded: .every, swept: true))
@@ -80,8 +81,8 @@
                 let row = Fleet.Inventory.Row(repository: .init(owner: Fleet.interfaces, name: "amazon-selling-partner"), kind: "composition")
                 let standing = Fleet.Repository.Standing(row)
                 #expect(standing.publication == ["amazon", "selling", "partner"])
-                #expect(Fleet.Repository.Slug(owner: Fleet.interfaces, name: "stripe-api").publication == ["stripe"])
-                #expect(Fleet.Repository.Slug(owner: "rule-codes", name: "byte").publication == nil)
+                #expect(Fleet.Repository.Slug(owner: "acme", name: "stripe-api").publication(in: "acme") == ["stripe"])
+                #expect(Fleet.Repository.Slug(owner: "rule-codes", name: "byte").publication(in: "acme") == nil)
                 let environment = standing.environment
                 #expect(Fleet.Repository.Standing(environment: { environment[$0] }) == standing)
             }

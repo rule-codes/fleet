@@ -5,12 +5,13 @@
     import Git_Client
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Lint.Readme {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             typealias Fixture = Fleet.Application.Lint.Comparison.Fixture
 
             static let generated = "# kit\n\nClass: atom.\n\n## Install\n\n- `.package(url: \"kit\", branch: \"main\")`\n"

@@ -9,13 +9,14 @@
     import Path
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     #if !os(Windows)
         extension Fleet.Application.Waivers {
-            @Suite struct Test {
+            @Suite(.instance) struct Test {
                 static let text = "final class A: @unchecked Sendable {}\nnonisolated(unsafe) var b = 0\n"
 
                 static func reasons(_ place: Source::Source.Swift.Safety.Waiver) -> Swift.String {

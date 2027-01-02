@@ -6,11 +6,12 @@
     import Fleet
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Workspace Tests` {
+    @Suite(.instance) struct `Fleet.Application.Workspace Tests` {
         static let files: [(path: Swift.String, text: Swift.String)] = [
             (
                 "shop.xcworkspace/workspace.json",
@@ -529,11 +530,13 @@
                 let root = try Self.fixture()
                 defer { Fleet.Application.Sweep.remove(root) }
                 await #expect(processExitsWith: .success) { [root = root as Swift.String] in
-                    try Environment.write.unset("HOME")
-                    try Environment.write.unset("TMPDIR")
-                    let outcome = try await Fleet.Application.Workspace(workspace: "\(root)/shop.xcworkspace").written()
-                    #expect(outcome.members == 5)
-                    #expect(outcome.notes == ["no resolution of shop in /Library/Developer/Xcode/DerivedData: only the members' asks for traits are read"])
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Environment.write.unset("HOME")
+                        try Environment.write.unset("TMPDIR")
+                        let outcome = try await Fleet.Application.Workspace(workspace: "\(root)/shop.xcworkspace").written()
+                        #expect(outcome.members == 5)
+                        #expect(outcome.notes == ["no resolution of shop in /Library/Developer/Xcode/DerivedData: only the members' asks for traits are read"])
+                    }
                 }
             }
 

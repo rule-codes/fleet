@@ -3,12 +3,13 @@
     import JSON
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Baselines {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `only a fork of rule-forks that is not archived and states its baseline is measured`() throws {
                 let placement = try JSON.parse(

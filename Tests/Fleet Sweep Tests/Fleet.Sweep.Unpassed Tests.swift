@@ -1,11 +1,12 @@
 #if Command
     import Fleet
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Sweep
 
-    @Suite struct `Fleet.Sweep.Unpassed Tests` {
+    @Suite(.instance) struct `Fleet.Sweep.Unpassed Tests` {
         typealias Unpassed = Fleet.Sweep.Unpassed
         typealias Test = Sweep::Sweep.Unpassed
 

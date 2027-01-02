@@ -98,7 +98,7 @@ import Testing
     }
 
     @Test func `the program ends with 2 and says how it is used where its arguments are none, and with the outcome where they are`() async throws {
-        let refused = await #expect(processExitsWith: .exitCode(2), observing: [\.standardOutputContent]) { await Writer.main() }
+        let refused = await #expect(processExitsWith: .exitCode(2), observing: [\.standardOutputContent]) { Writer.main([]) }
         #expect(Swift.String(decoding: try #require(refused).standardOutputContent, as: Swift.UTF8.self) == Writer.usage + "\n")
         let folder = try Folder()
         await #expect(processExitsWith: .success) { [path = folder.path as Swift.String] in Writer.main(["", path, "\(path)/built.swift"]) }

@@ -1,6 +1,7 @@
 #if Command
     import Fleet_Command_Test_Support
     import File_System
+    import Git
     import JSON
     import Fleet
     import Fleet_Fork

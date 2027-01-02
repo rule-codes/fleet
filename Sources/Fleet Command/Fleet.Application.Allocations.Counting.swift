@@ -183,13 +183,17 @@
             Benchmark.Suite.names(shadowed, module: module, imports: imports, guarded: guarded + plan.imports)
         }
 
-        var places: [Swift.String: Source::Source.Identity] {
+        private var codes: [Swift.String: [Swift.String]] {
             let names = Source::Source.Swift.Declaration.Names(declarations)
             let counted = declarations.filter { $0.kind != .enumCase && !$0.stored }
-            return Swift.Dictionary(grouping: counted, by: names.name(of:)).reduce(into: [:]) { places, entry in
-                places[entry.key] = .init([library.target, entry.key], code: entry.value.map(\.code).sorted())
-            }
+            return Swift.Dictionary(grouping: counted, by: names.name(of:)).mapValues { $0.map(\.code).sorted() }
         }
+
+        var places: [Swift.String: Source::Source.Identity] {
+            codes.reduce(into: [:]) { places, entry in places[entry.key] = .init([library.target, entry.key], code: entry.value) }
+        }
+
+        var spoken: [Swift.String: Swift.String] { codes.mapValues { $0.joined(separator: "\n") } }
 
         var conditions: [Swift.String] { Swift.Set(declarations.compactMap(\.condition)).sorted() }
 

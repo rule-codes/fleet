@@ -1,4 +1,5 @@
 #if Command
+    internal import Cardinal
     internal import Test
     internal import Test_Coverage
     internal import Source
@@ -119,7 +120,7 @@
             return verdict.state == .red ? 1 : 0
         }
 
-        private func show(_ laws: Fleet::Fleet.Laws, _ verdict: Fleet::Fleet.Laws.Verdict, counted: [(law: Fleet::Fleet.Laws.Function, count: Swift.Int)], package: Swift.String) {
+        private func show(_ laws: Fleet::Fleet.Laws, _ verdict: Fleet::Fleet.Laws.Verdict, counted: [(law: Fleet::Fleet.Laws.Function, count: Cardinal)], package: Swift.String) {
             let judged = verdict.state == .empty ? [] : counted
             guard json else {
                 for subject in verdict.lawless { print("without laws\t\(subject.name)\t\(subject.file):\(subject.line)") }
@@ -150,7 +151,7 @@
                 print(
                     JSON.object([
                         ("law", .string(law.name)), ("file", .string(law.file.description)), ("line", .number(law.line)),
-                        ("protocols", .array(law.protocols.map { .string($0) })), ("count", .number(count)), ("state", .string(state)),
+                        ("protocols", .array(law.protocols.map { .string($0) })), ("count", .number(Swift.Int(clamping: count))), ("state", .string(state)),
                     ]).serialize()
                 )
             }

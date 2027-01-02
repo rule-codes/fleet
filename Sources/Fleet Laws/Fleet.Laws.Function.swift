@@ -1,4 +1,6 @@
 #if Command
+    package import Cardinal
+    package import Text
     import Path
     package import Test
     package import Test_Coverage
@@ -14,13 +16,13 @@
             @Default(0)
             package let line: Swift.Int
             @Default(nil)
-            package let body: Test::Test.Coverage.Position?
+            package let body: Text::Text.Location?
             package var protocols: [Swift.String] = []
         }
     }
 
     extension Fleet.Laws.Function {
-        package func count(in measured: [Test::Test.Coverage.Function]) -> Swift.Int? {
+        package func count(in measured: [Test::Test.Coverage.Function]) -> Cardinal? {
             measured.filter { $0.file.string == file.description && $0.line == body?.line && $0.column == body?.column }.map(\.count).max()
         }
     }

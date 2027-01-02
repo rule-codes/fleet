@@ -157,6 +157,12 @@
             #expect(whole.first?.text.contains(".testTarget(") == false)
         }
 
+        @Test(arguments: [true, false])
+        func `the README of the package for fetch names the macOS its manifest asks for`(broken: Swift.Bool) throws {
+            #expect(try Self.text("Package.swift", of: .fetch, broken: broken).contains("platforms: [.macOS(.v27)],"))
+            #expect(try Self.text("README.md", of: .fetch, broken: broken).hasSuffix("\n## Platforms\n\n- macOS 27\n"))
+        }
+
         @Test func `each package breaks what its check looks for, and the whole one does not`() throws {
             let breaks: [(fixture: Fleet.Sweep.Fixture, path: Swift.String, broken: Swift.String, whole: Swift.String)] = [
                 (.tests, "Sources/Must Fail/Must Fail.swift", "broken = true", "broken = false"),

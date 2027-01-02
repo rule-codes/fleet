@@ -20,7 +20,7 @@
             """
         )
 
-        static let kept = "## Left out\n\n- `.package(url: \"https://github.com/rule-codes/store\", branch: \"main\")` in a file.\n"
+        static let kept = "## Start\n\n- `.package(url: \"https://github.com/rule-codes/store\", branch: \"main\")` in a file.\n"
 
         static func readme(released version: Version.Semantic? = nil) -> Swift.String {
             Fleet.Readme.render(

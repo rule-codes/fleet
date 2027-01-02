@@ -29,7 +29,6 @@
             standard: Fleet.Standard? = nil,
             suites: [Suite] = [],
             existing: Swift.String? = nil,
-            earlier: Swift.String? = nil,
             noticed: Swift.Bool = false,
             released version: Version.Semantic? = nil
         ) -> Swift.String {
@@ -49,11 +48,7 @@
             for clash in clashes + carried where said.insert(clash).inserted {
                 lines += beside(clash, repository: repository, package: name, manifest: manifest)
             }
-            func keep(_ kept: Kept) {
-                guard let text = kept.section(in: existing) ?? kept.section(in: earlier) else { return }
-                lines += [text, ""]
-            }
-            keep(.start)
+            if let start = start(in: existing) { lines += [start, ""] }
             section(.products, manifest.products.map { "\(code($0.name)) (\($0.kind))" })
             section(.traits, manifest.traits.map { code($0) })
             section(.platforms, manifest.platforms)
@@ -88,16 +83,9 @@
             }
             section(.laws, laws.names.map(code))
             section(.later, (row?.later ?? []).map(answer))
-            if let standard {
-                let items = omissions(of: standard)
-                if !items.isEmpty { lines += [Kept.leftOut.rawValue, ""] + items.map { "- \($0)" } + [""] }
-            } else {
-                keep(.leftOut)
-            }
+            section(.leftOut, standard.map(omissions) ?? [])
             if noticed {
-                lines += [Kept.notice.rawValue, "", "The notices of third-party material are in [\(notices)](\(notices)).", ""]
-            } else {
-                keep(.notice)
+                lines += [Section.notice.rawValue, "", "The notices of third-party material are in [\(notices)](\(notices)).", ""]
             }
             return lines.trimmingSuffix(while: \.isEmpty).joined(separator: "\n") + "\n"
         }
@@ -112,7 +100,7 @@
     }
 
     extension Fleet.Readme {
-        package static func findings(existing: Swift.String?, generated: Swift.String, earlier: Swift.String? = nil, stale: Swift.Bool = false) -> [Finding] {
+        package static func findings(existing: Swift.String?, generated: Swift.String, stale: Swift.Bool = false) -> [Finding] {
             var findings: [Finding] = []
             if stale {
                 findings.append(.interfaceStale)
@@ -123,9 +111,6 @@
             }
             if let existing, let line = independence(in: generated), !states(affiliation: existing) {
                 findings.append(.unstated(line))
-            }
-            for kept in Kept.allCases where kept.section(in: existing) == nil && kept.section(in: earlier) != nil {
-                findings.append(.lost(kept))
             }
             return findings
         }

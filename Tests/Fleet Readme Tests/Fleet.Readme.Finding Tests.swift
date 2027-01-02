@@ -7,16 +7,12 @@
         typealias Finding = Fleet.Readme.Finding
 
         @Test func `each finding says what is wrong and what to do`() {
-            let lost = "but an earlier version held one;"
-            let back = "`rule codes readme --write` puts it back word for word."
             #expect(Finding.differs.message == "README.md is not the README `rule codes readme` writes; write it with the generator.")
             #expect(
                 Finding.interfaceStale.message
                     == "rule.codes' interface record is of a commit with other sources, so the README is not compared with it; "
                     + "the next sweep records the interface of this one."
             )
-            #expect(Finding.lost(.leftOut).message == "README.md has no `## Left out` section, \(lost) what a package leaves out stays stated. \(back)")
-            #expect(Finding.lost(.notice).message == "README.md has no `## Notice` section, \(lost) a third-party licence notice stays. \(back)")
         }
 
         @Test func `at most three lines are shown, each cut at 60 characters, and the rest are counted`() {

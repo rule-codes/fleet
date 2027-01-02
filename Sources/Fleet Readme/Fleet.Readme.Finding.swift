@@ -1,5 +1,5 @@
 #if Command
-    package import Fleet
+    internal import Fleet
 
     extension Fleet.Readme {
         package enum Finding: Sendable, Hashable {
@@ -7,7 +7,6 @@
             case foreign([Swift.String])
             case handwritten([Swift.String])
             case interfaceStale
-            case lost(Fleet.Readme.Kept)
             case unstated(Swift.String)
         }
     }
@@ -20,9 +19,6 @@
             case .differs: "README-GENERATED"
             case .foreign, .handwritten: "README-HANDWRITTEN"
             case .interfaceStale: "README-INTERFACE-STALE"
-            case .lost(.start): "README-START"
-            case .lost(.leftOut): "README-LEFT-OUT"
-            case .lost(.notice): "README-NOTICE"
             case .unstated: "README-INDEPENDENCE"
             }
         }
@@ -44,10 +40,6 @@
             case .interfaceStale:
                 "rule.codes' interface record is of a commit with other sources, so the README is not compared with it; "
                     + "the next sweep records the interface of this one."
-
-            case .lost(let kept):
-                "README.md has no `\(kept.rawValue)` section, but an earlier version held one; \(kept.reason). "
-                    + "`rule codes readme --write` puts it back word for word."
 
             case .unstated(let line):
                 "README.md does not say in its first ten lines that the package is not affiliated with the one it is named for; "

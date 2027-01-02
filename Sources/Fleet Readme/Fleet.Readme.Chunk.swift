@@ -27,7 +27,7 @@
         }
 
         private static func persons(_ heading: Swift.String, fork: Swift.Bool) -> Swift.Bool {
-            guard fork else { return heading == Kept.start.rawValue }
+            guard fork else { return heading == start }
             return !(heading.isEmpty || heading == Fork.Page.licence || heading == "## Licence" || heading.hasPrefix(Fork.Page.differs))
         }
 
@@ -54,7 +54,7 @@
                 guard let index = left.firstIndex(where: { $0.heading == chunk.heading }) else { continue }
                 restored.append(left.remove(at: index))
             }
-            let end = restored.firstIndex { $0.heading == Kept.leftOut.rawValue || $0.heading == Kept.notice.rawValue }
+            let end = restored.firstIndex { $0.heading == Section.leftOut.rawValue || $0.heading == Section.notice.rawValue }
             restored.insert(contentsOf: left, at: end ?? restored.endIndex)
             return restored.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n"
         }

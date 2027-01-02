@@ -806,7 +806,7 @@
         }
 
         @Test
-        func `the later documents a statement answers have one line each, above what is left out`() {
+        func `the later documents a statement answers have one line each, and an unsourced Left out goes`() {
             let readme = Fleet.Readme.render(
                 repository: .init(owner: "rule-codes", name: "ietf-rfc-3339"),
                 row: .init(
@@ -831,10 +831,6 @@
 
                     - Follows RFC 9557: The offset suffix is read.
                     - Does not follow RFC 9999: No peer writes it.
-
-                    ## Left out
-
-                    - A part.
 
                     """
             )
@@ -944,53 +940,6 @@
             - Keep this notice.
             """
 
-        @Test
-        func `rendering over a README with a Notice section keeps that section word for word`() {
-            let laws = Self.laws(in: Self.laws)
-            let existing = "# clock\n\nOld prose.\n\n" + Self.notice + "\n\n## Laws\n\n- `Store.Laws.violations(of:)`\n"
-            let readme = Fleet.Readme.render(
-                repository: .init(owner: "rule-codes", name: "clock"),
-                row: nil,
-                manifest: .init(),
-                interface: nil,
-                laws: laws,
-                existing: existing
-            )
-            #expect(Fleet.Readme.Kept.notice.section(in: readme) == Self.notice)
-            #expect(readme.hasSuffix("\n" + Self.notice + "\n"))
-            let again = Fleet.Readme.render(
-                repository: .init(owner: "rule-codes", name: "clock"),
-                row: nil,
-                manifest: .init(),
-                interface: nil,
-                laws: laws,
-                existing: readme
-            )
-            #expect(again == readme)
-            #expect(Fleet.Readme.findings(existing: readme, generated: again).isEmpty)
-        }
-
-        @Test
-        func `the check reports a README that lost the Notice section an earlier version held`() {
-            let laws = Fleet.Laws()
-            let earlier = "# clock\n\n" + Self.notice + "\n"
-            let present = Fleet.Readme.render(repository: .init(owner: "rule-codes", name: "clock"), row: nil, manifest: .init(), interface: nil, laws: laws)
-            #expect(Fleet.Readme.Kept.notice.section(in: present) == nil)
-            let findings = Fleet.Readme.findings(existing: present, generated: present, earlier: earlier)
-            #expect(findings == [.lost(.notice)])
-            #expect(findings.map(\.code) == ["README-NOTICE"])
-            let restored = Fleet.Readme.render(
-                repository: .init(owner: "rule-codes", name: "clock"),
-                row: nil,
-                manifest: .init(),
-                interface: nil,
-                laws: laws,
-                existing: present,
-                earlier: earlier
-            )
-            #expect(Fleet.Readme.Kept.notice.section(in: restored) == Self.notice)
-        }
-
         static let leftOut = """
             ## Left out
 
@@ -1000,51 +949,6 @@
             ## no heading
             ```
             """
-
-        @Test
-        func `rendering keeps a Left out section word for word before the notice`() {
-            let existing = "# clock\n\n" + Self.notice + "\n\n## Stale\n\nOld prose.\n\n" + Self.leftOut + "\n"
-            let readme = Fleet.Readme.render(
-                repository: .init(owner: "rule-codes", name: "clock"),
-                row: nil,
-                manifest: .init(),
-                interface: nil,
-                laws: .init(),
-                existing: existing
-            )
-            #expect(readme.hasSuffix("\n\n" + Self.leftOut + "\n\n" + Self.notice + "\n"))
-            #expect(!readme.contains("Stale"))
-            let again = Fleet.Readme.render(
-                repository: .init(owner: "rule-codes", name: "clock"),
-                row: nil,
-                manifest: .init(),
-                interface: nil,
-                laws: .init(),
-                existing: readme
-            )
-            #expect(again == readme)
-            #expect(Fleet.Readme.findings(existing: readme, generated: again).isEmpty)
-        }
-
-        @Test
-        func `a Left out section a README lost comes back and is reported`() {
-            let laws = Fleet.Laws()
-            let present = Fleet.Readme.render(repository: .init(owner: "rule-codes", name: "clock"), row: nil, manifest: .init(), interface: nil, laws: laws)
-            let earlier = "# clock\n\n" + Self.leftOut + "\n"
-            let findings = Fleet.Readme.findings(existing: present, generated: present, earlier: earlier)
-            #expect(findings == [.lost(.leftOut)])
-            #expect(findings.map(\.code) == ["README-LEFT-OUT"])
-            let restored = Fleet.Readme.render(
-                repository: .init(owner: "rule-codes", name: "clock"),
-                row: nil,
-                manifest: .init(),
-                interface: nil,
-                laws: laws,
-                existing: present,
-                earlier: earlier
-            )
-            #expect(Fleet.Readme.Kept.leftOut.section(in: restored) == Self.leftOut)
-        }
 
         static let start = """
             ## Start
@@ -1057,7 +961,7 @@
             ```
             """
 
-        static func started(existing: Swift.String?, earlier: Swift.String? = nil) -> Swift.String {
+        static func started(existing: Swift.String?) -> Swift.String {
             let manifest = Fleet.Readme.Manifest(
                 "let package = Package(name: \"clock\", platforms: [.macOS(.v27)], products: [.library(name: \"Clock\", targets: [\"Clock\"])])"
             )
@@ -1067,8 +971,7 @@
                 manifest: manifest,
                 interface: nil,
                 laws: .init(),
-                existing: existing,
-                earlier: earlier
+                existing: existing
             )
         }
 
@@ -1076,20 +979,9 @@
         func `rendering keeps a Start section word for word under the install lines`() {
             let readme = Self.started(existing: "# clock\n\n" + Self.notice + "\n\n" + Self.start + "\n")
             #expect(readme.contains("`\n\n" + Self.start + "\n\n## Products\n"))
-            #expect(readme.hasSuffix("\n\n" + Self.notice + "\n"))
+            #expect(!readme.contains("## Notice"))
             #expect(Self.started(existing: readme) == readme)
             #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
-        }
-
-        @Test
-        func `a Start section a README lost comes back and is reported`() {
-            let present = Self.started(existing: nil)
-            let earlier = "# clock\n\n" + Self.start + "\n"
-            let findings = Fleet.Readme.findings(existing: present, generated: present, earlier: earlier)
-            #expect(findings == [.lost(.start)])
-            #expect(findings.map(\.code) == ["README-START"])
-            #expect(findings.first?.message.contains("held one; how a newcomer starts stays stated. ") == true)
-            #expect(Fleet.Readme.Kept.start.section(in: Self.started(existing: present, earlier: earlier)) == Self.start)
         }
 
         static func render(_ standard: Fleet.Standard?, existing: Swift.String) -> Swift.String {
@@ -1134,11 +1026,11 @@
                 - The sentences `1-a` and `2-b`: too hard
                 """
             let readme = Self.render(standard, existing: "# clock\n\n" + Self.leftOut + "\n\n" + Self.notice + "\n")
-            #expect(readme.hasSuffix("\n\n" + written + "\n\n" + Self.notice + "\n"))
+            #expect(readme.hasSuffix("\n\n" + written + "\n"))
             #expect(Self.render(standard, existing: readme) == readme)
             #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
             #expect(!Self.render(.init(document: .rfc("1")), existing: readme).contains("Left out"))
-            #expect(Self.render(nil, existing: readme) == readme)
+            #expect(!Self.render(nil, existing: readme).contains("Left out"))
         }
 
         @Test
@@ -1174,7 +1066,8 @@
         @Test
         func `a line inside a fenced block is no heading`() {
             let text = "# iso-8824\n\n" + Self.fenced + "\n\n## Laws\n\n```\n- no law\n## Notice\n```\n\n- `a law`\n"
-            #expect(Fleet.Readme.Kept.notice.section(in: text) == Self.fenced)
+            #expect(Fleet.Readme.start(in: text) == nil)
+            #expect(Fleet.Readme.start(in: "## Start\n\n```\n## no heading\n```\n\n## Laws\n") == "## Start\n\n```\n## no heading\n```")
             #expect(Fleet.Readme.bullets(in: text) == ["`a law`"])
         }
 
@@ -1196,7 +1089,9 @@
                     contracts: Fleet.Readme.contracts(in: [Self.shop, Self.routes]),
                     laws: Self.laws(in: Self.laws),
                     clashes: try Fleet.Readme.Clash.stated(clash, of: .init(owner: "rule-codes", name: "ietf-rfc-3339")),
-                    existing: "# x\n\n" + Self.leftOut + "\n\n" + Self.fenced + "\n"
+                    standard: .init(document: .rfc("3339"), omissions: [.init(clauses: [.section("1")], reason: "advice", detail: "It asks nothing.")]),
+                    existing: "# x\n\n" + Self.leftOut + "\n\n" + Self.fenced + "\n",
+                    noticed: true
                 )
                 #expect(Fleet.Readme.Section.allCases.allSatisfy { readme.contains("\n\($0.rawValue)\n") }, "\(readme)")
                 #expect(Fleet.Readme.handwritten(in: readme).isEmpty, "\(Fleet.Readme.handwritten(in: readme))")

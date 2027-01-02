@@ -98,10 +98,10 @@
             let made = File(File.Path("\(work.root)/readmes/app.md"))
             _ = try await work.lines()
             #expect(!made.stat.isFile)
-            let red = try await work.lines(readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":0}"#)
+            let red = try await work.lines(readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":0}"#)
             #expect(Swift.String(red["readme"]?["state"] ?? .null) == "red")
             #expect(try Fleet::Fleet.Composition.text(at: made.path) == "# app\n")
-            _ = try await work.lines(readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":1}"#)
+            _ = try await work.lines(readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":1}"#)
             #expect(!made.stat.isFile)
         }
 
@@ -114,7 +114,7 @@
                 "rule",
                 """
                 case "$*" in
-                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":1}' ;;
+                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":1}' ;;
                 *--write*) \(renews ? "echo renewed > README.md; " : "")exit 2 ;;
                 *) echo '{}'; exit 2 ;;
                 esac
@@ -138,7 +138,7 @@
                 "rule",
                 """
                 case "$*" in
-                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":1}' ;;
+                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":1}' ;;
                 *--write*) echo '\(error)' >&2; exit 2 ;;
                 *) echo '{}'; exit 2 ;;
                 esac
@@ -219,7 +219,7 @@
             changing changed: Swift.String = "",
             resolving: Swift.Bool = false,
             deadline: Swift.Int = 600,
-            readme: Swift.String = #"{"state":"green","README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#,
+            readme: Swift.String = #"{"state":"green","README-GENERATED":0,"README-INTERFACE-STALE":0}"#,
             standard: Swift.String? = nil,
             last: Sweep::Sweep.Check? = nil,
             noting: Swift.Bool = false,
@@ -406,7 +406,7 @@
         func `without census the interface is not read, and a red README is not judged`() async throws {
             let work = try Work()
             defer { work.remove() }
-            _ = try await work.lines(deadline: 0, readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#)
+            _ = try await work.lines(deadline: 0, readme: #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0}"#)
             try await work.fetch()
             let lines = try await work.report(census: false, run: "runs/1")
             #expect(Self.said(lines["interface"]) == "notrun: no census program was given")
@@ -441,7 +441,7 @@
                 echo "$2" >&2
                 echo "$*" >> '\(work.root)/asked'
                 case "$*" in
-                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":0}' ;;
+                *--check*) echo '{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":0}' ;;
                 *readme*) echo half; exit 1 ;;
                 *) echo '{}'; exit 2 ;;
                 esac

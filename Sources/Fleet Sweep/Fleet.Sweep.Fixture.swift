@@ -38,7 +38,7 @@
 
         package static let absent = "999.0.0"
 
-        package static let notice = "README-NOTICE"
+        package static let handwritten = "## By hand"
 
         package static var imported: [Swift.String] { Fleet.Policy.current.tokens(on: .foundation).sorted() }
 
@@ -68,7 +68,7 @@
                 files.append((path: "README.md", text: broken ? "# Must Fail\n" : "# \(Self.name)\n"))
 
             case .reports:
-                files.append((path: "README.md", text: broken ? "# \(Self.name)\n" : "# \(Self.name)\n\n## Notice\n\nA notice.\n"))
+                files.append((path: "README.md", text: broken ? "# \(Self.name)\n\n\(Self.handwritten)\n\nA line.\n" : "# \(Self.name)\n"))
 
             case .fetch:
                 files.append((path: "README.md", text: Self.taking(broken ? "exact: \"\(Self.absent)\"" : "from: \"0.1.0\"")))
@@ -81,9 +81,8 @@
 
         package var earlier: [(path: Swift.String, text: Swift.String)] {
             switch self {
-            case .reports: [(path: "README.md", text: "# \(Self.name)\n\n## Notice\n\nA notice.\n")]
             case .lint: [(path: "README.md", text: "# \(Self.name)\n")]
-            case .tests, .build, .allocations, .hidden, .fetch: []
+            case .reports, .tests, .build, .allocations, .hidden, .fetch: []
             }
         }
 
@@ -385,7 +384,7 @@
                     guard detail.contains(Self.readme) else { return refused("it is red without \(Self.readme)") }
 
                 case "readme":
-                    guard (Swift.Int(result[Self.notice]) ?? 0) > 0 else { return refused("it is red without \(Self.notice)") }
+                    guard detail.contains(Self.handwritten) else { return refused("it is red without \(Self.handwritten)") }
 
                 case "coverage":
                     let never = logs.split(separator: "\n").contains { $0.contains(Self.uncovered) && $0.contains("never executed") }

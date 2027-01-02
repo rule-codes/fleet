@@ -11,6 +11,8 @@
             case operations = "## Operations"
             case laws = "## Laws"
             case later = "## Later documents"
+            case leftOut = "## Left out"
+            case notice = "## Notice"
         }
     }
 
@@ -34,6 +36,9 @@
 
             case .later:
                 line.hasPrefix("- Follows ") || line.hasPrefix("- Does not follow ")
+
+            case .leftOut, .notice:
+                true
             }
         }
 

@@ -38,7 +38,7 @@
                 }
             }
             for key in running {
-                within[key] = "<failure message=\"it did not end\" />"
+                within[key] = "<failure message=\"\(unended)\" />"
             }
             let cases = order.compactMap { key -> Swift.String? in
                 guard let slash = key.lastIndex(of: "/"), let within = within[key] else { return nil }

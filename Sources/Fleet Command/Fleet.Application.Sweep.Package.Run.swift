@@ -147,6 +147,7 @@
                 var found = Fleet::Fleet.Sweep.Unpassed.tests(log: test.text, reports: reports)
                 var passed = false
                 var excused: [Swift.String] = []
+                var apart: (listed: Swift.Int, isWhole: Swift.Bool)?
                 if case .exited(let code) = test.status {
                     passed =
                         Fleet::Fleet.Composition.Log.passed(exit: code, test.text)
@@ -160,8 +161,20 @@
                         )
                         let listed = Fleet::Fleet.Fork.Oracle.Listing(output: list.text).tests
                         found = Fleet::Fleet.Sweep.Unpassed.tests(log: test.text, reports: reports, listed: listed)
+                        let written = Fleet.CI.Command.text(atPath: events) ?? ""
+                        let whole = reports + Fleet.Application.Sweep.Part.Run.reports(events: written, log: test.text, listed: listed)
+                        if Fleet::Fleet.Sweep.Reason(log: test.text).trap != nil {
+                            let ran = try await self.apart(name, after: (test.text, whole), listed: listed, in: directory, logs: logs)
+                            found = ran.unpassed
+                            apart = (listed.count, ran.isWhole)
+                        } else if !Fleet::Fleet.Composition.Log.completed(test.text), !found.isEmpty {
+                            let named = Swift.Set(found.map(\.test))
+                            found += Fleet::Fleet.Fork.Oracle.Listing(tests: listed).missing(in: whole).tests.filter { !named.contains($0) }
+                                .map { .init(test: $0, outcome: .failed, reason: "it gave no result") }
+                        }
                         excused = Fleet.Application.Sweep.excused(
                             found,
+                            apart: apart?.isWhole,
                             exit: code,
                             log: test.text,
                             stating: graph[name]?.differences ?? [],
@@ -175,9 +188,13 @@
                     return nil
                 }
                 var proof = Fleet::Fleet.Sweep.Proof(log: test.text)
-                if proof == nil { proof = try Fleet.Application.Sweep.Part.Run.absent(root, on: command.platform, traits: command.platform == Fleet::Fleet.Sweep.defaults) }
+                if let apart {
+                    proof = .apart(listed: apart.listed, unpassed: found, excused: excused.count)
+                } else if proof == nil {
+                    proof = try Fleet.Application.Sweep.Part.Run.absent(root, on: command.platform, traits: command.platform == Fleet::Fleet.Sweep.defaults)
+                }
                 let detail = excused.isEmpty ? "" : Fleet.Application.Sweep.excusing(excused)
-                return (Fleet::Fleet.Composition.Log.note(detail, test.text), excused.isEmpty ? proof : proof?.excusing(excused.count), nil)
+                return (Fleet::Fleet.Composition.Log.note(detail, test.text), excused.isEmpty || apart != nil ? proof : proof?.excusing(excused.count), nil)
 
             case Fleet::Fleet.Sweep.fetch:
                 let build = try await swiftpm(["build"] + command.flags + scratch, in: directory, log: "\(logs)/\(name).build.log", seconds: 2700)
@@ -263,6 +280,49 @@
                 return (detail, .tests(ran: programs.count, passed: programs.count), seconds)
             }
         }
+
+        mutating func apart(
+            _ name: Swift.String,
+            after whole: (text: Swift.String, reports: [Swift.String]),
+            listed: [Swift.String],
+            in directory: File.Directory,
+            logs: Swift.String
+        ) async throws(Fleet::Fleet.Error) -> (unpassed: [Sweep::Sweep.Unpassed], isWhole: Swift.Bool) {
+            let end = end
+            let now = now
+            return try await Fleet.Application.Sweep.Part.Run.apart(
+                after: whole,
+                listed: listed,
+                late: { now() >= end },
+                run: { tests, number throws(Fleet::Fleet.Error) in
+                    var status = Process.Status.exited(code: 0)
+                    var texts: [Swift.String] = []
+                    var reports: [Swift.String] = []
+                    let filters = Fleet.Application.Sweep.Part.Run.filters(tests: tests, limit: Self.argument)
+                    for (index, filter) in filters.enumerated() {
+                        let file = "\(logs)/\(name).apart-\(number)-\(index + 1)"
+                        let events = "\(file).events.jsonl"
+                        Fleet.Application.Sweep.remove(events)
+                        let run = try await swiftpm(
+                            ["test", "--skip-build", "--filter", filter] + Fleet.Application.Test.events(at: events) + command.flags
+                                + ["--scratch-path", scratch] + Fleet.Application.Test.bound(),
+                            in: directory,
+                            log: "\(file).log",
+                            seconds: 1500
+                        )
+                        var stream = ""
+                        do { stream = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path(events)) } catch {}
+                        texts.append(run.text)
+                        reports += Fleet.Application.Sweep.Part.Run.reports(events: stream, log: run.text, listed: tests)
+                        if status == .exited(code: 0) { status = run.status }
+                    }
+                    print("\(name) apart: \(status), \(tests.count) tests asked")
+                    return (status, texts.joined(separator: "\n"), reports)
+                }
+            )
+        }
+
+        static var argument: Swift.Int { 16_000 }
 
         mutating func build(
             _ name: Swift.String,

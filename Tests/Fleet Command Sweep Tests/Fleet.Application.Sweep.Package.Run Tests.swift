@@ -301,6 +301,46 @@
                     #expect(try fleet.stage.calls.contains { $0.contains("swift test --xunit-output ") && $0.contains(" --event-stream-version 6.3 --event-stream-output-path ") })
                 }
 
+                @Test(.hang)
+                func `on Windows the tests a fork's crash left out run apart, and only a listed crash stays green`() async throws {
+                    var fleet = try Repositories()
+                    let runs = """
+                        case "$*" in
+                        "test list"*) printf 'P.A/testA\\nP.A/testB\\nP.A/testC\\nP.A/testD\\n' ;;
+                        *)
+                            filter=; last=
+                            for word; do [ "$last" = --filter ] && filter=$word; last=$word; done
+                            failed=0
+                            for name in testA testB testC testD; do
+                                [ -z "$filter" ] || echo "P.A/$name" | grep -qE "$filter" || continue
+                                echo "Test Case 'A.$name' started"
+                                case $name in
+                                testB) echo 'Swift/Array.swift:1: Fatal error: Index out of range'; exit 1 ;;
+                                testC) echo "Test Case 'A.$name' failed (0.1 seconds)"; failed=1 ;;
+                                *) echo "Test Case 'A.$name' passed (0.1 seconds)" ;;
+                                esac
+                            done
+                            echo "Test Suite 'Selected tests' passed at 1"
+                            echo 'Executed 1 test, with 0 failures'
+                            exit $failed ;;
+                        esac
+                        """
+                    let stated = ["P.A.testB", "P.A.testC"].map { "\"test `\($0)`: the original reads what no standard holds.\"" }
+                    for (name, listed) in [("unlisted", stated.suffix(1)), ("listed", stated.suffix(2))] {
+                        let node = "\"differences\": [\(listed.joined(separator: ", "))]"
+                        try await fleet.add(name, owner: "rule-forks", node: node, answers: ["test": runs])
+                    }
+                    _ = try await fleet.sweep("windows")
+                    let results = try fleet.results()
+                    for name in ["unlisted", "listed"] {
+                        #expect(results[name]?.unpassed?.map(\.test) == ["P.A/testB", "P.A/testC"], "\(name): \(results[name]?.detail ?? "")")
+                    }
+                    #expect(results["unlisted"]?.state == .red)
+                    #expect(results["listed"]?.state == .green, "\(results["listed"]?.detail ?? "")")
+                    #expect(results["listed"]?.tests == 2 && results["listed"]?.passed == 2)
+                    #expect(try fleet.stage.calls.contains { $0.contains("swift test --skip-build --filter ") })
+                }
+
                 @Test(.hang, arguments: ["", #"{"paths": {"runtimeResourcePath": "/a\u0000b"}, "target": {"triple": "t"}}"#])
                 func `a compiler that names no usable folder of libraries links none`(info: Swift.String) async throws {
                     var fleet = try Repositories()

@@ -35,6 +35,11 @@
             guard code == 1, !failed.isEmpty, Fleet.Composition.Log.completed(log) else { return false }
             let reason = Fleet.Sweep.Reason(log: log)
             guard reason.error == nil, reason.trap == nil, reason.failures <= failed.count else { return false }
+            return lists(failed, on: platform)
+        }
+
+        package func lists(_ failed: [Swift.String], on platform: Fleet.Fork.Difference.Platform) -> Swift.Bool {
+            guard !failed.isEmpty else { return false }
             let gaps = failed.map { Fleet.Fork.Oracle.Gap(kind: .test, symbol: Fleet.Fork.Oracle.Listing.dotted($0), message: "") }
             return review(gaps, on: platform).unlisted.isEmpty
         }

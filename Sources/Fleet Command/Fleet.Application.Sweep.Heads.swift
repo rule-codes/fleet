@@ -106,7 +106,7 @@
             }
         }
 
-        package static let organizations: [Swift.String] = ["rule-codes", "rule-interfaces", "rule-works"]
+        package static let organizations: [Swift.String] = [Fleet.organization, Fleet.interfaces, Fleet.products]
 
         static func organizations(_ named: [Swift.String], forks: Swift.Bool) -> [Swift.String] {
             forks && !named.contains(Fleet.forks) ? named + [Fleet.forks] : named

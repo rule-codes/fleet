@@ -8,7 +8,7 @@
         package static func package(_ name: Swift.String, taking dependency: Swift.String, in directory: File.Path) async throws -> Swift.String {
             let root: File.Path = "\(directory)/\(name)"
             let module = "\(name)_module"
-            let taken = dependency.isEmpty ? "" : ".package(url: \"https://github.com/rule-codes/\(dependency)\", branch: \"main\")"
+            let taken = dependency.isEmpty ? "" : ".package(url: \"https://github.com/\(Fleet.organization)/\(dependency)\", branch: \"main\")"
             let product = dependency.isEmpty ? "" : ".product(name: \"\(dependency)_module\", package: \"\(dependency)\")"
             try Fleet.Application.Compose.make("\(root)/Sources/\(module)")
             try Fleet.Application.Compose.write(

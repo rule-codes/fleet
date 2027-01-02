@@ -110,7 +110,7 @@
             return try Fleet.Application.Sweep.heads(file)
         }
 
-        static let organizations = ["rule-codes", "rule-forks", "rule-interfaces", "rule-works"]
+        static let organizations = [Fleet.organization, Fleet.forks, Fleet.interfaces, Fleet.products]
 
         package static func variable(_ organization: Swift.String) -> Swift.String {
             "PUSH_TOKEN_" + Swift.String(organization.uppercased().map { $0 == "-" ? "_" : $0 })

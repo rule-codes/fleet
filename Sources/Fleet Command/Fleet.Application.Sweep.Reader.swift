@@ -16,7 +16,7 @@
 
             package init(
                 commit: Swift.String = "",
-                repository: Swift.String = "rule-works/census",
+                repository: Swift.String = "\(Fleet.products)/census",
                 file: Swift.String = "Sources/Census/Census.Revision.Facts.swift",
                 site: Swift.String = "https://rule.codes/hooks/census"
             ) {

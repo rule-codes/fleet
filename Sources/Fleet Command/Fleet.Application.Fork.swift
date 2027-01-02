@@ -185,7 +185,7 @@
 
         static func isPackage(_ repository: Swift.String, in packages: Fleet::Fleet.Inventory) -> Swift.Bool {
             guard let row = packages[repository], !row.archived else { return false }
-            return row.repository.owner.lowercased() == "rule-codes" && row.kind != "control" && row.kind != "none"
+            return row.repository.owner.lowercased() == Fleet.organization && row.kind != "control" && row.kind != "none"
         }
     }
 

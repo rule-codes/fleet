@@ -149,37 +149,37 @@
                 let swiftFormatID = Lint_Place::Lint.Check.Engine.ID("swift-format")
                 self.negativeControls = [
                     .init(
-                        repository: .init(owner: "rule-codes", name: "cursor"),
+                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
                         path: "Tests/Cursor Tests/Fixtures/Double Consume Output.swift",
                         rule: .init(engine: swiftFormatID, token: "format"),
                         findings: 1
                     ),
                     .init(
-                        repository: .init(owner: "rule-codes", name: "cursor"),
+                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
                         path: "Tests/Cursor Tests/Fixtures/Escape Borrowed Output.swift",
                         rule: .init(engine: swiftFormatID, token: "format"),
                         findings: 1
                     ),
                     .init(
-                        repository: .init(owner: "rule-codes", name: "cursor"),
+                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
                         path: "Tests/Cursor Tests/Fixtures/Mutate Backing With Live Output.swift",
                         rule: .init(engine: swiftFormatID, token: "format"),
                         findings: 1
                     ),
                     .init(
-                        repository: .init(owner: "rule-codes", name: "cursor"),
+                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
                         path: "Tests/Cursor Tests/Fixtures/Mutate Cursor With Live Output.swift",
                         rule: .init(engine: swiftFormatID, token: "format"),
                         findings: 1
                     ),
                     .init(
-                        repository: .init(owner: "rule-codes", name: "cursor"),
+                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
                         path: "Tests/Cursor Tests/Fixtures/Valid Borrowed Replay.swift",
                         rule: .init(engine: swiftFormatID, token: "format"),
                         findings: 2
                     ),
                     .init(
-                        repository: .init(owner: "rule-codes", name: "cursor"),
+                        repository: .init(owner: Fleet::Fleet.organization, name: "cursor"),
                         path: "Tests/Cursor Tests/Fixtures/Valid Owned Replay.swift",
                         rule: .init(engine: swiftFormatID, token: "format"),
                         findings: 2

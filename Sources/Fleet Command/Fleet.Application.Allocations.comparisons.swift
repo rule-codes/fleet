@@ -15,15 +15,13 @@
     internal import NIST_FIPS_180
 
     extension Fleet.Application.Allocations {
-        static let forks = "rule-forks"
-
         static let comparisons = "comparisons"
 
         func upstream(of source: Source, beside countings: [Counting]) async -> Upstream? {
             var stated = "the origin of the checkout cannot be read"
             do throws(Fleet::Fleet.Error) {
                 guard let repository = try await Fleet.Application.origin(of: source.folder).flatMap(Fleet::Fleet.Repository.Slug.init(remote:)),
-                    !inventory.isEmpty || "\(repository)".hasPrefix("\(Self.forks)/")
+                    !inventory.isEmpty || "\(repository)".hasPrefix("\(Fleet.forks)/")
                 else { return nil }
                 stated = "rule.codes' inventory cannot be read"
                 guard let row = try await Fleet.Inventory.obtain(inventory)["\(repository)"], row.kind == "fork" else { return nil }
@@ -137,7 +135,7 @@
                 parts.append(Self.basename(file))
                 parts.append(try Fleet.Application.Rename.text(at: Fleet.Application.Compose.path(file)))
             }
-            let digest = NIST.FIPS.`180`.SHA256.digest(parts.joined(separator: "\u{0}").utf8.map(Byte.init(_:))).hex
+            let digest = NIST.FIPS.`180`.SHA256.digest([Byte](utf8: parts.joined(separator: "\u{0}"))).hex
             return Swift.String(digest.prefix(16))
         }
     }

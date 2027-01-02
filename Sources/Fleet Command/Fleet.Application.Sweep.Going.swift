@@ -12,7 +12,7 @@
     extension Fleet.Application.Sweep {
         @Memberwise
         package struct Going: Sendable, Command::Command.`Protocol` {
-            package var repository: Swift.String = "rule-codes/.github"
+            package var repository: Swift.String = "\(Fleet.organization)/.github"
             package var workflow: Swift.String = ""
             package var before: Swift.Int = 0
             package var census: Swift.String = ""

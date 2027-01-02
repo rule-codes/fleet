@@ -66,7 +66,7 @@
             }
         }
 
-        static let organizations: Swift.Set<Swift.String> = ["rule-codes", "rule-forks", "rule-interfaces"]
+        static let organizations: Swift.Set<Swift.String> = [Fleet.organization, Fleet.forks, Fleet.interfaces]
 
         static func message(run: Swift.String) -> Swift.String {
             let made = "Written by `rule codes sweep gitignores` of rule \(Fleet.Application.Version.built.prefix(9)), from its canon."

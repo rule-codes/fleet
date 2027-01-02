@@ -149,7 +149,7 @@
         }
 
         static func members(at checkouts: [Swift.String]) async -> [Swift.Result<Fleet::Fleet.Composition.Member, Fleet::Fleet.Error>] {
-            let base = "\(Environment.read("TMPDIR") ?? "/tmp")/rule-codes-workspace"
+            let base = "\(Environment.read("TMPDIR") ?? "/tmp")/\(Fleet.organization)-workspace"
             return await Async.Fanout().map(checkouts) { checkout in
                 do throws(Fleet::Fleet.Error) {
                     return .success(

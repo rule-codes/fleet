@@ -12,7 +12,7 @@
         public static let package: Swift.Set<Swift.String> = ["README.md", "LICENSE.md", "LICENSE-COMMERCIAL.md", "NOTICE.md"]
 
         public static let repositories: Swift.Set<Swift.String> = [
-            "rule-codes/toolchain-issues",
+            "\(Fleet.organization)/toolchain-issues",
             "coenttb/swift-package-manager",
         ]
 

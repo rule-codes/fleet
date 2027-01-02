@@ -11,7 +11,7 @@
     extension Fleet.Application.Sweep {
         @Memberwise
         package struct Start: Sendable, Command::Command.`Protocol` {
-            package var repository: Swift.String = "rule-codes/.github"
+            package var repository: Swift.String = "\(Fleet.organization)/.github"
             package var ref: Swift.String = "main"
             package var workflows: Swift.String = ""
             package var moved: Swift.String = "[]"
@@ -139,7 +139,7 @@
 
         static func hit(moved: [Swift.String], pins: [Swift.String]) -> [Swift.String] {
             let pinned = Swift.Set(pins)
-            return moved.map { $0.lowercased() }.filter { $0 == "rule-codes/.github" || pinned.contains($0) }
+            return moved.map { $0.lowercased() }.filter { $0 == "\(Fleet.organization)/.github" || pinned.contains($0) }
         }
     }
 #endif

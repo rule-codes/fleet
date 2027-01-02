@@ -17,7 +17,7 @@
         }
 
         static var fleet: Swift.Set<Swift.String> {
-            ["coenttb", "rule-codes", "rule-forks", "rule-interfaces", "rule-law", "rule-works"]
+            Swift.Set(Fleet.organizations + ["coenttb"])
         }
 
         package static func copies(at given: File.Path, git: Git.Client) -> Fleet.Application.Lint.Lower.Copies {

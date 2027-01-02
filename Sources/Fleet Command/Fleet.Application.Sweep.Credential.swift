@@ -40,9 +40,13 @@
         }
 
         package static let variables: [Swift.String: Swift.String] = [
-            "rule-codes": "MACOS_READ_RULE_CODES",
-            "rule-works": "MACOS_READ_RULE_WORKS",
+            Fleet.organization: Self.secret(of: Fleet.organization),
+            Fleet.products: Self.secret(of: Fleet.products),
         ]
+
+        private static func secret(of organization: Swift.String) -> Swift.String {
+            "MACOS_READ_" + Swift.String(organization.uppercased().map { $0 == "-" ? "_" : $0 })
+        }
 
         package static func variable(action: Swift.String, request: [Swift.String]) -> Swift.String? {
             guard action == "get" else { return nil }

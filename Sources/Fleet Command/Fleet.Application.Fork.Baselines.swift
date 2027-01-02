@@ -12,7 +12,7 @@
         package struct Baselines: Sendable, Command::Command.`Protocol` {
             package var placement: Swift.String = "work/placement.json"
             package var marks: Swift.String = "work/measured"
-            package var repository: Swift.String = "rule-codes/.github"
+            package var repository: Swift.String = "\(Fleet.organization)/.github"
             package var ref: Swift.String = "main"
             package var workflow: Swift.String = "sweep-linux-release"
         }

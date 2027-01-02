@@ -18,7 +18,7 @@
         package static func forks(in manifest: Swift.String) -> [Swift.String] {
             let host = "https://github.com/"
             return Fleet.Fork.Eval.Harness.packages(in: manifest)
-                .filter { $0.hasPrefix("\(host)rule-forks/") }
+                .filter { $0.hasPrefix("\(host)\(Fleet.forks)/") }
                 .map { Swift.String($0.dropFirst(host.count)) }
         }
 

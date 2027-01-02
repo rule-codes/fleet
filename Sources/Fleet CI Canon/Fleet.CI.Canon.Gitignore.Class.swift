@@ -37,13 +37,13 @@
 
         package static let assignments: [Fleet::Fleet.Repository.Slug: Self] = [
             .init(owner: "rule-law", name: "legal"): .legal,
-            .init(owner: "rule-codes", name: "toolchain-issues"): .reproducers,
+            .init(owner: Fleet::Fleet.organization, name: "toolchain-issues"): .reproducers,
         ]
 
         package static func of(repository: Fleet::Fleet.Repository.Slug, manifest: String?) -> Fleet.CI.Canon.Gitignore.Class {
             if let assigned = assignments[repository] { return assigned }
-            if repository.description == "rule-works/rule-codes-rules" { return .rule }
-            if repository.owner.description == "rule-forks" { return .fork }
+            if repository.description == "\(Fleet::Fleet.products)/rule-codes-rules" { return .rule }
+            if repository.owner.description == Fleet::Fleet.forks { return .fork }
             if repository.description.hasSuffix("/.github") { return .profile }
             guard let manifest else { return conventional(repository) ?? .scaffold }
             if repository.owner.description == Fleet::Fleet.interfaces { return .interface }

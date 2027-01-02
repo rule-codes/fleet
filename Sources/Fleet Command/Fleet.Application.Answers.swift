@@ -17,7 +17,7 @@
 
             package init(
                 host: Swift.String = "https://rule.codes",
-                repository: Swift.String = "rule-codes/always",
+                repository: Swift.String = "\(Fleet.organization)/always",
                 unlinted: Swift.Bool = false,
                 rule: Swift.String = ""
             ) {

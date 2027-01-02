@@ -11,7 +11,7 @@
     extension Fleet.Counted.Scratch {
         package static let measuring = ["benchmark", "kernel"]
 
-        private static func address(of repository: Package::Package.Name) -> Swift.String { "https://github.com/rule-codes/\(repository.underlying)" }
+        private static func address(of repository: Package::Package.Name) -> Swift.String { "https://github.com/\(Fleet::Fleet.organization)/\(repository.underlying)" }
 
         package static func manifest(
             package: Package::Package.Name,

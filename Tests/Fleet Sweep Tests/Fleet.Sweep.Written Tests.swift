@@ -62,7 +62,7 @@
 
         func read(_ text: Swift.String) throws(JSON.Error) -> [Sweep::Sweep.Record.Line] {
             var lines: [Sweep::Sweep.Record.Line] = []
-            let bytes = text.utf8.map { Byte($0) }
+            let bytes = [Byte](utf8: text)
             do throws(Sweep::Sweep.Record.Failure<Never>) {
                 try Sweep::Sweep.Record.read(bytes.span) { (line: Sweep::Sweep.Record.Line) throws(Never) in lines.append(line) }
             } catch {

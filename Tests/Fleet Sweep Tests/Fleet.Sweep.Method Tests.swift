@@ -16,6 +16,8 @@
             "Sources/Fleet Command/Fleet.Application.Sweep.Reports.swift", "Sources/Fleet Readme/Fleet.Readme.swift",
             "Sources/Fleet Command/Fleet.Application.Coverage.swift", "Sources/Fleet Command/Fleet.Application.Conformances.swift",
             "Sources/Fleet Laws/Fleet.Laws.swift", "Sources/Fleet Standard/Fleet.Standard.swift",
+            "Sources/Fleet Command/Fleet.Application.Traps.Log.swift", "Sources/Fleet Command/Fleet.Application.Waivers.swift",
+            "Sources/Fleet Reason/Fleet.Reason.Judged.swift",
         ]
 
         static func moved(by file: Swift.String) -> [Fleet.Sweep.Method] {
@@ -32,6 +34,7 @@
                 (files[10], [.secrets]), (files[11], []),
                 (files[12], [.interface, .readme, .coverage, .conformances, .laws]), (files[13], [.readme]), (files[14], [.hidden, .secrets, .coverage, .laws]),
                 (files[15], [.conformances]), (files[16], [.readme, .laws]), (files[17], [.readme]),
+                (files[18], [.traps]), (files[19], [.waivers]), (files[20], [.allocations, .traps, .waivers, .conformances]),
             ]
         )
         func `a file of rule moves the version of the checks it decides, and of no other`(_ file: Swift.String, _ methods: [Fleet.Sweep.Method]) {
@@ -59,10 +62,25 @@
             #expect(subject?.beneath == ["core": "c", "base": "b", "bench": "d"])
             #expect(subject?.outside == ["apple/swift-nio", "swiftlang/swift-syntax"])
             #expect(Fleet.Sweep.Subject("missing", in: graph) == nil)
+            func read(_ method: Fleet.Sweep.Method?, _ reasons: [Swift.String: Swift.String]) -> Fleet.Sweep.Subject? { subject?.subject(of: method, named: "app", resting: reasons) }
+            #expect(read(.traps, [:]) == subject)
+            #expect(read(.traps, ["beside": "1"]) == subject)
+            #expect(read(.traps, ["base": "1"]) != subject)
+            #expect(read(.traps, ["base": "1"]) != read(.traps, ["base": "2"]))
+            #expect(read(.traps, ["app": "1"]) != subject)
+            for method in [nil, Fleet.Sweep.Method.allocations] { #expect(read(method, ["base": "1", "app": "1"]) == subject) }
+            let alone = read(.waivers, ["base": "1", "app": "1"])
+            #expect(alone?.content == "a")
+            #expect(alone?.beneath.isEmpty == true && alone?.outside.isEmpty == true)
         }
     }
 
     extension `Fleet.Sweep.Method Tests` {
+        @Test func `the slow check is measured again only for a revision of its own, not for another build of rule`() {
+            #expect(Fleet.Sweep.Method.allCases.filter(\.isSlow) == [.break])
+            #expect(Fleet.Sweep.Method.break.version(listing: "any", revisions: ["test": "b"]) == "break:\(Fleet.Sweep.Method.break.revision)")
+        }
+
         @Test func `every check has a revision, counted from one`() {
             #expect(Fleet.Sweep.Method.allCases.allSatisfy { $0.revision > 0 })
         }
@@ -72,7 +90,7 @@
                 Fleet.Sweep.Method.allCases.filter { $0.version(listing: "", revisions: [package: "a"]) != $0.version(listing: "", revisions: [package: "b"]) }
             }
             #expect(moved("markdown") == [.readme, .laws])
-            #expect(moved("compiler") == [.interface, .readme, .laws])
+            #expect(moved("compiler") == [.traps, .interface, .readme, .laws])
             #expect(moved("dwarf") == [.allocations, .hops, .hidden, .secrets, .readme, .coverage, .conformances, .laws])
             #expect(moved("none").isEmpty)
         }

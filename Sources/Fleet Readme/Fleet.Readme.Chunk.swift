@@ -27,7 +27,7 @@
         }
 
         private static func generated(_ text: Swift.String?) -> [Swift.String]? {
-            text.map { chunks(of: $0).filter { $0.heading != start }.map(\.text) }
+            text.map { chunks(of: $0).map(\.text) }
         }
 
         private static func isLicence(_ chunk: Chunk) -> Swift.Bool {
@@ -104,23 +104,8 @@
 
         package static func restored(_ text: Swift.String?, from source: Swift.String?, upstream: Fleet.Repository.Slug?) -> Swift.String? {
             guard let source else { return nil }
-            guard let text else { return source }
-            if let upstream { return restored(text, from: source, of: upstream) }
-            let held = chunks(of: source)
-            var left = chunks(of: text).filter { $0.heading == start }
-            guard left.map(\.text) != held.filter({ $0.heading == start }).map(\.text) else { return source }
-            var restored: [Chunk] = []
-            for chunk in held {
-                guard chunk.heading == start else {
-                    restored.append(chunk)
-                    continue
-                }
-                guard let index = left.firstIndex(where: { $0.heading == chunk.heading }) else { continue }
-                restored.append(left.remove(at: index))
-            }
-            let end = restored.firstIndex { $0.heading == Section.leftOut.rawValue || $0.heading == Section.notice.rawValue }
-            restored.insert(contentsOf: left, at: end ?? restored.endIndex)
-            return restored.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n") + "\n"
+            guard let text, let upstream else { return source }
+            return restored(text, from: source, of: upstream)
         }
     }
 #endif

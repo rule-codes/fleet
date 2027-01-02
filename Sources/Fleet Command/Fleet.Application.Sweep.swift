@@ -176,7 +176,7 @@
             .init(
                 name: "sweep",
                 abstract:
-                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, choose, package, reason, harness, push, readmes, gitignores, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember, list, outside, change and compare."
+                    "The steps of the fleet sweep: heads, fetch, graph, plan, groups, part, lint, checks, reports, breaks, choose, package, reason, harness, push, readmes, gitignores, lint-id, claim, keep, probe, fixture, judge, alarm, settle, moved, start, harness-record, last, going, devices, macos, credential, skip, expiry, checkout, build, within, failures, database, server, reader, reuse, remember, list, outside, change and compare."
             )
         }
 
@@ -192,6 +192,7 @@
                     Self.step(Lint())
                     Self.step(Checks())
                     Self.step(Reports())
+                    Self.step(Breaks())
                     Self.step(Choose())
                     Self.step(Package())
                     Self.step(Reason())

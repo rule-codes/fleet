@@ -1,7 +1,7 @@
 #if Command
     internal import Cardinal
     package import Git
-    internal import JSON
+    package import JSON
     package import Fleet
     internal import Fleet_Counted
     package import Sweep
@@ -157,6 +157,85 @@
             let leaks = Swift.Int(counts["leaks"]) ?? 0
             let unknown = Swift.Int(counts["unknown"]) ?? 0
             return said(status == 1 ? .red : .green, "\(marked) functions take a secret: \(leaks) steps depend on it, \(unknown) unknown")
+        }
+
+        package static func places(
+            of method: Fleet.Sweep.Method,
+            name: Swift.String,
+            owner: Swift.String,
+            sha: Git.Object.ID,
+            status: Swift.Int,
+            output: Swift.String,
+            error: Swift.String
+        ) -> Sweep::Sweep.Check {
+            let objects = objects(output)
+            let places = objects.filter { Swift.String($0["state"]) == "place" && Swift.String($0["check"]) == method.rawValue }
+            guard status == 0, let totals = objects.last, let counted = Swift.Int(totals["places"]), counted == places.count, let reasons = Swift.Int(totals["reasons that count"])
+            else {
+                return .init(name: name, owner: owner, sha: sha, state: .notrun, detail: first(error).isEmpty ? "rule codes \(method.rawValue) --json ended with \(status)" : first(error))
+            }
+            let open = ["finding", "undecided", "unreasoned"]
+            let left = places.filter { open.contains(Swift.String($0["list"])) }
+            var lists: [Swift.String] = []
+            for list in open + ["stated", "harmless", "reasoned"] {
+                let count = places.count { Swift.String($0["list"]) == list }
+                if count > 0 { lists.append("\(count) \(list)") }
+            }
+            let shown = left.prefix(5).map { "\(Swift.String($0["file"])):\(Swift.Int($0["line"]) ?? 0)" }.joined(separator: ", ")
+            let detail =
+                "\(left.count) of \(places.count) places left" + (lists.isEmpty ? "" : " (\(lists.joined(separator: ", ")))") + ", \(reasons) reasons that count"
+                + (left.isEmpty ? "" : ": \(shown)") + (left.count > 5 ? " and \(left.count - 5) more" : "")
+            return .init(name: name, owner: owner, sha: sha, state: left.isEmpty ? .green : .red, detail: detail)
+        }
+
+        package static func breaks(
+            name: Swift.String,
+            owner: Swift.String,
+            sha: Git.Object.ID,
+            status: Swift.Int,
+            output: Swift.String,
+            error: Swift.String
+        ) -> Sweep::Sweep.Check {
+            func said(_ state: Sweep::Sweep.State, _ detail: Swift.String) -> Sweep::Sweep.Check {
+                .init(name: name, owner: owner, sha: sha, state: state, detail: detail)
+            }
+            let objects = objects(output)
+            guard status == 0, let counts = objects.last(where: { !$0["breaks"].isNull }), let breaks = Swift.Int(counts["breaks"]) else {
+                let why = objects.last { Swift.String($0["state"]) == "unmeasured" }.map { Swift.String($0["reason"]) } ?? error
+                let text = why.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(300)
+                return said(.notrun, text.isEmpty ? "rule codes break --json ended with \(status)" : Swift.String(text))
+            }
+            if let left = Swift.Int(counts["not judged yet"]), left > 0 { return said(.notrun, "\(left) of \(breaks) changes are not judged yet") }
+            let unmeasured = unbuilt(error)
+            guard unmeasured.isEmpty else { return said(.notrun, "the tests are built without the code of \(unmeasured.joined(separator: ", "))") }
+            let places = objects.filter { Swift.String($0["state"]) == "place" }
+            let open = places.filter { !["answered", "refused"].contains(Swift.String($0["list"])) }
+            guard !open.isEmpty else {
+                return breaks == 0 ? said(.empty, "no code to break") : said(.green, "a test notices each of \(breaks) changes, and the tests run all the code")
+            }
+            let unrun = open.count { Swift.String($0["kind"]) == "unrun" }
+            let parts = [(open.count - unrun, "of \(breaks) changes noticed by no test"), (unrun, "stretches of code run by no test")]
+            let counted = parts.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
+            var lines: [Swift.String: Swift.Set<Swift.Int>] = [:]
+            for place in open { lines[Swift.String(place["file"]), default: []].insert(Swift.Int(place["line"]) ?? 0) }
+            let files = lines.sorted { $0.key < $1.key }.map { file, lines in "\(file):\(lines.sorted().map { "\($0)" }.joined(separator: ","))" }
+            return said(.red, "\(counted): \(files.joined(separator: "; "))")
+        }
+
+        package static func waiting(in output: Swift.String) -> Swift.Int {
+            objects(output).last { !$0["breaks"].isNull }.flatMap { Swift.Int($0["not judged yet"]) } ?? 0
+        }
+
+        package static func places(in output: Swift.String) -> [JSON] {
+            objects(output).filter { Swift.String($0["state"]) == "place" || !$0["breaks"].isNull }
+        }
+
+        static func unbuilt(_ error: Swift.String) -> [Swift.String] {
+            error.split(separator: "\n").compactMap { line in
+                let (lead, end) = ("rule codes break: ", " is not measured: the tests are built without its code")
+                guard line.hasPrefix(lead), line.hasSuffix(end) else { return nil }
+                return Swift.String(line.dropFirst(lead.count).dropLast(end.count))
+            }
         }
 
         package static func readme(name: Swift.String, owner: Swift.String, sha: Git.Object.ID, status: Swift.Int, output: Swift.String, error: Swift.String) -> Sweep::Sweep.Readme {

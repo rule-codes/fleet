@@ -11,9 +11,16 @@
             let graph: [Swift.String: Fleet::Fleet.Composition.Plan.Node]
             let compiler: Swift.String
             let machine: Swift.String
+            let reasons: [Swift.String: Swift.String]
 
-            init(graph: [Swift.String: Fleet::Fleet.Composition.Plan.Node], version: Swift.String, machine: Swift.String) {
+            init(
+                graph: [Swift.String: Fleet::Fleet.Composition.Plan.Node],
+                version: Swift.String,
+                machine: Swift.String,
+                reasons: [Swift.String: Swift.String] = [:]
+            ) {
                 self.graph = graph
+                self.reasons = reasons
                 self.compiler = Self.compiler(in: version)
                 self.machine = machine
             }
@@ -32,7 +39,7 @@
             revisions: [Swift.String: Swift.String] = Fleet.Application.Version.revisions
         ) -> Swift.String {
             let version =
-                listing.isEmpty
+                listing.isEmpty && !method.isSlow
                 ? "\(method.rawValue):commit \(Fleet.Application.Version.built)"
                 : method.version(listing: listing, revisions: revisions)
             return (settings + [version]).joined(separator: " ")
@@ -43,13 +50,18 @@
                 + (untraited.isEmpty ? [] : ["without-traits:\(untraited.sorted().joined(separator: ","))"])
         }
 
+        func subject(of name: Swift.String, for method: Fleet::Fleet.Sweep.Method?) -> Fleet::Fleet.Sweep.Subject? {
+            Fleet::Fleet.Sweep.Subject(name, in: graph)?.subject(of: method, named: name, resting: reasons)
+        }
+
         func measurement(
             of name: Swift.String,
+            for method: Fleet::Fleet.Sweep.Method? = nil,
             check: Swift.String,
             roots: [Swift.String],
             checkouts: Swift.String
         ) -> Sweep::Sweep.Measurement? {
-            guard let subject = Fleet::Fleet.Sweep.Subject(name, in: graph) else { return nil }
+            guard let subject = subject(of: name, for: method) else { return nil }
             return subject.measurement(
                 resolved: subject.outside.isEmpty ? [:] : Self.resolved(subject.outside, roots: roots, checkouts: checkouts),
                 compiler: compiler,

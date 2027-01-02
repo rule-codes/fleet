@@ -33,7 +33,7 @@
                 Command.Help<Fleet.Application.Sweep>().serialize(Fleet.Application.Sweep.schema, into: &help)
                 let steps = Fleet.Application.Sweep.configuration.abstract
                     .drop { $0 != ":" }.split { ": ,.".contains($0) }.map(Swift.String.init).filter { $0 != "and" }
-                #expect(steps.count == 47)
+                #expect(steps.count == 48)
                 for step in steps { #expect(help.split(separator: "\n").count { $0.hasPrefix("  \(step) ") || $0 == "  \(step)" } == 1, "\(step)") }
             }
 

@@ -29,14 +29,15 @@
                 abstract: "Write the work of the package that must fail, for one check of a sweep.",
                 discussion: """
                     It writes heads.json, graph.json, plan.json (its part and its group are named fixture) and the \
-                    shard 1 of checks.json, lint.json and hidden.json into --into, and the package must-fail \
+                    shard 1 of checks.json, lint.json, hidden.json, places.json and break.json into --into, and the package must-fail \
                     as a git checkout into the folder the check reads it from (fleet/, checkfleet/, reportfleet/ or \
-                    lintfleet/; a copy in pinned/ or reportpinned/ for the checks of checkfleet/ and reportfleet/, and inventory.json and reasons.json, which holds no reason, for allocations, validate and reports), so that the sweep's \
+                    lintfleet/; a copy in pinned/ or reportpinned/ for the checks of checkfleet/ and reportfleet/, and inventory.json and reasons.json, which holds no reason, for allocations, validate and reports; reasons.json for traps, waivers and break too), so that the sweep's \
                     commands measure it as they measure a repository. It fails for one stated reason per check: a \
                     failing test or a build error (the platforms), a README that asks for a version that does not exist (fetch), a call over its limit (allocations), README-161 \
                     (validate), a README section that the generator does not write (readme), a function no test runs (coverage), a law function no test runs (laws), a conformance not declared \
                     (conformances), an import of Foundation (lint), and, in one package, a function that reads global \
-                    storage (hidden) and one that can change executor (hops). The checks interface, readme, coverage, laws, conformances and standard (or \
+                    storage (hidden) and one that can change executor (hops), and, in one package, a force unwrap of an argument (traps) and an \
+                    unchecked conformance to Sendable (waivers), or a function whose result no test looks at (break). The checks interface, readme, coverage, laws, conformances and standard (or \
                     reports) get a second package, must-not-build, whose manifest states an error, the reason for interface, and a third, \(Fleet::Fleet.Sweep.Fixture.standard), \
                     which leaves a part of its document neither shown nor left out (standard). With \
                     --passing they do not fail, for a trial of the judgement. rule codes sweep judge reads what was \
@@ -59,7 +60,7 @@
                 let kind = Fleet::Fleet.Sweep.Fixture(check: check)
                 let fleet =
                     switch kind {
-                    case .allocations, .hidden: "checkfleet"
+                    case .allocations, .hidden, .places, .breaks: "checkfleet"
                     case .reports: "reportfleet"
                     case .lint: "lintfleet"
                     case .tests, .build, .fetch: "fleet"
@@ -90,6 +91,8 @@
                 }
                 if kind == .allocations || kind == .reports {
                     try Fleet.Application.Compose.write(Self.inventory(broken: !passing).serialize(), at: "\(into)/inventory.json")
+                }
+                if kind == .allocations || kind == .reports || kind == .places || kind == .breaks {
                     try Fleet.Application.Compose.write(Self.reasons(of: kind.packages).serialize(), at: "\(into)/\(Fleet.Application.Sweep.Reasons.name)")
                 }
                 for file in Self.work(shas: shas) {
@@ -177,6 +180,8 @@
                 ("checks.json", shards),
                 ("lint.json", shards),
                 ("hidden.json", shards),
+                ("places.json", shards),
+                ("break.json", shards),
             ]
         }
     }

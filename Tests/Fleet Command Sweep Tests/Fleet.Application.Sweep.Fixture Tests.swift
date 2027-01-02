@@ -14,7 +14,7 @@
             @Test
             func `the work of the fixture names one package in one part and one shard`() throws {
                 let work = Fleet.Application.Sweep.Fixture.work(shas: [("must-fail", "1234")])
-                #expect(work.map(\.name) == ["heads.json", "graph.json", "plan.json", "checks.json", "lint.json", "hidden.json"])
+                #expect(work.map(\.name) == ["heads.json", "graph.json", "plan.json", "checks.json", "lint.json", "hidden.json", "places.json", "break.json"])
                 #expect(Swift.String(work[0].json[0]["sha"]) == "1234")
                 #expect(Swift.String(work[2].json["parts"][0]["id"]) == "fixture")
                 #expect(work[3].json["shards"][0].array?.map { Swift.String($0) } == ["must-fail"])
@@ -29,7 +29,7 @@
                     .hang,
                     arguments: [
                         ("linux", "fleet", "", 1), ("ios", "fleet", "", 1), ("lint", "lintfleet", "", 2), ("hidden", "checkfleet", "pinned", 1),
-                        ("allocations", "checkfleet", "pinned", 1), ("reports", "reportfleet", "reportpinned", 1),
+                        ("allocations", "checkfleet", "pinned", 1), ("traps", "checkfleet", "pinned", 1), ("break", "checkfleet", "pinned", 1), ("reports", "reportfleet", "reportpinned", 1),
                     ]
                 )
                 func `the package of a check is a checkout in the folder that check reads, and a copy where one is compared`(
@@ -54,7 +54,8 @@
                         #expect(try stage.text("fixture/\(fleet)/must-fail/\(file.path)") == file.text)
                     }
                     for folder in ["pinned", "reportpinned"] { #expect(try stage.exists("fixture/\(folder)/must-fail/Package.swift") == (folder == pinned)) }
-                    for file in ["inventory.json", "reasons.json"] { #expect(try stage.exists("fixture/\(file)") == (check == "allocations" || check == "reports")) }
+                    let stated = ["allocations", "reports"]
+                    for (file, checks) in [("inventory.json", stated), ("reasons.json", stated + ["traps", "break"])] { #expect(try stage.exists("fixture/\(file)") == checks.contains(check)) }
                 }
 
                 @Test(.hang)

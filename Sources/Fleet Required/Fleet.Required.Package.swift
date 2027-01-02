@@ -28,6 +28,7 @@
             let constructible: Swift.Set<Swift.String>
             let lawful: Swift.Set<Swift.String>
             let forced: Swift.Set<Swift.String>
+            let wrapping: Swift.Set<Swift.String>
             let admitted: Swift.Set<Swift.String>
         }
     }
@@ -122,6 +123,7 @@
                 constructible: Self.suffixes(of: declared.filter { Self.types.contains($0.symbol.kind) }.map(\.symbol.components)),
                 lawful: laws.suites.values.reduce(into: []) { $0.formUnion($1) },
                 forced: Self.forced(declared, parents: parents, facts: facts),
+                wrapping: Self.wrapping(declared, parents: parents, facts: facts),
                 admitted: Self.admitted(declared, in: input.sources)
             )
         }
@@ -191,6 +193,47 @@
 
                 case nil: continue
                 }
+            }
+            return found
+        }
+
+        static func wrapping(
+            _ declared: [Declared],
+            parents: [Swift.String: Swift.String],
+            facts: [Swift.String: [Swift.Int: [Fleet.Required.Fact]]]
+        ) -> Swift.Set<Swift.String> {
+            let members = Dictionary(grouping: declared) { parents[$0.symbol.identifier] ?? "" }
+            let types = Dictionary(declared.map { ($0.symbol.identifier, $0.symbol) }, uniquingKeysWith: { first, _ in first })
+            let enums = Dictionary(grouping: declared.map(\.symbol).filter { $0.kind == "enum" }) { $0.components.map { $0.filter { $0 != "`" } } }
+            let aliases = declared.filter { $0.symbol.kind == "typealias" }.map { $0.symbol.components.map { $0.filter { $0 != "`" } } }
+            let fact = { (entry: Declared) in
+                let name = Fleet.Required.base(entry.symbol.components.last ?? "")
+                return facts[entry.file.description]?[entry.line]?.first { $0.name == name }
+            }
+            var found: Swift.Set<Swift.String> = []
+            for entry in declared where entry.symbol.kind == "init" {
+                guard let wrappings = fact(entry)?.wrappings, !wrappings.isEmpty, let parent = parents[entry.symbol.identifier],
+                    let scope = types[parent]?.components
+                else { continue }
+                let isWrapped = wrappings.allSatisfy { wrapping in
+                    let stored = members[parent]?.first { member in
+                        member.symbol.kind == "property" && member.symbol.components.last?.filter { $0 != "`" } == wrapping.property
+                    }
+                    guard let stored, fact(stored)?.body == .stored, let spelled = declaredType(stored.symbol),
+                        let path = Fleet.Required.Cases.nominal(Fleet.Required.Cases.unwrapped(spelled))?.path,
+                        let held = enumeration(path, in: scope, among: enums),
+                        let taken = Fleet.Required.Forced.declaration("let taken: \(wrapping.type)", as: VariableDeclSyntax.self)?
+                            .bindings.first?.typeAnnotation?.type
+                    else { return false }
+                    let clause = Fleet.Required.Forced.declaration(held.declaration, as: EnumDeclSyntax.self)?.genericParameterClause
+                    let cases = Fleet.Required.Cases(
+                        generics: Swift.Set(clause?.parameters.map(\.name.text) ?? []),
+                        cases: members[held.identifier]?.map(\.symbol).filter { $0.kind == "enum.case" } ?? [],
+                        aliases: aliases
+                    )
+                    return cases?.wraps(taken, in: wrapping.name) == true
+                }
+                if isWrapped { found.insert(entry.symbol.identifier) }
             }
             return found
         }
@@ -380,7 +423,7 @@
                 let parent = parents[symbol.identifier]
                 switch symbol.kind {
                 case "method", "type.method", "func", "func.op", "init", "property", "type.property", "var", "subscript", "type.subscript":
-                    guard let fact = fact(entry), result(symbol) != "s:s5NeverO", !isUnfailing(entry, fact) else {
+                    guard let fact = fact(entry), result(symbol) != "s:s5NeverO", !isUnfailing(entry, fact), !wrapping.contains(symbol.identifier) else {
                         continue
                     }
                     switch fact.body {

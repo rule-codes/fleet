@@ -14,6 +14,10 @@
                 guard let subject = Sweep::Sweep.Subject(name, in: nodes) else { return nil }
                 self.measured = subject
             }
+
+            init(_ measured: Sweep::Sweep.Subject) {
+                self.measured = measured
+            }
         }
     }
 
@@ -21,6 +25,14 @@
         package var content: Swift.String { measured.content }
         package var beneath: [Swift.String: Swift.String] { measured.beneath }
         package var outside: [Swift.String] { measured.outside }
+
+        package func subject(of method: Fleet.Sweep.Method?, named name: Swift.String, resting reasons: [Swift.String: Swift.String]) -> Self {
+            switch method {
+            case .traps: .init(measured.resting(on: reasons, of: name))
+            case .waivers: .init(measured.alone)
+            default: self
+            }
+        }
 
         package func measurement(
             resolved: [Swift.String: Swift.String],

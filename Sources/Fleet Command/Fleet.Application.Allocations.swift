@@ -397,6 +397,7 @@
                         JSON.object([
                             ("package", .string(package)), ("state", .string("empty")), ("counted", .number(0)), ("over", .number(0)),
                             ("not counted", .number(0)), ("to count", .number(0)), ("failed", .number(0)),
+                            ("places", .number(0)), ("places per list", JSON.object([])),
                         ]).serialize()
                     )
                 } else {
@@ -440,6 +441,7 @@
                 }
             }
             var tally = Tally()
+            var lists: [Swift.String] = []
             tally.unwritten = source.unread
             let judged = Fleet::Fleet.Reason.Judged(recorded, at: Swift.Set(countings.flatMap { $0.places.values }))
             let run = settled.isRun ? counted ?? countings.map(Part.init(_:)) : []
@@ -512,9 +514,21 @@
                 }
                 if json {
                     for (declaration, reason, message) in missing {
-                        let place = places[declaration]
+                        let place = reason == Source::Source.Swift.Plan.Refusal.same ? nil : places[declaration]
                         let recorded = place.flatMap(judged.reason(at:))?.text
-                        print(Self.line(target: part.target, declaration: declaration, reason: reason, message: message, place: place, recorded: recorded, revision: revision))
+                        if place != nil { lists.append(Self.list(recorded: recorded)) }
+                        print(
+                            Self.line(
+                                target: part.target,
+                                declaration: declaration,
+                                reason: reason,
+                                message: message,
+                                place: place,
+                                code: part.spoken[declaration] ?? "",
+                                recorded: recorded,
+                                revision: revision
+                            )
+                        )
                     }
                 } else {
                     let reasons = Swift.Dictionary(grouping: missing, by: \.reason).mapValues(\.count)
@@ -554,7 +568,12 @@
                     ("recorded", .number(tally.recorded)), ("absent", .number(tally.absent)),
                 ]
                 let compared: [(Swift.String, JSON)] = baseline.map { [("compared", .string(tally.comparison($0)))] } ?? []
-                print(JSON.object(totals + compared + (revision?.fields ?? [])).serialize())
+                var reasoned: [(Swift.String, JSON)] = []
+                if case .ran = settled {
+                    for line in Fleet.Application.Reasons.refused(judged, json: true) { print(line) }
+                    reasoned = Fleet.Application.Reasons.closing(lists, judged)
+                }
+                print(JSON.object(totals + reasoned + compared + (revision?.fields ?? [])).serialize())
             } else {
                 let compared = baseline.map { "; \(tally.comparison($0))" } ?? ""
                 print(tally.summary(settled, package: package, revision: revision) + compared)
@@ -657,6 +676,7 @@
             reason: Swift.String,
             message: Swift.String? = nil,
             place: Source::Source.Identity? = nil,
+            code: Swift.String = "",
             recorded: Swift.String? = nil,
             revision: Revision? = nil
         ) -> Swift.String {
@@ -665,12 +685,14 @@
                 ("target", .string(target)), ("declaration", .string(declaration)), ("reason", .string(reason)), ("cause", .string(cause)),
             ]
             if let message { fields.append(("message", .string(message))) }
-            if let place {
-                fields += [("place", .string(place.name)), ("digest", .string(place.digest.description))]
-            }
             if let recorded { fields.append(("recorded", .string(recorded))) }
+            if let place {
+                fields += Fleet.Application.Reasons.place("uncounted", list: list(recorded: recorded), at: place, code: code, shared: [])
+            }
             return JSON.object(fields + (revision?.fields ?? [])).serialize()
         }
+
+        static func list(recorded: Swift.String?) -> Swift.String { recorded == nil ? "unreasoned" : "reasoned" }
 
         func settle(
             _ countings: inout [Counting],

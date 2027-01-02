@@ -21,6 +21,7 @@
             var unsized: [(declaration: Swift.String, reason: Swift.String)] = []
             var baseline: Fleet::Fleet.Counted.Baseline? = nil
             let places: [Swift.String: Source::Source.Identity]
+            let spoken: [Swift.String: Swift.String]
             let alone: Swift.Set<Swift.String>
         }
     }
@@ -36,6 +37,7 @@
                 growth: counting.growth,
                 unsized: counting.unsized,
                 places: counting.places,
+                spoken: counting.spoken,
                 alone: counting.alone
             )
         }
@@ -105,7 +107,7 @@
                 let unsized = document["unsized"].array
             else { return nil }
             let target = counting.library.target
-            self.init(target: target, places: counting.places, alone: counting.alone)
+            self.init(target: target, places: counting.places, spoken: counting.spoken, alone: counting.alone)
             self.absent = absent
             if let compared = Swift.String(document["baseline"] as JSON?) {
                 let commit = Swift.String(document["baseline commit"] as JSON?).flatMap { Git::Git.Object.ID(rawValue: $0) }

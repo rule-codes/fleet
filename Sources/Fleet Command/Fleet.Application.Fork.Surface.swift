@@ -52,8 +52,8 @@
                     lacks (relationship); or a symbol or relationship only the fork has (added). A stored `var` \
                     equals a property to get and set. An extension's requirement that its type declares \
                     itself is no requirement, so a member moved from the type into an extension is the same. An `async` function without `@concurrent` or \
-                    `nonisolated(nonsending)` is compared as what its package's default makes it: the default is \
-                    read from `Package.swift` as a whole (`NonisolatedNonsendingByDefault`), an instance member of an \
+                    `nonisolated(nonsending)` is compared as what its target's default makes it: the settings of each target \
+                    are read from `swift package dump-package` (`NonisolatedNonsendingByDefault`), an instance member of an \
                     actor runs on it under either default, a member of a type with a global actor is not told apart, and where a re-exported function runs is not compared, \
                     since its own package's comparison judges it. A declaration marked `@_spi` is compared too: \
                     the dump leaves it out, so `swift symbolgraph-extract -include-spi-symbols` writes the SPI of each module \
@@ -200,9 +200,10 @@
                     }
                 }
             }
-            let sides = try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
-                (upstream: try Self.side(of: clone, roots: [clone]), fork: try Self.side(of: package, roots: [package, checkout]))
-            }
+            let sides = (
+                upstream: try await Self.side(of: clone, roots: [clone]),
+                fork: try await Self.side(of: package, roots: [package, checkout])
+            )
             let hasTraits = try await Fleet.Application.Fork.declares(clone)
             let traits = hasTraits ? Fleet::Fleet.Fork.Traits(dump: try await Fleet.Application.Fork.dumped(clone)) : nil
             let all: Compared
@@ -373,13 +374,8 @@
             return (unfinished.lines, work, unfinished.failed)
         }
 
-        static func side(of directory: Swift.String, roots: [Swift.String]) throws(Fleet::Fleet.Error) -> Fleet::Fleet.Fork.Surface.Side {
-            let manifest = try Fleet::Fleet.Composition.text(at: try Fleet.Application.Compose.path("\(directory)/Package.swift"))
-            return Fleet::Fleet.Fork.Surface.Side(
-                nonsending: manifest.contains("enableUpcomingFeature(\"NonisolatedNonsendingByDefault\")"),
-                concise: Fleet::Fleet.Fork.Surface.Side.concise(manifest: manifest),
-                roots: roots
-            )
+        static func side(of directory: Swift.String, roots: [Swift.String]) async throws(Fleet::Fleet.Error) -> Fleet::Fleet.Fork.Surface.Side {
+            Fleet::Fleet.Fork.Surface.Side(dump: try await Fleet.Application.Fork.dumped(directory), roots: roots)
         }
 
         static func minimum(

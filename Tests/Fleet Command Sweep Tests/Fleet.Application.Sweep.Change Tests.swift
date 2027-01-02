@@ -10,12 +10,13 @@
     import Fleet_Sweep
     import Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Sweep.Change Tests` {
+    @Suite(.instance) struct `Fleet.Application.Sweep.Change Tests` {
         typealias Listings = `Fleet.Application.Sweep.Listing Tests`
 
         static func lists(in work: Swift.String, also: Swift.String? = nil) async throws -> (before: Sweep::Sweep.List, after: Sweep::Sweep.List) {
@@ -388,9 +389,11 @@
         @Test
         func `what is resolved without is said by name, with the reason`() async throws {
             let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                typealias Compose = Fleet.Application.Compose
-                let text = "error: Trait 'XML' enabled by package 'app' (app) is not declared by package 'core' (core)."
-                _ = Fleet.Application.Sweep.Change.fitting([Compose.member("leaf"), Compose.member("app", depending: ["leaf"])], after: text, keeping: [])
+                Fleet.Instance.$current.withValue(.tested) {
+                    typealias Compose = Fleet.Application.Compose
+                    let text = "error: Trait 'XML' enabled by package 'app' (app) is not declared by package 'core' (core)."
+                    _ = Fleet.Application.Sweep.Change.fitting([Compose.member("leaf"), Compose.member("app", depending: ["leaf"])], after: text, keeping: [])
+                }
             }
             let said = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
             #expect(said.contains("resolved without app: "))

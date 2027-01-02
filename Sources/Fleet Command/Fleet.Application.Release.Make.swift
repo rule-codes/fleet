@@ -22,13 +22,13 @@
                     repositories of <remote> into <into>/before, tags the copies as the plan says, and builds a new project that \
                     takes every package of the plan by version from the lines of its README; when that fails, no tag is made. Then \
                     for each step, in order, \
-                    pushes the release commit as the tag of its version to <remote>/rule-codes/<name>. It reads the tag back \
+                    pushes the release commit as the tag of its version to <remote>/\(Fleet.organization)/<name>. It reads the tag back \
                     and writes the step to <into>/made.json before it goes on, so a run that was stopped is continued by the \
                     same command: a step recorded, or whose tag is already there at the plan's commit, is not made again. A \
                     tag that is there at another commit stops the run, and so does the first push that is refused; no step \
                     after it is made. When the remote answers that a limit is reached, the command waits, twice as long each \
                     time, and tries that step again. --remote is a directory of bare repositories, as rule codes release copy \
-                    makes them: every other address is refused, github.com with it, because the tags of rule-codes are made only after its \
+                    makes them: every other address is refused, github.com with it, because the tags of \(Fleet.organization) are made only after its \
                     owner has confirmed the list and opened the rule that forbids them. The exit status is 0 when every tag \
                     is there, 2 when the run stopped.
                     """
@@ -42,7 +42,7 @@
                     \.remote,
                     name: .long(.literal("remote")),
                     placeholder: "directory",
-                    help: .init(abstract: "The directory that holds the bare repositories, as rule-codes/<name>.")
+                    help: .init(abstract: "The directory that holds the bare repositories, as \(Fleet.organization)/<name>.")
                 )
             }
         }

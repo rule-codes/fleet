@@ -8,9 +8,10 @@
     import Fleet_Counted
     import Benchmark
     import Benchmark_Suite
+    import Fleet_Test_Support
     import Testing
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Counted Tests` {
         static let source = """
             extension Kit {

@@ -5,6 +5,7 @@
         import Fleet
         import Fleet_Limits
         import Standard_Library_Extensions_Test_Support
+        import Fleet_Test_Support
         import Testing
 
         @testable import Fleet_Command
@@ -74,11 +75,13 @@
                 let stage = try Fleet.Application.Stage()
                 try stage.tool("swift", "echo \"unexpected signal code 6\"; ls \"$TMPDIR\" > \"$TMPDIR/seen\"; exit 3")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, ["TEMP": "/no such folder"])
-                    let run = try await Fleet.Application.Test.Run.tests(["test"], in: root)
-                    #expect(run.code == 3 && !run.isLate && run.limit == Fleet::Fleet.Limits.tests)
-                    #expect(run.log.contains("unexpected signal code 6"))
-                    #expect(run.programs.map(\.name) == ["of the package"])
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root, ["TEMP": "/no such folder"])
+                        let run = try await Fleet.Application.Test.Run.tests(["test"], in: root)
+                        #expect(run.code == 3 && !run.isLate && run.limit == Fleet::Fleet.Limits.tests)
+                        #expect(run.log.contains("unexpected signal code 6"))
+                        #expect(run.programs.map(\.name) == ["of the package"])
+                    }
                 }
                 #expect(try stage.text("seen").contains("rule-test-"))
                 let left = try Fleet.Application.Sweep.Graph.entries(of: stage.root)
@@ -100,11 +103,13 @@
                     """
                 )
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, ["TEMP": root])
-                    try Environment.write.unset("TMPDIR")
-                    let run = try await Fleet.Application.Test.Run.tests(["test"], in: root)
-                    #expect(run.code == 137 && !run.isLate && run.killed == 0 && run.log.isEmpty)
-                    #expect(run.programs.map(\.name) == ["event-stream-odd.jsonl"])
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root, ["TEMP": root])
+                        try Environment.write.unset("TMPDIR")
+                        let run = try await Fleet.Application.Test.Run.tests(["test"], in: root)
+                        #expect(run.code == 137 && !run.isLate && run.killed == 0 && run.log.isEmpty)
+                        #expect(run.programs.map(\.name) == ["event-stream-odd.jsonl"])
+                    }
                 }
                 #expect(try stage.text("folder").hasPrefix("\(stage.root)/rule-test-"))
             }
@@ -114,9 +119,11 @@
                 let stage = try Fleet.Application.Stage()
                 try stage.tool("swift", "for word; do last=$word; done; echo \"$last\" > '\(stage.root)/file'")
                 await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                    try Fleet.Application.Stage.enter(root, ["TEMP": ""])
-                    try Environment.write.unset("TMPDIR")
-                    #expect(try await Fleet.Application.Test.Run.tests(["test"], in: root).code == 0)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try Fleet.Application.Stage.enter(root, ["TEMP": ""])
+                        try Environment.write.unset("TMPDIR")
+                        #expect(try await Fleet.Application.Test.Run.tests(["test"], in: root).code == 0)
+                    }
                 }
                 #expect(try stage.text("file").hasPrefix("/tmp/rule-test-"))
             }

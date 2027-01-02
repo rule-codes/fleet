@@ -43,7 +43,7 @@
                     \.repository,
                     name: .long(.literal("repository")),
                     placeholder: "owner/name",
-                    help: .init(abstract: "The repository of the workflow (default: rule-codes/.github).")
+                    help: .init(abstract: "The repository of the workflow (default: \(Fleet.organization)/.github).")
                 )
                 Command::Command.Option(\.workflow, name: .long(.literal("workflow")), placeholder: "name", help: .init(abstract: "The sweep's workflow, without .yml."))
                 Command::Command.Option(\.before, name: .long(.literal("before")), placeholder: "id", help: .init(abstract: "The id of this run: only runs below it count."))

@@ -45,7 +45,12 @@
         package static var schema: Command::Command.Schema.Definition<Self> {
             .init {
                 Command::Command.Option(\.commit, name: .long(.literal("commit")), placeholder: "sha", help: .init(abstract: "The commit to take whatever its reader (default: choose one)."))
-                Command::Command.Option(\.repository, name: .long(.literal("repository")), placeholder: "owner/name", help: .init(abstract: "The repository of census (default: rule-works/census)."))
+                Command::Command.Option(
+                    \.repository,
+                    name: .long(.literal("repository")),
+                    placeholder: "owner/name",
+                    help: .init(abstract: "The repository of census (default: \(Fleet.products)/census).")
+                )
                 Command::Command.Option(\.file, name: .long(.literal("file")), placeholder: "path", help: .init(abstract: "The file that states the reader's version."))
                 Command::Command.Option(\.site, name: .long(.literal("site")), placeholder: "address", help: .init(abstract: "Where the server states the version it stores, as the member reader."))
             }

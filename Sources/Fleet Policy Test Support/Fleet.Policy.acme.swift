@@ -6,8 +6,9 @@
     internal import Tagged
 
     extension Fleet.Policy {
-        public static func acme(identity: Fleet.Identity) -> Fleet.Policy {
+        public static func acme(identity: Fleet.Identity, instance: Fleet.Instance = .acme) -> Fleet.Policy {
             .init(
+                instance: instance,
                 bundles: { read in
                     let published = Fleet.Repository.Standing(environment: { read($0) }).published
                     let rules: [Lint.Rule] = [

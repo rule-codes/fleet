@@ -1,9 +1,10 @@
 #if Command
     import Fleet
     import Fleet_Standard
+    import Fleet_Test_Support
     import Testing
 
-    @Suite struct `Fleet.Standard.Tagged Tests` {
+    @Suite(.instance) struct `Fleet.Standard.Tagged Tests` {
         typealias Standard = Fleet.Standard
 
         @Test func `a repository named after an RFC or the HTML standard gives its document, and of any other the text is unread`() {

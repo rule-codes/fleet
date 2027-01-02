@@ -3,9 +3,10 @@
     import Fleet_Laws
     import Fleet_Readme
     import Fleet_Standard
+    import Fleet_Test_Support
     import Testing
 
-    @Suite
+    @Suite(.instance)
     struct `Fleet.Readme.notices Tests` {
         static let old = "# clock\n\n## Left out\n\n- A part, by hand.\n\n## Notice\n\nBy hand.\n"
 

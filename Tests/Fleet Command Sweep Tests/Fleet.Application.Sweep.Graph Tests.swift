@@ -4,12 +4,13 @@
     import Fleet
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Graph {
-        @Suite(.hang) struct Test {
+        @Suite(.instance, .hang) struct Test {
             typealias Fetch = Fleet.Application.Sweep.Fetch.Test
 
             static func stage() throws -> Fleet.Application.Stage {

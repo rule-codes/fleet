@@ -3,12 +3,13 @@
     import Git
     import Fleet
     import Fleet_Checkout
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Manifest
 
     extension Fleet.Checkout {
-        @Suite struct Reading {
+        @Suite(.instance) struct Reading {
             struct Stand: ~Copyable {
                 let top: File.Path
 

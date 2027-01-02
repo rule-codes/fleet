@@ -32,13 +32,13 @@
                 name: "tag",
                 abstract: "Pin the heads of a set of repositories, check them together once, and say which closed rows may be tagged.",
                 discussion: """
-                    Each argument is the name of a repository in rule-codes, alone or with its version \
+                    Each argument is the name of a repository in \(Fleet.organization), alone or with its version \
                     (pair@0.1.1); one without a version gets --version. Together they are the set, the packages of \
                     this release, and each is a row. A package gets its tag only when everything it takes from \
-                    rule-codes is released, and its manifest at the tag names, for each of them, the version it has \
+                    \(Fleet.organization) is released, and its manifest at the tag names, for each of them, the version it has \
                     in this release, and otherwise its newest released version. The command reads each row's head of \
                     main, and the tag's commit where the repository has the tag already; a version before the \
-                    newest released one is refused. A repository of rule-codes that a row takes from its address, at \
+                    newest released one is refused. A repository of \(Fleet.organization) that a row takes from its address, at \
                     any depth, and that the set does not name is pinned too: at the tag of its newest released \
                     version when it has one, else at its head. The snapshot, one commit for each repository, goes to \
                     <directory>/snapshot.json ([{"name", "sha", "role", "version"}], the role being row, released or \
@@ -46,17 +46,17 @@
                     package from outside the fleet (role package) at the version the snapshot resolves with; rule codes sweep \
                     list gives that file to the sweeps. A version that breaks the newest released one (another \
                     middle number below 1.0.0, another first number after) is released together with everything that \
-                    takes the package: a row may not be tagged while a package of rule-codes that takes it, by \
+                    takes the package: a row may not be tagged while a package of \(Fleet.organization) that takes it, by \
                     census's catalogue, is not in the set, and the command names each; a package of another \
                     organization that takes it is named on a line of its own and holds nothing. \
-                    A row is closed when every repository of rule-codes it takes, at any depth, is released \
+                    A row is closed when every repository of \(Fleet.organization) it takes, at any depth, is released \
                     or is a closed row of this run; the command prints the closed rows, and for each open row every \
                     repository that keeps it open. For each row it writes the manifests its tag gets to \
-                    <directory>/manifests/<name>: in each .package(…) that names a repository of rule-codes, \
+                    <directory>/manifests/<name>: in each .package(…) that names a repository of \(Fleet.organization), \
                     branch: "…" becomes its version (.upToNextMinor(from:) below 1.0.0, from: after), and SwiftPM \
                     must read the result. A dependency the result names by a branch, a revision or a path, or by a version \
                     that no tag has and no row gets, is named with what the manifest says and holds the row, also when \
-                    it is from outside rule-codes, behind a trait, a platform condition or a value of the environment; \
+                    it is from outside \(Fleet.organization), behind a trait, a platform condition or a value of the environment; \
                     and so does a README.md whose install lines are not those rule codes readme writes, because the \
                     tag's README names the version (<directory>/manifests/<name>/README.md). With --closed the command \
                     stops there. Otherwise it fetches the snapshot's commits into <directory>/fleet and checks them \
@@ -72,7 +72,7 @@
                     nothing outside <directory>. The exit status is 0 when every row may be tagged or has the tag \
                     already (with --closed: is closed), 1 when one row may not, 2 when the command could not do its \
                     work. With --sweep the command judges a repository's first tag by snapshot: it takes one \
-                    repository, and the set is that package and every package of rule-codes it depends on, at any \
+                    repository, and the set is that package and every package of \(Fleet.organization) it depends on, at any \
                     depth, each a row at the commit of main that its latest linux sweep built, read from census's \
                     checks (\(Swept.location), or --checks), and one that was never released gets --version. Nothing is built: a row may be tagged when that sweep \
                     was green, its allocation check is green or excepted at that same commit, its manifests take the \
@@ -134,7 +134,7 @@
                     name: "repositories",
                     placeholder: "repository",
                     arity: .atLeast(1),
-                    help: .init(abstract: "The name of a repository in rule-codes, alone or as name@version.")
+                    help: .init(abstract: "The name of a repository in \(Fleet.organization), alone or as name@version.")
                 )
             }
         }

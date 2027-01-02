@@ -7,11 +7,12 @@
     import Fleet_Composition
     import Fleet_Fork
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang, .bug("https://github.com/rule-codes/Issues/issues/442")) struct `Fleet.Application.Fork.Input Tests` {
+    @Suite(.instance, .hang, .bug("https://github.com/rule-codes/Issues/issues/442")) struct `Fleet.Application.Fork.Input Tests` {
         typealias Input = Fleet.Application.Fork.Input
         typealias Side = Fleet.Application.Fork.Input.Side
 

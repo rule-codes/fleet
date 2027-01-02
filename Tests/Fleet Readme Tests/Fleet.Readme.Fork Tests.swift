@@ -2,10 +2,11 @@
     import Fleet
     import Fleet_Readme
     import JSON
+    import Fleet_Test_Support
     import Testing
     import Version
 
-    @Suite struct `Fleet.Readme.Fork Tests` {
+    @Suite(.instance) struct `Fleet.Readme.Fork Tests` {
         typealias Fork = Fleet.Readme.Fork
 
         static let agpl = "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007\n"

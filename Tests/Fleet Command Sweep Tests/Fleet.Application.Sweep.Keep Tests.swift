@@ -6,6 +6,7 @@
     import Fleet
     import Synchronization
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -31,11 +32,13 @@
                 static func said(_ stage: Fleet.Application.Stage, waiting: [Swift.Int], isCancelled: Swift.Bool = false, exit code: Swift.Int32) async throws -> Swift.String {
                     let result = await #expect(processExitsWith: .exitCode(code), observing: [\.standardOutputContent]) {
                         [root = stage.root as Swift.String, waiting = waiting as [Swift.Int], isCancelled = isCancelled as Swift.Bool] in
-                        try Fleet.Application.Stage.enter(root, in: "\(root)")
-                        let clock = Fleet.Application.Stage.Still(isCancelled: isCancelled)
-                        let code = try await Fleet.Application.Sweep.Keep(directory: "kept", message: "The sweep", name: "A", email: "a@b").keep(clock: clock)
-                        #expect(clock.slept.withLock { $0 } == waiting.map { .seconds($0) })
-                        Process.Exit.normal(code)
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, in: "\(root)")
+                            let clock = Fleet.Application.Stage.Still(isCancelled: isCancelled)
+                            let code = try await Fleet.Application.Sweep.Keep(directory: "kept", message: "The sweep", name: "A", email: "a@b").keep(clock: clock)
+                            #expect(clock.slept.withLock { $0 } == waiting.map { .seconds($0) })
+                            Process.Exit.normal(code)
+                        }
                     }
                     return Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
                 }
@@ -79,8 +82,10 @@
                     #expect(try await stage.run("sweep", "keep", "--message", "m", "--directory", "d", exit: 1).out == "The changes in d could not be committed.\n")
                     #expect(try await stage.run("sweep", "keep", exit: 2).err == "rule codes sweep keep: --message is needed\n")
                     let result = await #expect(processExitsWith: .exitCode(1), observing: [\.standardErrorContent]) {
-                        var keep = Fleet.Application.Sweep.Keep(directory: "a\0b", message: "m")
-                        try await keep.run()
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            var keep = Fleet.Application.Sweep.Keep(directory: "a\0b", message: "m")
+                            try await keep.run()
+                        }
                     }
                     #expect(Swift.String(decoding: try #require(result).standardErrorContent, as: Swift.UTF8.self).hasPrefix("rule codes sweep keep: cannot run git -C a"))
                 }

@@ -85,8 +85,8 @@
                     that no input shows, judged from 10000 inputs on: so let `make` give each listed cause often enough.
 
                     How to work. Run it with --count 1000 and read the gaps: each shows its input and both answers. Judge each \
-                    difference as F5 of the judgement text rule-codes-forks says: repair a fault of ours where it is, with a test \
-                    there; name a cause and state it with census_state where a standard decides or Coen accepted it. Then run --count 100000 once, and \
+                    difference as F5 of the judgement text on forks says: repair a fault of ours where it is, with a test \
+                    there; name a cause and state it with census_state where a standard decides or the owner accepted it. Then run --count 100000 once, and \
                     put a fault in the fork on purpose to see that it is found. `rule codes fork eval` takes the same program as its \
                     load, each operation by itself, where neither side holds benchmarks. The fork's check runs this command with its defaults.
 

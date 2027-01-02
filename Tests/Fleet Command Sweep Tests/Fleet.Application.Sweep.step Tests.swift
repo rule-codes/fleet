@@ -4,12 +4,13 @@
     import Process
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     #if !os(Windows)
-        @Suite(.bug("https://github.com/rule-codes/Issues/issues/442")) struct `Fleet.Application.Sweep.step Tests` {
+        @Suite(.instance, .bug("https://github.com/rule-codes/Issues/issues/442")) struct `Fleet.Application.Sweep.step Tests` {
             static func step(
                 _ script: Swift.String,
                 in folder: Swift.String? = nil,

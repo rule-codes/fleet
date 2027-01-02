@@ -5,11 +5,12 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Sweep.Part.Run+test Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Sweep.Part.Run+test Tests` {
         typealias Tested = Fleet.Application.Stage.Tested
 
         static let fork = #""owner": "rule-forks""#

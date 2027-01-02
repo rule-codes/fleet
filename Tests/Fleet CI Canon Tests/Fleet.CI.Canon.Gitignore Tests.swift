@@ -2,12 +2,13 @@
     import Git
     import Fleet
     import Tagged
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_CI_Canon
 
     extension Fleet.CI.Canon.Gitignore {
-        @Suite
+        @Suite(.instance)
         struct Test {
             static let terminator = Fleet.CI.Canon.Gitignore.terminator
             static let canon =
@@ -96,11 +97,12 @@
                 #expect(Class.of(repository: .init(owner: "rule-codes", name: "x"), manifest: #"name: "SVG Generation""#) == .generator)
             }
 
-            @Test func `only the legal texts and the reproducers are assigned by name`() {
+            @Test func `the repositories that the instance names have the class it gives them`() {
                 #expect(
                     Class.assignments == [
                         .init(owner: "rule-law", name: "legal"): .legal,
                         .init(owner: "rule-codes", name: "toolchain-issues"): .reproducers,
+                        .init(owner: "rule-works", name: "rule-codes-rules"): .rule,
                     ]
                 )
                 #expect(Class.of(repository: .init(owner: "rule-law", name: "legal"), manifest: nil) == .legal)

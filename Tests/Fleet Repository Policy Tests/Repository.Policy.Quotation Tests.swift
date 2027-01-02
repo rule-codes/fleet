@@ -2,10 +2,11 @@
     import Git
     import Fleet
     import Fleet_Repository_Policy
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Repository.Policy.Quotation {
-        @Suite
+        @Suite(.instance)
         struct Test {
             static func codes(_ name: Swift.String, readme: Swift.String) -> [Swift.String] {
                 Fleet.Repository.Policy.Index.findings(

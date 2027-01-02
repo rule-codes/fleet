@@ -10,6 +10,7 @@
         import Fleet
         import Fleet_Limits
         import Standard_Library_Extensions_Test_Support
+        import Fleet_Test_Support
         import Testing
 
         @testable import Fleet_Command
@@ -243,11 +244,13 @@
             @Test(.hang)
             func `a finding is printed as a line, or with --json as an object that names its rule, subject, place and advice`() async throws {
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                    let test = Test::Test.Apple.Stream.Function(id: "a", name: "a()", place: .init(source: "Tests/a.swift", line: 7))
-                    let findings = [Fleet.Limits.Finding(test, .slow(.seconds(1)))] + [.package("kit", processor: .seconds(9))].compactMap { $0 }
-                    Fleet.Application.Test.Limits(root: "/r", json: false, runaway: 3).show(findings)
-                    print("--")
-                    Fleet.Application.Test.Limits(root: "/r", json: true, runaway: 3).show(findings)
+                    Fleet.Instance.$current.withValue(.tested) {
+                        let test = Test::Test.Apple.Stream.Function(id: "a", name: "a()", place: .init(source: "Tests/a.swift", line: 7))
+                        let findings = [Fleet.Limits.Finding(test, .slow(.seconds(1)))] + [.package("kit", processor: .seconds(9))].compactMap { $0 }
+                        Fleet.Application.Test.Limits(root: "/r", json: false, runaway: 3).show(findings)
+                        print("--")
+                        Fleet.Application.Test.Limits(root: "/r", json: true, runaway: 3).show(findings)
+                    }
                 }
                 let lines = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self).split(separator: "\n").map(Swift.String.init)
                 try #require(lines.count == 5)

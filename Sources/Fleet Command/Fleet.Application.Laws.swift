@@ -35,7 +35,7 @@
                 name: "laws",
                 abstract: "Say which public protocols of the package have no law function, and which law functions its tests never run.",
                 discussion: """
-                    Run it in a package directory (rule-codes/Issues#134). A protocol is judged when a library target \
+                    Run it in a package directory. A protocol is judged when a library target \
                     declares it public, so that a type of another package can conform to it; one behind @_spi, and one \
                     whose name begins with an underscore and has no public alias, is not. A law function is what the \
                     README lists under Laws: a public function of a Test Support target whose result names Violation, \

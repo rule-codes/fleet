@@ -58,7 +58,7 @@
                     generator does not write (a section, a paragraph or a remark on an item) is left as it is, save the lines the generator owns: --write \
                     renews the licence line where it is one the generator wrote, adds below the title the line that the package is not affiliated \
                     with the one it is named for where the first ten lines do not say so, then stops and names that text, and --check names it as README-HANDWRITTEN beside README-GENERATED. The README \
-                    of a repository of rule-forks is made otherwise, of the title, an opening that says whose work the original is, \
+                    of a repository of \(Fleet.forks) is made otherwise, of the title, an opening that says whose work the original is, \
                     which version the fork matches and which licence covers what, and the section `\(Fleet::Fleet.Readme.Fork.Page.licence)`. \
                     These come from the inventory, from what GitHub records of the original, from the licence files at the root of the \
                     checkout and from the published offer. The items under `\(Fleet::Fleet.Readme.Fork.Page.differs)…` are the accepted differences that the \
@@ -68,7 +68,7 @@
                     the generator adds `\(Fleet::Fleet.Readme.Fork.Page.swap)`. A fork whose licence files hold no AGPL text has only the \
                     original's code: the opening says that it is not finished, and the README it had follows whole under \
                     `\(Fleet::Fleet.Readme.Fork.Page.original)`. An original whose address leads to the fork was transferred, and is \
-                    named as maintained there. A repository of rule-forks without an original in the inventory has nothing to judge \
+                    named as maintained there. A repository of \(Fleet.forks) without an original in the inventory has nothing to judge \
                     (state empty). In every other README `## Start` stays word for word. It stands under the install lines: it is \
                     the package's own words on how a newcomer begins, such as a first file and the command that runs it. \
                     `## Left out` and `## Notice` stand at the end of the generated README, `## Left out` first. `## Left out` \

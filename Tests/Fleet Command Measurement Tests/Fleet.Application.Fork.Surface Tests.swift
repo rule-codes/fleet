@@ -7,13 +7,14 @@
     import Fleet
     import Fleet_Fork
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Fork.Surface {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             #if os(macOS)
                 @Test(.hang)
                 func `what the original obsoletes at the fork's version of macOS is not missing, and what it still offers there is`() async throws {
@@ -332,9 +333,11 @@
                     try stage.write(Self.graph(kept + [old("Second")]), to: "answers/upstream-default.json")
                     try stage.write(Self.graph(kept), to: "answers/package-default.json")
                     let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"], in: "\(root)/fork")
-                        let checked = try await Fleet.Application.Fork.Surface(work: "\(root)/work", inventory: "\(root)/inventory.json").check(".", on: "macos")
-                        #expect(!checked.failed)
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"], in: "\(root)/fork")
+                            let checked = try await Fleet.Application.Fork.Surface(work: "\(root)/work", inventory: "\(root)/inventory.json").check(".", on: "macos")
+                            #expect(!checked.failed)
+                        }
                     }
                     let out = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
                     for name in ["First", "Second"] { #expect(out.split(separator: "\n").count { $0.hasPrefix("rule codes fork surface: rule-forks/a-m: ") && $0.contains(name) } == 1) }

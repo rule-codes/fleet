@@ -6,11 +6,12 @@
     import Source
     import Source_Identity
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Reasons.Question Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Reasons.Question Tests` {
         typealias Question = Fleet.Application.Reasons.Question
         typealias Slug = Fleet::Fleet.Repository.Slug
 
@@ -145,13 +146,15 @@
             let stage = try Fleet.Application.Stage()
             try stage.tool("curl", "cat >> '\(stage.root)/given'; case \"$*\" in *audience=*) echo '{\"value\":\"signed\"}';; *) echo '{\"repositories\":[]}';; esac")
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String] in
-                try Fleet.Application.Stage.enter(root)
-                let variables = ["ACTIONS_ID_TOKEN_REQUEST_URL": "https://token.example/?a=1", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "asking"]
-                let none = try await Fleet.Application.Reasons.bearer(reading: { _ in nil })
-                #expect(none == nil)
-                let bearer = try await Fleet.Application.Reasons.bearer(reading: { variables[$0] })
-                #expect(bearer == "signed")
-                _ = try await Fleet.Application.Reasons.asked([.init(owner: "rule-codes", name: "kit")], bearer: bearer)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    let variables = ["ACTIONS_ID_TOKEN_REQUEST_URL": "https://token.example/?a=1", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "asking"]
+                    let none = try await Fleet.Application.Reasons.bearer(reading: { _ in nil })
+                    #expect(none == nil)
+                    let bearer = try await Fleet.Application.Reasons.bearer(reading: { variables[$0] })
+                    #expect(bearer == "signed")
+                    _ = try await Fleet.Application.Reasons.asked([.init(owner: "rule-codes", name: "kit")], bearer: bearer)
+                }
             }
             let calls = try stage.calls
             #expect(calls.first?.hasSuffix("--config - https://token.example/?a=1&audience=https://rule.codes") == true, "\(calls)")

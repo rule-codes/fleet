@@ -7,12 +7,13 @@
     import Fleet_Composition
     import Fleet_Counted
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
-    @Suite(.hang) struct `Fleet.Application.Tag+run Tests` {
+    @Suite(.instance, .hang) struct `Fleet.Application.Tag+run Tests` {
         typealias Stage = Fleet.Application.Stage
 
         static let swift = """

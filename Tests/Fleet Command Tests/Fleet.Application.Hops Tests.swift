@@ -4,6 +4,7 @@
     import Foundation
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
@@ -97,11 +98,13 @@
                 func `a current directory that is gone cannot be read`() async throws {
                     let stage = try Self.stage()
                     let ended = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Compose.make("\(root)/gone")
-                        try #require(FileManager.default.changeCurrentDirectoryPath("\(root)/gone"))
-                        Fleet.Application.Sweep.remove("\(root)/gone")
-                        var hops = Fleet.Application.Hops()
-                        try await hops.run()
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Compose.make("\(root)/gone")
+                            try #require(FileManager.default.changeCurrentDirectoryPath("\(root)/gone"))
+                            Fleet.Application.Sweep.remove("\(root)/gone")
+                            var hops = Fleet.Application.Hops()
+                            try await hops.run()
+                        }
                     }
                     #expect(Swift.String(decoding: try #require(ended).standardErrorContent, as: Swift.UTF8.self).contains("cannot resolve the current directory: "))
                 }

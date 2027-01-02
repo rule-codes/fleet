@@ -4,12 +4,13 @@
     import Fleet
     import Standard_Library_Extensions_Test_Support
     import Synchronization
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Claim {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test
             func `a time is read from ISO 8601 and from an HTTP Date header, and written back`() {
                 #expect(Fleet.Application.Sweep.Claim.seconds("1970-01-01T00:00:00Z") == 0)
@@ -130,8 +131,8 @@
                             "gh api -i repos/rule-codes/.github/contents/starts/linux?ref=sweeps",
                             "gh api -H Accept: application/vnd.github.raw repos/rule-codes/.github/contents/starts/linux/broken?ref=sweeps",
                             "gh api -X PUT repos/rule-codes/.github/contents/starts/linux/wasm -f message=The whole wasm sweep starts on the linux runners "
-                                + "-f content=MjAyNi0xMi0yMFQwODozNDowMFogOQo= -f branch=sweeps -f committer[name]=Coen ten Thije Boonkkamp "
-                                + "-f committer[email]=coen@coenttb.com -f sha=a1",
+                                + "-f content=MjAyNi0xMi0yMFQwODozNDowMFogOQo= -f branch=sweeps -f committer[name]=Ada Tester "
+                                + "-f committer[email]=ada@acme.example -f sha=a1",
                         ]
                     )
                 }
@@ -215,17 +216,19 @@
                 func `a write that another claim beat is tried five times, each after a longer wait, and then the sweep goes on`() async throws {
                     let stage = try Self.stage(put: 1)
                     let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [root = stage.root as Swift.String] in
-                        try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
-                        let clock = Fleet.Application.Stage.Still()
-                        let claim = Fleet.Application.Sweep.Claim(kind: "linux", platform: "wasm")
-                        #expect(await claim.claim(in: "rule-codes/.github", clock: clock) == 0)
-                        #expect(clock.slept.withLock { $0 } == [.seconds(2), .seconds(4), .seconds(6), .seconds(8), .seconds(10)])
-                        #expect(await claim.claim(in: "rule-codes/.github", clock: Fleet.Application.Stage.Still(isCancelled: true)) == 0)
-                        try Environment.write("PATH", to: "/none")
-                        #expect(await Fleet.Application.Sweep.Claim.gh(["api"]).code != 0)
-                        let long = await Fleet.Application.Sweep.Claim.gh([Swift.String(repeating: "a", count: 1 << 18)])
-                        #expect(long.code == -1)
-                        #expect(long.out.isEmpty)
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
+                            let clock = Fleet.Application.Stage.Still()
+                            let claim = Fleet.Application.Sweep.Claim(kind: "linux", platform: "wasm")
+                            #expect(await claim.claim(in: "rule-codes/.github", clock: clock) == 0)
+                            #expect(clock.slept.withLock { $0 } == [.seconds(2), .seconds(4), .seconds(6), .seconds(8), .seconds(10)])
+                            #expect(await claim.claim(in: "rule-codes/.github", clock: Fleet.Application.Stage.Still(isCancelled: true)) == 0)
+                            try Environment.write("PATH", to: "/none")
+                            #expect(await Fleet.Application.Sweep.Claim.gh(["api"]).code != 0)
+                            let long = await Fleet.Application.Sweep.Claim.gh([Swift.String(repeating: "a", count: 1 << 18)])
+                            #expect(long.code == -1)
+                            #expect(long.out.isEmpty)
+                        }
                     }
                     let said = Swift.String(decoding: try #require(result).standardOutputContent, as: Swift.UTF8.self)
                     #expect(said.contains("The claim could not be written; the whole sweep goes on without one.\n"))
@@ -238,9 +241,11 @@
                     let taken = try Self.stage(listing: #"[{"type": "file", "name": "android"}]"#)
                     for (stage, isFree) in [(free, true), (taken, false)] {
                         await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, isFree = isFree as Swift.Bool] in
-                            try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
-                            var claim = Fleet.Application.Sweep.Claim(kind: "linux", platform: "wasm", repository: "rule-codes/.github")
-                            #expect(await claim.claimed() == isFree)
+                            try await Fleet.Instance.$current.withValue(.tested) {
+                                try Fleet.Application.Stage.enter(root, ["ANSWERS": "\(root)/answers"])
+                                var claim = Fleet.Application.Sweep.Claim(kind: "linux", platform: "wasm", repository: "rule-codes/.github")
+                                #expect(await claim.claimed() == isFree)
+                            }
                         }
                     }
                 }

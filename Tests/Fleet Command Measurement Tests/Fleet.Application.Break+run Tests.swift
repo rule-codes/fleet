@@ -11,11 +11,12 @@
     import Fleet_Limits
     import Fleet_Reason
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang)
+    @Suite(.instance, .hang)
     struct `Fleet.Application.Break+run Tests` {
         typealias Scene = Fleet.Application.Allocations.Scene
         typealias Trial = Fleet.Application.Break.Trial
@@ -91,13 +92,15 @@
                 processExitsWith: .exitCode(code),
                 observing: [\.standardOutputContent, \.standardErrorContent]
             ) { [scene = scene as Scene, stated = stated as Stated] in
-                try scene.enter()
-                var command = Fleet.Application.Break(build: stated.build, unrun: stated.unrun, json: stated.json, since: stated.since, targets: stated.targets, exported: stated.exported)
-                command.files = stated.files
-                command.reasons = "\(scene.root)/none.json"
-                command.state = stated.state
-                command.repository = "rule-codes/kit"
-                try await command.run()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    var command = Fleet.Application.Break(build: stated.build, unrun: stated.unrun, json: stated.json, since: stated.since, targets: stated.targets, exported: stated.exported)
+                    command.files = stated.files
+                    command.reasons = "\(scene.root)/none.json"
+                    command.state = stated.state
+                    command.repository = "rule-codes/kit"
+                    try await command.run()
+                }
             }
             let result = try #require(ended)
             let output = Swift.String(decoding: result.standardOutputContent, as: Swift.UTF8.self)
@@ -306,10 +309,12 @@
             try Fleet.Application.Compose.write(nested, at: "\(scene.root)/nested.json")
             try scene.write(["Sources/Large/Large.swift": "public func large(_ a: Int) -> Bool { a > 1 }\n", "Tests/Package.swift": "// nested\n"])
             let ended = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [scene = scene as Scene] in
-                try scene.enter()
-                let whole = try await Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
-                let trial = try await whole.narrowed(to: ["Large"])
-                try await trial.prepare("\(scene.root)/copy")
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    let whole = try await Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
+                    let trial = try await whole.narrowed(to: ["Large"])
+                    try await trial.prepare("\(scene.root)/copy")
+                }
             }
             let said = Swift.String(decoding: try #require(ended).standardErrorContent, as: Swift.UTF8.self)
             #expect(said.contains("rule codes break: only Large, with the tests of Large Tests\n"), "\(said)")
@@ -577,12 +582,14 @@
             try await scene.stand(in: "runner", "#!/bin/bash\n")
             try scene.answer(["dump-package": Self.dump([("Kit", "regular")])])
             let ended = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) { [scene = scene as Scene] in
-                try scene.enter()
-                try Fleet.Application.Compose.make("\(scene.checkout)/.build")
-                let trial = try await Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
-                let limited = try await trial.limited([("\(scene.root)/bin/runner", scene.checkout, [], 900, false)], in: "\(scene.checkout)/.build", .release)
-                let steady = try await trial.steady(limited, in: "\(scene.checkout)/.build", .release).runners
-                #expect(steady.map(\.seconds) == [900] && steady[0].skipped.isEmpty && steady[0].capped)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    try Fleet.Application.Compose.make("\(scene.checkout)/.build")
+                    let trial = try await Trial(root: scene.checkout, build: "\(scene.checkout)/.build", bodies: false)
+                    let limited = try await trial.limited([("\(scene.root)/bin/runner", scene.checkout, [], 900, false)], in: "\(scene.checkout)/.build", .release)
+                    let steady = try await trial.steady(limited, in: "\(scene.checkout)/.build", .release).runners
+                    #expect(steady.map(\.seconds) == [900] && steady[0].skipped.isEmpty && steady[0].capped)
+                }
             }
             let said = Swift.String(decoding: try #require(ended).standardErrorContent, as: Swift.UTF8.self)
             #expect(said.contains("rule codes break: one run of runner takes about 300 seconds in the release copy; 24 runs with nothing broken"))
@@ -699,10 +706,12 @@
                 (true, #"{"state":"unsteady test","test":"Kit_Tests.maybe()/A.swift:1:1","build":"debug"}"#),
             ] {
                 let ended = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [json = json as Swift.Bool, root = scene.checkout as Swift.String] in
-                    let trial = try await Trial(root: root, build: "\(root)/.build", bodies: false)
-                    var outcome = Fleet.Application.Break.Outcome()
-                    outcome.unsteady = [(.init(id: "Kit_Tests.maybe()/A.swift:1:1", name: "maybe()", place: nil), .debug)]
-                    trial.show(outcome, json: json)
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        let trial = try await Trial(root: root, build: "\(root)/.build", bodies: false)
+                        var outcome = Fleet.Application.Break.Outcome()
+                        outcome.unsteady = [(.init(id: "Kit_Tests.maybe()/A.swift:1:1", name: "maybe()", place: nil), .debug)]
+                        trial.show(outcome, json: json)
+                    }
                 }
                 let output = Swift.String(decoding: try #require(ended).standardOutputContent, as: Swift.UTF8.self)
                 #expect(output.split(separator: "\n").first.map(Swift.String.init) == line)

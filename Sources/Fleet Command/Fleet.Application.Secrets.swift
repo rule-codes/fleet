@@ -45,7 +45,7 @@
                     and arm64 ELF and arm64 Mach-O object files of the release build, the package's and its dependencies', \
                     and builds nothing.
 
-                    A function states its secret inputs with CPU.Secret of rule-codes/cpu, at its start: \
+                    A function states its secret inputs with CPU.Secret of the package cpu, at its start: \
                     `let key = CPU.Secret.mark(key)` for a word, `CPU.Secret.mark(key.span.bytes)` for the bytes an array \
                     holds. A mark adds no instruction: it records in a section that the linker leaves out which register \
                     holds the secret. `CPU.Secret.release`, of the same shape, states that a value, such as a finished \

@@ -1,12 +1,13 @@
 #if Command
     import Fleet
+    import Fleet_Test_Support
     import Testing
     import Version
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Readme {
-        @Suite struct Newest {
+        @Suite(.instance) struct Newest {
             static let record = """
                 [{"repository": "rule-codes/Store", "tag": {"name": "0.2.0", "head": "0000000000000000000000000000000000000000"}},
                  {"repository": "rule-codes/leaf", "tag": null}]

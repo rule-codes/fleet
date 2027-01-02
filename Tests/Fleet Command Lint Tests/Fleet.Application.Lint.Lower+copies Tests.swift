@@ -5,12 +5,13 @@
     import Git_Client
     import Fleet
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Lint.Lower.Test {
-        @Suite(.hang) struct `Copies Test` {
+        @Suite(.instance, .hang) struct `Copies Test` {
             typealias Lower = Fleet.Application.Lint.Lower
             typealias Fixture = Fleet.Application.Lint.Comparison.Fixture
 

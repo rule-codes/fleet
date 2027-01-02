@@ -21,8 +21,8 @@
             package var heads: Swift.String = ""
             package var site: Swift.String = "https://github.com"
             package var message: Swift.String = ""
-            package var name: Swift.String = "Coen ten Thije Boonkkamp"
-            package var email: Swift.String = "coen@coenttb.com"
+            package var name: Swift.String = Fleet.Instance.current.author.name
+            package var email: Swift.String = Fleet.Instance.current.author.email
         }
     }
 
@@ -39,7 +39,7 @@
                     is pushed to main; a push is refused when main moved meanwhile. Otherwise the change is left, and its \
                     line says why. It writes one line for each kept change to <work>/pushed.jsonl. --heads reads the \
                     heads from another file than <work>/heads.json. For each organization the harness writes to, the \
-                    variable PUSH_TOKEN_<ORGANIZATION> (RULE_CODES for rule-codes) holds the token that pushes there; \
+                    variable PUSH_TOKEN_<ORGANIZATION> (MY_NAME for my-name) holds the token that pushes there; \
                     without it a change in that organization is left with the refusal as its reason, and a warning says \
                     so. The exit status is 0 when the lines are written, 2 when the work directory could not be read.
                     """
@@ -61,8 +61,8 @@
                     placeholder: "address",
                     help: .init(abstract: "Where the repositories are, as <site>/<owner>/<name> (default: https://github.com).")
                 )
-                Command::Command.Option(\.name, name: .long(.literal("name")), placeholder: "name", help: .init(abstract: "The commit's author (default: Coen ten Thije Boonkkamp)."))
-                Command::Command.Option(\.email, name: .long(.literal("email")), placeholder: "address", help: .init(abstract: "The commit author's email address (default: coen@coenttb.com)."))
+                Command::Command.Option(\.name, name: .long(.literal("name")), placeholder: "name", help: .init(abstract: "The commit's author (default: the instance's)."))
+                Command::Command.Option(\.email, name: .long(.literal("email")), placeholder: "address", help: .init(abstract: "The commit author's email address (default: the instance's)."))
                 Command::Command.Option(\.message, name: .long(.literal("message")), placeholder: "text", help: .init(abstract: "The commit's message (default: names the tool that made the change)."))
             }
         }
@@ -110,7 +110,7 @@
             return try Fleet.Application.Sweep.heads(file)
         }
 
-        static let organizations = [Fleet.organization, Fleet.forks, Fleet.interfaces, Fleet.products]
+        static var organizations: [Swift.String] { Fleet.Instance.stated([Fleet.organization, Fleet.forks, Fleet.interfaces, Fleet.products]) }
 
         package static func variable(_ organization: Swift.String) -> Swift.String {
             "PUSH_TOKEN_" + Swift.String(organization.uppercased().map { $0 == "-" ? "_" : $0 })

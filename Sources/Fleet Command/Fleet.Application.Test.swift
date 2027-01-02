@@ -63,7 +63,7 @@
                     paths and the linker's command are limited there, and it resolves first, again when SwiftPM crashes \
                     (rule-codes/toolchain-issues#90).
 
-                    --required then compares the tests with the tests the package must have (rule-codes/Issues#270). It \
+                    --required then compares the tests with the tests the package must have. It \
                     reads the public declarations from the symbol graph, which hand-written member satisfies which \
                     protocol, and what each test refers to, from the compiler's index, and prints one line for each \
                     declaration that owes a test: met, elsewhere (a test in another file meets it) or unmet, with the \
@@ -115,7 +115,7 @@
                 Command::Command.Flag(
                     \.limits,
                     name: .long(.literal("limits")),
-                    help: .init(abstract: "Measure the tests against the limits of rule-codes/Issues#270; reports only.")
+                    help: .init(abstract: "Measure the tests against the limits every test keeps; reports only.")
                 )
                 Command::Command.Flag(
                     \.json,

@@ -6,6 +6,8 @@
 
     extension Fleet {
         public struct Policy: Sendable {
+            public var instance: Fleet.Instance
+
             public var bundles: Bundles
 
             public var asked: Swift.Set<Lint.Rule.ID>
@@ -23,6 +25,7 @@
             public var rules: [Swift.String]
 
             public init(
+                instance: Fleet.Instance,
                 bundles: @escaping Bundles,
                 asked: Swift.Set<Lint.Rule.ID>,
                 subjects: [Subject: Swift.Set<Lint.Rule.ID>],
@@ -32,6 +35,7 @@
                 identity: Fleet.Identity,
                 rules: [Swift.String]
             ) {
+                self.instance = instance
                 self.bundles = bundles
                 self.asked = asked
                 self.subjects = subjects

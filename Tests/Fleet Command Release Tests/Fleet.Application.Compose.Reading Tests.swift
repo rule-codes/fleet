@@ -3,11 +3,12 @@
     import File_System
     import Fleet
     import Fleet_Composition
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Compose.Reading Tests` {
+    @Suite(.instance) struct `Fleet.Application.Compose.Reading Tests` {
         static func write(
             _ name: Swift.String,
             under root: Swift.String,

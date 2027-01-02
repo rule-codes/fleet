@@ -7,11 +7,12 @@
     import Benchmark
     import Benchmark_Suite
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite(.hang)
+    @Suite(.instance, .hang)
     struct `Fleet.Application.Coverage Tests` {
         @Test
         func `coverage counts a library function under a trait of the package`() {

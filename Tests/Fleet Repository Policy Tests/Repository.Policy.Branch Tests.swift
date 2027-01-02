@@ -4,16 +4,17 @@
     import Package_Manager_Model
     import Fleet
     import Fleet_Repository_Policy
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Repository.Policy.Branch {
-        @Suite
+        @Suite(.instance)
         struct Test {
             @Test
             func `only a repository of rule-codes has a coordinate`() {
-                #expect(Fleet.Repository.Coordinate(.init(owner: "rule-codes", name: "buffer"))?.description == "rule-codes/buffer")
-                #expect(Fleet.Repository.Coordinate(.init(owner: "coenttb", name: "bool")) == nil)
-                #expect(Fleet.Repository.Coordinate(.init(owner: "apple", name: "swift-syntax")) == nil)
+                #expect(Fleet.Repository.Coordinate(.init(owner: "rule-codes", name: "buffer"), in: "rule-codes")?.slug(in: "rule-codes").description == "rule-codes/buffer")
+                #expect(Fleet.Repository.Coordinate(.init(owner: "coenttb", name: "bool"), in: "rule-codes") == nil)
+                #expect(Fleet.Repository.Coordinate(.init(owner: "apple", name: "swift-syntax"), in: "rule-codes") == nil)
             }
 
             @Test
@@ -76,7 +77,7 @@
     extension Fleet.Repository.Policy.Branch.Test {
         @Test
         func `a repository lints under the kind it states, in any organization`() {
-            #expect(Fleet.Repository.Coordinate(.init(owner: "rule-codes", name: "buffer"), kind: .atom)?.kind == .atom)
+            #expect(Fleet.Repository.Coordinate(.init(owner: "rule-codes", name: "buffer"), in: "rule-codes", kind: .atom)?.kind == .atom)
             #expect(Fleet.Repository.Coordinate.bundle(kind: "standard") == "rule")
             #expect(Fleet.Repository.Coordinate.bundle(kind: "atom") == "rule")
             #expect(Fleet.Repository.Coordinate.bundle(kind: "extensions") == "rule")
@@ -92,7 +93,7 @@
 
         @Test
         func `a repository that states no library kind has none`() {
-            #expect(Fleet.Repository.Coordinate(.init(owner: "rule-codes", name: "buffer"))?.kind == nil)
+            #expect(Fleet.Repository.Coordinate(.init(owner: "rule-codes", name: "buffer"), in: "rule-codes")?.kind == nil)
             #expect(Fleet.Repository.Coordinate.bundle(kind: "") == "rule")
             #expect(Fleet.Repository.Coordinate.bundle(kind: "control") == "rule")
         }

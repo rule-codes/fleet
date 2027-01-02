@@ -9,12 +9,13 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Synchronization
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Checks {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             @Test(.hang)
             func `a repository reached after the deadline gets a notrun line for each check, and none is fetched`() async throws {
                 let anchor = try File.Path.Temporary.deterministic(prefix: "rule-sweep-checks-tests", key: "", suffix: "")
@@ -521,14 +522,16 @@
             @Test(.hang)
             func `a repository that is not there yet is fetched from GitHub`() async throws {
                 await #expect(processExitsWith: .success) {
-                    var fleet = try await Repositories()
-                    defer { fleet.remove() }
-                    try Scene.redirect("\(fleet.work)/origin/")
-                    fleet.isFetched = false
-                    for (hidden, kind) in [(false, "allocations"), (true, "hops")] {
-                        let said = Repositories.said(try await fleet.check(hidden: hidden)[kind])
-                        let log = fleet.holds("checklogs/core.fetch.txt") ? try fleet.text("checklogs/core.fetch.txt") : ""
-                        #expect(said.hasPrefix("green: "), "\(said) \(log)")
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        var fleet = try await Repositories()
+                        defer { fleet.remove() }
+                        try Scene.redirect("\(fleet.work)/origin/")
+                        fleet.isFetched = false
+                        for (hidden, kind) in [(false, "allocations"), (true, "hops")] {
+                            let said = Repositories.said(try await fleet.check(hidden: hidden)[kind])
+                            let log = fleet.holds("checklogs/core.fetch.txt") ? try fleet.text("checklogs/core.fetch.txt") : ""
+                            #expect(said.hasPrefix("green: "), "\(said) \(log)")
+                        }
                     }
                 }
             }
@@ -536,19 +539,21 @@
             @Test(.hang)
             func `each repository and the shard are told in the output`() async throws {
                 let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                    let measuring = ["benchmark", "kernel"]
-                    var fleet = try await Repositories(with: measuring)
-                    defer { fleet.remove() }
-                    _ = try await fleet.check()
-                    _ = try await fleet.check(hidden: true)
-                    _ = try await fleet.check(deadline: 0)
-                    fleet.answers["ci"] = (124, "", "", true)
-                    _ = try await fleet.check()
-                    fleet.answers["ci"] = (0, "valid\n", "", false)
-                    try fleet.list(["app", "core", "leaf"] + measuring)
-                    _ = try await fleet.check()
-                    for kind in ["allocations", "validate"] { try fleet.write(try fleet.text("keyed-\(kind)--checks-2.jsonl"), at: "listed-\(kind).jsonl") }
-                    _ = try await fleet.check()
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        let measuring = ["benchmark", "kernel"]
+                        var fleet = try await Repositories(with: measuring)
+                        defer { fleet.remove() }
+                        _ = try await fleet.check()
+                        _ = try await fleet.check(hidden: true)
+                        _ = try await fleet.check(deadline: 0)
+                        fleet.answers["ci"] = (124, "", "", true)
+                        _ = try await fleet.check()
+                        fleet.answers["ci"] = (0, "valid\n", "", false)
+                        try fleet.list(["app", "core", "leaf"] + measuring)
+                        _ = try await fleet.check()
+                        for kind in ["allocations", "validate"] { try fleet.write(try fleet.text("keyed-\(kind)--checks-2.jsonl"), at: "listed-\(kind).jsonl") }
+                        _ = try await fleet.check()
+                    }
                 }
                 let out = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self)
                 let calls = "2 calls counted, 0 over, 0 to count by hand, 0 the tool failed on"
@@ -623,8 +628,10 @@
             @Test(.hang)
             func `the command ends with 2 and says why when the work cannot be read`() async throws {
                 let result = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) {
-                    var checks = Checks(shard: 1, work: "/no such work")
-                    try await checks.run()
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        var checks = Checks(shard: 1, work: "/no such work")
+                        try await checks.run()
+                    }
                 }
                 let said = Swift.String(decoding: try #require(result).standardErrorContent, as: UTF8.self)
                 #expect(said.hasPrefix("rule codes sweep checks: "))
@@ -638,22 +645,24 @@
         @Test(.hang, .bug("https://github.com/rule-codes/Issues/issues/442"))
         func `a repository whose turn comes again after the time is spent is said to have been cut, in its line and in the output`() async throws {
             let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-                let fleet = try await Repositories()
-                defer { fleet.remove() }
-                try await fleet.prepare("checks")
-                let spent = Mutex(false)
-                let started = Swift.ContinuousClock.now
-                try await Checks(shard: 2, work: fleet.work, rule: "rule", deadline: 100).check { program, _, _ async throws(Fleet.Error) in
-                    guard program.first == "rule" else { return (0, "Swift version 6.4\n", "", false) }
-                    if program[2] == "allocations" {
-                        spent.withLock { $0 = true }
-                        return (124, "", "", true)
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    let fleet = try await Repositories()
+                    defer { fleet.remove() }
+                    try await fleet.prepare("checks")
+                    let spent = Mutex(false)
+                    let started = Swift.ContinuousClock.now
+                    try await Checks(shard: 2, work: fleet.work, rule: "rule", deadline: 100).check { program, _, _ async throws(Fleet.Error) in
+                        guard program.first == "rule" else { return (0, "Swift version 6.4\n", "", false) }
+                        if program[2] == "allocations" {
+                            spent.withLock { $0 = true }
+                            return (124, "", "", true)
+                        }
+                        return (0, "valid\n", "", false)
+                    } now: {
+                        spent.withLock { $0 } ? started + .seconds(101) : started
                     }
-                    return (0, "valid\n", "", false)
-                } now: {
-                    spent.withLock { $0 } ? started + .seconds(101) : started
+                    #expect(Repositories.said(try JSON.parse(try fleet.text("allocations-2.jsonl"))) == "notrun: \(Checks.cut)")
                 }
-                #expect(Repositories.said(try JSON.parse(try fleet.text("allocations-2.jsonl"))) == "notrun: \(Checks.cut)")
             }
             let out = Swift.String(decoding: try #require(result).standardOutputContent, as: UTF8.self)
             #expect(out.split(separator: "\n").contains("core: \(Fleet.Application.Sweep.Checks.cut)"))

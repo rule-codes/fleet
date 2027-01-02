@@ -11,11 +11,12 @@
     import Fleet_Sweep
     import Sweep
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Sweep.Reports Tests` {
+    @Suite(.instance) struct `Fleet.Application.Sweep.Reports Tests` {
         static let checks = ["interface", "readme", "coverage", "laws", "conformances"]
 
         @Test(.hang)
@@ -582,8 +583,10 @@
             try scene.write(#"{"shards": [["app"]]}"#, at: "checks.json")
             try scene.write("[]", at: "heads.json")
             let result = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) { [scene = scene as Scene] in
-                var reports = Reports(work: scene.root)
-                try await reports.run()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    var reports = Reports(work: scene.root)
+                    try await reports.run()
+                }
             }
             let said = Swift.String(decoding: try #require(result).standardErrorContent, as: UTF8.self).split(separator: "\n")
             #expect(said.first?.hasPrefix("rule codes sweep reports: nothing beneath a package is pinned: ") == true)
@@ -631,8 +634,10 @@
             for shard in [0, 2, 1] {
                 if shard == 1 { try scene.write("{}", at: "checks.json") }
                 let result = await #expect(processExitsWith: .exitCode(2), observing: [\.standardErrorContent]) { [scene = scene as Scene, shard = shard as Swift.Int] in
-                    var reports = Reports(shard: shard, work: scene.root)
-                    try await reports.run()
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        var reports = Reports(shard: shard, work: scene.root)
+                        try await reports.run()
+                    }
                 }
                 #expect(Swift.String(decoding: try #require(result).standardErrorContent, as: UTF8.self) == "rule codes sweep reports: checks.json has no shard \(shard)\n")
             }
@@ -643,11 +648,13 @@
             defer { scene.remove() }
             try await scene.program("docker", "[ \"$1\" = run ] || exit 0; printf '%s\\n' \"$@\" > '\(scene.root)/asked'; exit 7")
             await #expect(processExitsWith: .exitCode(7)) { [scene = scene as Scene] in
-                try scene.enter()
-                for name in Fleet.Application.Sweep.Container.database + ["GITHUB_ACTIONS"] { try Environment.write.unset(name) }
-                try Environment.write("POSTGRES_HOST", to: "localhost")
-                var reports = Reports(container: "swift:6.4")
-                try await reports.run()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try scene.enter()
+                    for name in Fleet.Application.Sweep.Container.database + ["GITHUB_ACTIONS"] { try Environment.write.unset(name) }
+                    try Environment.write("POSTGRES_HOST", to: "localhost")
+                    var reports = Reports(container: "swift:6.4")
+                    try await reports.run()
+                }
             }
             #expect(try scene.text("asked").split(separator: "\n").prefix(6) == ["run", "--rm", "--network", "host", "-e", "POSTGRES_HOST"])
         }
@@ -670,10 +677,12 @@
         static func ended(_ work: Work, tests: Swift.String = "", with code: ExitTest.Condition) async throws -> Swift.String {
             let result = await #expect(processExitsWith: code, observing: [\.standardOutputContent, \.standardErrorContent]) {
                 [root = work.root as Swift.String, tests = tests as Swift.String] in
-                try Scene(root: root).enter()
-                try Scene.redirect("\(root)/origin/")
-                var reports = Reports(shard: 1, work: root, rule: "\(root)/rule", census: "\(root)/census", run: "runs/1", tests: tests, image: "machine")
-                try await reports.run()
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Scene(root: root).enter()
+                    try Scene.redirect("\(root)/origin/")
+                    var reports = Reports(shard: 1, work: root, rule: "\(root)/rule", census: "\(root)/census", run: "runs/1", tests: tests, image: "machine")
+                    try await reports.run()
+                }
             }
             let ended = try #require(result)
             return Swift.String(decoding: ended.standardOutputContent + ended.standardErrorContent, as: UTF8.self)
@@ -691,26 +700,28 @@
             try stage.write(#"{"entries":[]}"#, to: "classes")
             try stage.tool("curl", "case \"$*\" in *\(Fleet.Inventory.catalogue)) cat '\(stage.root)/classes';; *) cat '\(stage.root)/placement';; esac")
             await #expect(processExitsWith: .success) { [root = stage.root as Swift.String, sha = sha as Swift.String] in
-                try Fleet.Application.Stage.enter(root)
-                let identifier = try #require(Git.Object.ID(rawValue: sha))
-                func key(leaving what: Swift.String) async throws -> Sweep::Sweep.Measurement {
-                    try Fleet.Application.Compose.write(
-                        #"{"placement":[{"repository":"rule-codes/app","class":"standard","excludes":[{"what":["\#(what)"],"reason":"advice","detail":"It asks nothing."}]}]}"#,
-                        at: "\(root)/placement"
-                    )
-                    return try await Fleet.Application.Sweep.Reports.standard(
-                        "app",
-                        owner: "rule-codes",
-                        sha: identifier,
-                        in: "\(root)/app",
-                        last: .null,
-                        inventory: "",
-                        measuring: .init(graph: [:], version: "", machine: "")
-                    ).key
+                try await Fleet.Instance.$current.withValue(.tested) {
+                    try Fleet.Application.Stage.enter(root)
+                    let identifier = try #require(Git.Object.ID(rawValue: sha))
+                    func key(leaving what: Swift.String) async throws -> Sweep::Sweep.Measurement {
+                        try Fleet.Application.Compose.write(
+                            #"{"placement":[{"repository":"rule-codes/app","class":"standard","excludes":[{"what":["\#(what)"],"reason":"advice","detail":"It asks nothing."}]}]}"#,
+                            at: "\(root)/placement"
+                        )
+                        return try await Fleet.Application.Sweep.Reports.standard(
+                            "app",
+                            owner: "rule-codes",
+                            sha: identifier,
+                            in: "\(root)/app",
+                            last: .null,
+                            inventory: "",
+                            measuring: .init(graph: [:], version: "", machine: "")
+                        ).key
+                    }
+                    let first = try await key(leaving: "section 1")
+                    #expect(try await key(leaving: "section 2") != first)
+                    #expect(try await key(leaving: "section 1") == first)
                 }
-                let first = try await key(leaving: "section 1")
-                #expect(try await key(leaving: "section 2") != first)
-                #expect(try await key(leaving: "section 1") == first)
             }
         }
     }

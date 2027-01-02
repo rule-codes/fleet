@@ -3,11 +3,12 @@
     import JSON
     import Path
     import Fleet
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Fork
 
-    @Suite struct `Fleet.Fork.Accepted Tests` {
+    @Suite(.instance) struct `Fleet.Fork.Accepted Tests` {
         typealias Accepted = Fleet.Fork.Accepted
         typealias Difference = Fleet.Fork.Difference
         typealias Oracle = Fleet.Fork.Oracle

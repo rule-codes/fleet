@@ -7,11 +7,12 @@
     import Fleet
     import Fleet_Composition
     import Standard_Library_Extensions_Test_Support
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
-    @Suite struct `Fleet.Application.Errors Tests` {
+    @Suite(.instance) struct `Fleet.Application.Errors Tests` {
         typealias Found = Fleet.Application.Errors.Found
 
         static func targets() throws -> [Fleet.Application.Errors.Target] {
@@ -285,9 +286,11 @@
             ) async throws -> (out: Swift.String, err: Swift.String) {
                 let result = await #expect(processExitsWith: code, observing: [\.standardOutputContent, \.standardErrorContent]) {
                     [scene = scene as Scene, folder = folder as Swift.String, repositories = repositories as [Swift.String], among = among as [Swift.String]] in
-                    try scene.enter("\(folder)")
-                    var errors = Fleet.Application.Errors(repositories: repositories, among: among, into: "../composition")
-                    try await errors.run()
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("\(folder)")
+                        var errors = Fleet.Application.Errors(repositories: repositories, among: among, into: "../composition")
+                        try await errors.run()
+                    }
                 }
                 let ended = try #require(result)
                 return (Swift.String(decoding: ended.standardOutputContent, as: UTF8.self), Swift.String(decoding: ended.standardErrorContent, as: UTF8.self))
@@ -340,15 +343,17 @@
                 defer { scene.remove() }
                 try scene.write("", at: "kit/Package.swift")
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter("kit")
-                    func said() async -> Swift.String {
-                        var errors = Fleet.Application.Errors()
-                        do throws(Fleet.Error) { try await errors.run() } catch { return "\(error)" }
-                        return ""
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter("kit")
+                        func said() async -> Swift.String {
+                            var errors = Fleet.Application.Errors()
+                            do throws(Fleet.Error) { try await errors.run() } catch { return "\(error)" }
+                            return ""
+                        }
+                        #expect(await said() == "swift package dump-package in . exited with 3")
+                        try scene.write("{no JSON", at: "kit/Dump.json")
+                        #expect(await said().hasPrefix("swift package dump-package in . wrote no JSON: "))
                     }
-                    #expect(await said() == "swift package dump-package in . exited with 3")
-                    try scene.write("{no JSON", at: "kit/Dump.json")
-                    #expect(await said().hasPrefix("swift package dump-package in . wrote no JSON: "))
                 }
                 var alone = Fleet.Application.Errors(among: [".."])
                 await #expect(throws: Fleet.Error.configuration("--among goes with a changed package")) { try await alone.run() }
@@ -403,8 +408,10 @@
                 defer { scene.remove() }
                 try await scene.program("swift", "echo \"$*\"; kill -9 $$")
                 await #expect(processExitsWith: .success) { [scene = scene as Scene] in
-                    try scene.enter()
-                    #expect(try await Found.swift(["build", "a b"], in: ".", isStamped: false) == (137, "build a b\n"))
+                    try await Fleet.Instance.$current.withValue(.tested) {
+                        try scene.enter()
+                        #expect(try await Found.swift(["build", "a b"], in: ".", isStamped: false) == (137, "build a b\n"))
+                    }
                 }
                 let error = await #expect(throws: Fleet.Error.self) { try await Found.swift(["build", "a", "b"], in: "\(scene.root)/none", isStamped: false) }
                 #expect(error?.description.hasPrefix("cannot run swift build a: ") == true)

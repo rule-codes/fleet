@@ -186,6 +186,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Manifest Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "File System", package: "file-system"),
                 .product(name: "Git", package: "git"),
                 .target(name: "Fleet"),
@@ -211,6 +212,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Checkout Answer Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
@@ -252,6 +254,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Checkout Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Git", package: "git"),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Checkout"),
@@ -303,6 +306,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Compare Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Compare"),
@@ -392,6 +396,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Source Workspace Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Source Workspace"),
                 .product(name: "Lint Check", package: "lint", condition: .when(traits: ["Command"])),
@@ -403,6 +408,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Source Profile Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
@@ -417,6 +423,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
@@ -430,6 +437,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Source Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "File System", package: "file-system", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .product(name: "Git Client", package: "git", condition: .when(traits: ["Command"])),
@@ -454,6 +462,7 @@ let package = Package(
         .testTarget(
             name: "Fleet CI Canon Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])), .target(name: "Fleet"), .target(name: "Fleet CI Canon"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
             ]
@@ -461,6 +470,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Repository Policy Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Tagged", package: "tagged", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Repository Policy"),
@@ -473,6 +483,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Source Policy Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
@@ -488,6 +499,7 @@ let package = Package(
         .testTarget(
             name: "Fleet CI Validation Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet CI Validation"),
                 .target(name: "Fleet"),
@@ -506,6 +518,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Shader Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
@@ -536,6 +549,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Composition Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet Fanout"),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
@@ -577,6 +591,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Sweep Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
                 .product(name: "Cardinal", package: "cardinal", condition: .when(traits: ["Command"])),
@@ -613,6 +628,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Counted Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Benchmark", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark Suite", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
@@ -637,6 +653,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Reason Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Source Identity", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Reason"),
@@ -656,6 +673,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Coverage Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet Coverage"),
                 .target(name: "Fleet"),
                 .product(name: "Path", package: "path", condition: .when(traits: ["Command"])),
@@ -683,6 +701,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Trap Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Source Identity", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
@@ -711,6 +730,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Laws Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet Laws"),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
@@ -736,6 +756,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Standard Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet Standard"),
                 .target(name: "Fleet"),
             ]
@@ -765,6 +786,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Readme Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Laws"),
@@ -803,6 +825,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Limits Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet Limits"),
                 .target(name: "Fleet"),
                 .product(name: "JSON", package: "json", condition: .when(traits: ["Command"])),
@@ -813,6 +836,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Required Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Required"),
@@ -841,6 +865,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Rename Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Rename"),
             ]
@@ -873,6 +898,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Fork Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Process", package: "process", condition: .when(traits: ["Command"])),
                 .product(name: "Text", package: "text", condition: .when(traits: ["Command"])),
                 .product(name: "Version", package: "version", condition: .when(traits: ["Command"])),
@@ -1021,6 +1047,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Policy Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
@@ -1044,8 +1071,15 @@ let package = Package(
         // `rule codes libraries` installs on a Linux runner.
         .systemLibrary(name: "Fleet Valgrind Shims", providers: [.apt(["valgrind"])]),
         .target(
+            name: "Fleet Test Support",
+            dependencies: [
+                .target(name: "Fleet")
+            ]
+        ),
+        .target(
             name: "Fleet Command Test Support",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
@@ -1068,6 +1102,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Command Sweep Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet Policy"),
                 .target(name: "Fleet Policy Test Support"),
                 .product(name: "NIST FIPS 180", package: "nist-fips-180", condition: .when(traits: ["Command"])),
@@ -1101,6 +1136,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Command Measurement Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Benchmark", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark Suite", package: "benchmark", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
@@ -1149,6 +1185,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Command Lint Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift Safety", package: "source", condition: .when(traits: ["Command"])),
@@ -1194,6 +1231,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Command Release Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .product(name: "Clock Concurrency", package: "clock", condition: .when(traits: ["Command"])),
                 .product(name: "Source Swift", package: "source", condition: .when(traits: ["Command"])),
                 .product(name: "Source", package: "source", condition: .when(traits: ["Command"])),
@@ -1232,6 +1270,7 @@ let package = Package(
         .testTarget(
             name: "Fleet Command Tests",
             dependencies: [
+                .target(name: "Fleet Test Support"),
                 .target(name: "Fleet Valgrind Shims", condition: .when(platforms: [.linux], traits: ["Command"])),
                 .product(name: "IETF RFC 3986", package: "ietf-rfc-3986", condition: .when(traits: ["Command"])),
                 .product(name: "Benchmark", package: "benchmark", condition: .when(traits: ["Command"])),

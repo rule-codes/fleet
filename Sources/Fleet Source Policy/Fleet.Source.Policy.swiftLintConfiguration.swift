@@ -81,7 +81,7 @@
               # parent_config depth, so this single Tier 1 entry kills the false-positive
               # class fleet-wide for every repo in the parent_config chain.
               - prefer_self_in_static_references
-              # function_parameter_count: removed from the profile (Coen, 2026-10-27).
+              # function_parameter_count: removed from the profile (2026-10-27).
               - function_parameter_count
               # block_based_kvo: the block API takes a Swift key path, so an observer of a key known
               # only at run time (a UserDefaults name) must override `observeValue`.

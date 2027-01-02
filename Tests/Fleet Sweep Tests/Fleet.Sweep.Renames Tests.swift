@@ -1,10 +1,11 @@
 #if Command
     import Fleet
     import Fleet_Sweep
+    import Fleet_Test_Support
     import Testing
 
     extension Fleet.Sweep.Renames {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             static let renames = Fleet.Sweep.Renames(["rule-codes/linux": .init(owner: "rule-codes", name: "linux-publications")])
 
             @Test

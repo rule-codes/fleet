@@ -33,9 +33,9 @@
                 name: "traps",
                 abstract: "List each place where the package's own code can trap.",
                 discussion: """
-                    Run it in a package directory, on Linux (rule-codes/Issues#128). It is a trial: nothing decides \
+                    Run it in a package directory, on Linux. It is a trial: nothing decides \
                     on it. It builds the package for debug with every trait and reads the compiler's typed syntax \
-                    tree of each module, the rule-codes dependencies included. A place is a force unwrap, try!, \
+                    tree of each module, the \(Fleet.organization) dependencies included. A place is a force unwrap, try!, \
                     as!, fatalError, precondition, assert, an index, integer arithmetic or a conversion that can \
                     overflow, a range whose bounds can cross, a read of an unowned reference, a call to a function \
                     with a stated precondition (in another package: any function that can trap on what this call hands \

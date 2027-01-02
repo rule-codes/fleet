@@ -23,7 +23,7 @@
             let standing = Fleet.Repository.Standing(environment: { Environment.read($0) })
             let repository = Environment.read(Fleet.Repository.Coordinate.variable)
                 .flatMap { Fleet.Repository.Slug($0) }
-                .flatMap { Fleet.Repository.Coordinate($0, kind: Fleet.Kind(name: standing.kind)) }
+                .flatMap { Fleet.Repository.Coordinate($0, in: Fleet.organization, kind: Fleet.Kind(name: standing.kind)) }
             let bundles = Fleet::Fleet.Policy.current.bundles { Environment.read($0) }
             let arguments = [Swift.String](arguments.dropFirst())
             guard arguments.first == Fleet.Catalog.option else {

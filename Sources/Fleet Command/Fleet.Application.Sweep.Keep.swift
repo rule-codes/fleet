@@ -13,8 +13,8 @@
             package var branch: Swift.String = "sweeps"
             package var message: Swift.String = ""
             package var body: Swift.String = ""
-            package var name: Swift.String = "Coen ten Thije Boonkkamp"
-            package var email: Swift.String = "coen@coenttb.com"
+            package var name: Swift.String = Fleet.Instance.current.author.name
+            package var email: Swift.String = Fleet.Instance.current.author.email
         }
     }
 
@@ -43,8 +43,8 @@
                 Command::Command.Option(\.branch, name: .long(.literal("branch")), placeholder: "branch", help: .init(abstract: "The branch to push to (default: sweeps)."))
                 Command::Command.Option(\.message, name: .long(.literal("message")), placeholder: "text", help: .init(abstract: "The commit's subject."))
                 Command::Command.Option(\.body, name: .long(.literal("body")), placeholder: "text", help: .init(abstract: "The commit's body (default: none)."))
-                Command::Command.Option(\.name, name: .long(.literal("name")), placeholder: "name", help: .init(abstract: "The commit's author (default: Coen ten Thije Boonkkamp)."))
-                Command::Command.Option(\.email, name: .long(.literal("email")), placeholder: "address", help: .init(abstract: "The commit author's email address (default: coen@coenttb.com)."))
+                Command::Command.Option(\.name, name: .long(.literal("name")), placeholder: "name", help: .init(abstract: "The commit's author (default: the instance's)."))
+                Command::Command.Option(\.email, name: .long(.literal("email")), placeholder: "address", help: .init(abstract: "The commit author's email address (default: the instance's)."))
             }
         }
 

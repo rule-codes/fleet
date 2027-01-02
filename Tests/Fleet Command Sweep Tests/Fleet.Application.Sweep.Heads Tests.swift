@@ -7,12 +7,13 @@
     import Fleet_Sweep
     import Standard_Library_Extensions_Test_Support
     import Sweep
+    import Fleet_Test_Support
     import Testing
 
     @testable import Fleet_Command
 
     extension Fleet.Application.Sweep.Heads {
-        @Suite struct Test {
+        @Suite(.instance) struct Test {
             typealias Heads = Fleet.Application.Sweep.Heads
 
             static let shas = ["a", "b", "c", "d"].map { Swift.String(repeating: $0, count: 40) }
@@ -249,8 +250,10 @@
                 @Test(.hang)
                 func `gh that cannot be started is named`() async throws {
                     await #expect(processExitsWith: .success) {
-                        try Environment.write("PATH", to: "/none")
-                        await #expect(throws: Fleet.Error.self) { try await Fleet.Application.Sweep.Heads.gh(["api"]) }
+                        try await Fleet.Instance.$current.withValue(.tested) {
+                            try Environment.write("PATH", to: "/none")
+                            await #expect(throws: Fleet.Error.self) { try await Fleet.Application.Sweep.Heads.gh(["api"]) }
+                        }
                     }
                 }
 

@@ -26,7 +26,7 @@
             let environment = Pinned.environment(naming: nil)
             let output = try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) -> Process.Output in
                 do throws(Process.Error) {
-                    return try Process.Spawn.run(
+                    return try Fleet.Application.spawn(
                         .init(executable: executable, arguments: arguments, environment: environment, stdout: .pipe, stderr: .pipe, directory: path, timeout: timeout)
                     )
                 } catch {

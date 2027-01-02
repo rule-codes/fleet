@@ -40,6 +40,16 @@
             return line.map { Swift.String($0.prefix(300)) }
         }
 
+        package static func isManagerCrash(_ log: Swift.String) -> Swift.Bool {
+            let lines = Fleet.Composition.Log.plain(log).split(separator: "\n")
+            guard lines.contains(where: { $0.contains("Thread ") && $0.contains("\"swift-") }) else { return false }
+            return lines.indices.contains { index in
+                guard lines[index].contains("Thread "), lines[index].hasSuffix("crashed:") else { return false }
+                guard let frame = lines[(index + 1)...].first(where: { $0.contains("0x") }) else { return false }
+                return frame.contains(" _dispatch_event_loop_drain + ") && frame.contains(" in libdispatch.so")
+            }
+        }
+
         package static func killed(in log: Swift.String) -> Swift.Bool {
             ["unexpected signal code 9", "exited with signal 9", "signal SIGKILL"].contains { log.contains($0) }
         }

@@ -96,10 +96,14 @@
                 let timeout: Swift.Duration? = nil
             #endif
             return try await Fleet.Application.Compose.blocking { () throws(Fleet::Fleet.Error) in
-                do throws(Process.Error) {
-                    return try Process.Spawn.run(.init(executable: executable, arguments: words, directory: path, timeout: timeout)).status
-                } catch {
-                    throw .process("cannot run swift test: \(error)")
+                try Fleet.Application.again { () throws(Fleet::Fleet.Error) -> Process.Status in
+                    do throws(Process.Error) {
+                        return try Process.Spawn.run(.init(executable: executable, arguments: words, directory: path, timeout: timeout)).status
+                    } catch {
+                        throw .process("cannot run swift test: \(error)")
+                    }
+                } ended: { status throws(Fleet::Fleet.Error) in
+                    (status, try Self.log(in: folder))
                 }
             }
         }

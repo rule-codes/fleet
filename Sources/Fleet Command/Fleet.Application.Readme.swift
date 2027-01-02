@@ -75,8 +75,8 @@
                     original's code: the opening says that it is not finished, and the README it had follows whole under \
                     `\(Fleet::Fleet.Readme.Fork.Page.original)`. An original whose address leads to the fork was transferred, and is \
                     named as maintained there. A repository of \(Fleet.forks) without an original in the inventory has nothing to judge \
-                    (state empty). In every other README `## Start` stays word for word. It stands under the install lines: it is \
-                    the package's own words on how a newcomer begins, such as a first file and the command that runs it. \
+                    (state empty). In every other README `## Start` stands under the install lines and holds \
+                    \(Fleet::Fleet.Readme.starting) word for word: it is the package's own words on how a newcomer begins, such as a first file and the command that runs it. \
                     `## Left out` and `## Notice` stand at the end of the generated README, `## Left out` first. `## Left out` \
                     lists what the package leaves out of what it implements, with the reason: written from \
                     what the inventory states under excludes with the signed-in tool census_state. `## Notice` points to \(Fleet::Fleet.Readme.notices) at the \
@@ -117,8 +117,10 @@
                     README-GENERATED when README.md is not the generated text, README-INDEPENDENCE when its first ten lines do not say what the \
                     generated affiliation line says, README-INTERFACE-STALE in its place when \
                     Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
-                    the command then stops and writes nothing). Only the `## Start` section is taken from \
-                    README.md; nothing is read from an earlier commit. The install line names the package's newest version, as census's public record of \
+                    the command then stops and writes nothing). The text under `## Start` is \
+                    the package's \(Fleet::Fleet.Readme.starting), whose headings begin at `###`. Where a package has no such \
+                    file, the section of README.md stays; it is the one thing still taken from there, and nothing is read from \
+                    an earlier commit. The install line names the package's newest version, as census's public record of \
                     releases holds it (--ready names a local copy; with --inventory and without it, and with --local, \
                     none is read), and main where the record holds none. In the commit a tag points at it names that \
                     tag's version, as --released writes and checks it. A repository the public inventory has no entry for, such as a private \
@@ -280,6 +282,8 @@
             }
             let standard = Fleet::Fleet.Readme.omitting(excludes: row?.excludes ?? [], of: slug)
             let noticed = File(try Fleet.Application.Compose.path(Fleet::Fleet.Readme.notices)).stat.isFile
+            let starting = try Fleet.Application.Compose.path(Fleet::Fleet.Readme.starting)
+            let start = try File(starting).stat.isFile ? Fleet::Fleet.Readme.start(of: Fleet.Application.Rename.text(at: starting)) : nil
             let generated = Fleet::Fleet.Readme.render(
                 repository: slug,
                 row: row,
@@ -293,6 +297,7 @@
                 carried: carried,
                 standard: standard,
                 suites: try Self.suites(),
+                start: start,
                 existing: existing,
                 noticed: noticed,
                 released: version

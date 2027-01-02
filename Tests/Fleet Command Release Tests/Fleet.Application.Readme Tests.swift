@@ -527,11 +527,11 @@
                     #expect(green.out.hasPrefix(#"{"package":"rule-forks/pair","state":"green","README-GENERATED":0,"#))
                     let edited = text.replacing("// This fork\n", with: "// This fork\nmine\n")
                     try stage.write(edited, to: "pair/README.md")
-                    let refused = try await stage.run(options + ["--write"], exit: 2, in: "pair")
-                    #expect(refused.err.contains("README.md holds text in a part that the generator writes, so --write leaves the file as it is: `mine`"))
+                    let kept = try await stage.run(options + ["--write"], in: "pair")
+                    #expect(kept.out.isEmpty)
                     #expect(try stage.text("pair/README.md") == edited)
-                    let named = try await stage.run(options + ["--check", "--json"], exit: 1, in: "pair")
-                    #expect(named.out.contains(#""README-HANDWRITTEN":1,"README-INDEPENDENCE":0,"handwritten":"`mine`""#))
+                    let still = try await stage.run(options + ["--check", "--json"], in: "pair")
+                    #expect(still.out.hasPrefix(#"{"package":"rule-forks/pair","state":"green","README-GENERATED":0,"#))
                 }
 
                 @Test(.hang)

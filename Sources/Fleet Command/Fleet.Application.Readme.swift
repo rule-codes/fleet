@@ -46,7 +46,8 @@
                     No session writes or commits a README that the sweep writes: that of a public, unarchived repository of \
                     \(Fleet.organization), \(Fleet.interfaces), \(Fleet.products) or \(Fleet.forks). There `rule codes sweep readmes` writes it, the first \
                     one included, and a release makes the README of its tag itself; `rule codes lint --changed` refuses a \
-                    changed one. --write is for a person, and for a private repository, which the sweep does not cover. \
+                    changed one (in the README of a fork, only a change to its title, to the opening paragraphs and the \
+                    licence section that the generator writes, or to the items on what differs). --write is for a person, and for a private repository, which the sweep does not cover. \
                     Run it in a package directory. --repository must be the repository that the checkout's origin names, \
                     where it has one (a clone of a local clone is followed to the address behind it), or the command stops \
                     and names both. The README holds the repository's description and class from \
@@ -71,7 +72,10 @@
                     inventory states under excludes with a kind: an item it does not state goes, one that is missing is added after the last, and the \
                     text around the items stays. All else in it is a person's and stays word for word in its order; what a \
                     person wrote in the licence section moves to `## Notice`. Where no line of it gives the fork's address to a manifest, \
-                    the generator adds `\(Fleet::Fleet.Readme.Fork.Page.swap)`. A fork whose licence files hold no AGPL text has only the \
+                    the generator adds `\(Fleet::Fleet.Readme.Fork.Page.swap)`; where a section of that name is already there, the \
+                    generator's text goes above what it holds. A section that gives the address stays word for word, a \
+                    mirror line or a paragraph of a person's included; only the version in the original's requirement there \
+                    is renewed. A fork whose licence files hold no AGPL text has only the \
                     original's code: the opening says that it is not finished, and the README it had follows whole under \
                     `\(Fleet::Fleet.Readme.Fork.Page.original)`. An original whose address leads to the fork was transferred, and is \
                     named as maintained there. A repository of \(Fleet.forks) without an original in the inventory has nothing to judge \

@@ -15,26 +15,10 @@
 
         private static func stating(_ differences: [Swift.String], in block: Swift.String) -> Swift.String {
             var missing = differences
-            var pieces: [(lines: [Swift.Substring], isItem: Swift.Bool)] = []
-            var fence = Fleet.Readme.Fence()
-            var isOpen = false
-            for line in block.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-                let isCode = fence.holds(line)
-                if !isCode, line.hasPrefix("- ") || line.hasPrefix("* ") {
-                    pieces.append(([line], true))
-                    isOpen = true
-                } else if isOpen, !isCode, !line.allSatisfy(\.isWhitespace), !line.hasPrefix("#"), var item = pieces.popLast() {
-                    item.lines.append(line)
-                    pieces.append(item)
-                } else {
-                    pieces.append(([line], false))
-                    isOpen = false
-                }
-            }
             var head: [Swift.String] = []
             var rest: [Swift.String] = []
             var hasItem = false
-            for (lines, isItem) in pieces {
+            for (lines, isItem) in pieces(of: block) {
                 if isItem {
                     head += rest
                     rest = []
@@ -53,7 +37,27 @@
             return kept.trimmingSuffix { $0.allSatisfy(\.isWhitespace) }.joined(separator: "\n")
         }
 
-        private static func text(of item: [Swift.Substring]) -> Swift.String {
+        static func pieces(of block: Swift.String) -> [(lines: [Swift.Substring], isItem: Swift.Bool)] {
+            var pieces: [(lines: [Swift.Substring], isItem: Swift.Bool)] = []
+            var fence = Fleet.Readme.Fence()
+            var isOpen = false
+            for line in block.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+                let isCode = fence.holds(line)
+                if !isCode, line.hasPrefix("- ") || line.hasPrefix("* ") {
+                    pieces.append(([line], true))
+                    isOpen = true
+                } else if isOpen, !isCode, !line.allSatisfy(\.isWhitespace), !line.hasPrefix("#"), var item = pieces.popLast() {
+                    item.lines.append(line)
+                    pieces.append(item)
+                } else {
+                    pieces.append(([line], false))
+                    isOpen = false
+                }
+            }
+            return pieces
+        }
+
+        static func text(of item: [Swift.Substring]) -> Swift.String {
             item.enumerated().map { index, line in Swift.String((index == 0 ? line.dropFirst(2) : line).drop(while: \.isWhitespace)) }.joined(separator: " ")
         }
     }

@@ -51,13 +51,15 @@
             guard let row = held["\(repository)"], row.swept else { return .init() }
             let fork = repository.owner.description == Fleet.forks
             if !fork, !Fleet::Fleet.Readme.handwritten(in: source).isEmpty { return .init() }
+            let original = fork ? row.upstream.flatMap { Fleet::Fleet.Repository.Slug(remote: $0) } : nil
+            if fork, original == nil { return .init() }
             func rewritten(_ text: Swift.String?) -> Swift.Bool {
-                text != before && Fleet::Fleet.Readme.rewritten(text, from: source, fork: fork)
+                text != before && Fleet::Fleet.Readme.rewritten(text, from: source, upstream: original)
             }
             var result = Self()
             var now = working
             if fix, rewritten(now) {
-                now = Fleet::Fleet.Readme.restored(now, from: source, fork: fork)
+                now = Fleet::Fleet.Readme.restored(now, from: source, upstream: original)
                 if let now {
                     try Fleet.Application.Rename.write(now, to: path)
                 } else {
@@ -70,9 +72,14 @@
                 result.said.append("fixed: \(name): put back as origin/main has it")
             }
             let told =
-                "\(name):1: error: [generated readme] the sweep writes this file (`rule codes sweep readmes`) and no session commits it; "
-                + "state its facts where they come from (the description, what is left out and later documents with census_state, "
-                + "third-party notices in NOTICE.md)"
+                "\(name):1: error: [generated readme] "
+                + (fork
+                    ? "the sweep writes the title, the opening, the licence section and the items under \"What differs\" of this file "
+                        + "(`rule codes sweep readmes`) and no session commits a change to them; state their facts where they come from "
+                        + "(the differences with census_state); the rest of the file is yours to change"
+                    : "the sweep writes this file (`rule codes sweep readmes`) and no session commits it; "
+                        + "state its facts where they come from (the description, what is left out and later documents with census_state, "
+                        + "third-party notices in NOTICE.md)")
             if rewritten(now) {
                 result.failing.append("\(told). `rule codes lint --changed --fix` puts back the file of origin/main")
             } else if rewritten(head) {

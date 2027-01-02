@@ -9,6 +9,7 @@
     package import Fleet
     import Fleet_Composition
     import Fleet_Sweep
+    import Sweep
 
     extension Fleet.Application.Sweep {
         @Memberwise

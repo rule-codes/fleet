@@ -10,6 +10,7 @@
     import Standard_Library_Extensions_Test_Support
     import Synchronization
     import Fleet_Test_Support
+    import Sweep
     import Testing
 
     @testable import Fleet_Command
@@ -590,6 +591,127 @@
                 var checks = Checks(shard: 1, work: fleet.work, hidden: true)
                 try await checks.run()
                 #expect(try ["hidden-1.jsonl", "hops-1.jsonl", "secrets-1.jsonl"].map(fleet.text) == ["", "", ""])
+            }
+
+            static let listed = #"{"repositories":[{"repository":"rule-codes/core","known":true,"reasons":[]}]}"#
+
+            static func safe(in name: Swift.String, _ digest: Swift.String) -> Swift.String {
+                #"{"repositories":[{"repository":"rule-codes/\#(name)","known":true,"reasons":[{"place":"p","digest":"\#(digest)","claim":"safe","reason":"r","job":1}]}]}"#
+            }
+
+            @Test(.hang)
+            func `the places are read with the sweep's reasons, waivers from the checkout as it was fetched, and given to census`() async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                try fleet.write(Self.listed, at: "reasons.json")
+                var pinned: [Swift.String: Swift.Bool] = [:]
+                let file = "\(fleet.work)/checkfleet/core/\(Fleet.Application.Sweep.Pinned.file)"
+                fleet.effect = { name async throws(Fleet.Error) in pinned[name] = File.System.Stat.exists(at: try Fleet.Application.Compose.path(file)) }
+                let lines = try await fleet.check(places: true, census: true)
+                #expect(Repositories.said(lines["traps"]) == "red: 1 of 1 places left (1 finding), 0 reasons that count: Sources/A.swift:4")
+                #expect(Repositories.said(lines["waivers"]) == "green: 0 of 0 places left, 0 reasons that count")
+                #expect(pinned["waivers"] == false && pinned["traps"] == true)
+                let root = "WORK/checkfleet/core"
+                let reasons = ["--repository", "rule-codes/core", "--reasons", "WORK/reasons.json", root]
+                func report(_ kind: Swift.String) -> [Swift.String] {
+                    [
+                        "WORK/census", "report", "--kind", kind, "--repository", "rule-codes/core", "--run", "runs/1", "--platform", "linux",
+                        "--out", "WORK/reports/\(kind)/core.json", root, "WORK/checklogs/core.\(kind).jsonl", root,
+                    ]
+                }
+                #expect(
+                    fleet.asked == [
+                        ["rule", "codes", "waivers", "--json"] + reasons, report("waivers"),
+                        ["rule", "codes", "traps", "--json", "--build", "WORK/placebuild"] + reasons, report("traps"),
+                    ]
+                )
+                #expect(!fleet.holds("checkfleet/core"))
+            }
+
+            @Test(.hang)
+            func `a safe reason of a package beneath moves the key of traps, and no reason moves that of waivers`() async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                func keys(_ reasons: Swift.String) async throws -> (traps: Swift.String, waivers: Swift.String) {
+                    try fleet.write(reasons, at: "reasons.json")
+                    let lines = try await fleet.check(places: true)
+                    return (Swift.String(lines["traps"]?["measurement"]["key"] ?? .null), Swift.String(lines["waivers"]?["measurement"]["key"] ?? .null))
+                }
+                let bare = try await keys(Self.listed)
+                let below = try await keys(Self.safe(in: "leaf", "1"))
+                let changed = try await keys(Self.safe(in: "leaf", "2"))
+                let above = try await keys(Self.safe(in: "app", "1"))
+                let own = try await keys(Self.safe(in: "core", "1"))
+                #expect(Swift.Set([bare.traps, below.traps, changed.traps, own.traps]).count == 4)
+                #expect(above.traps == bare.traps)
+                #expect(Swift.Set([bare, below, changed, above, own].map(\.waivers)).count == 1)
+            }
+
+            @Test(.hang)
+            func `places that could not be measured are notrun and give census nothing`() async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                fleet.answers["traps"] = (2, "", "rule codes traps: the package does not build\n", false)
+                fleet.answers["waivers"] = (124, "", "", true)
+                let lines = try await fleet.check(places: true, census: true)
+                #expect(Repositories.said(lines["traps"]) == "notrun: rule codes traps: the package does not build")
+                #expect(Repositories.said(lines["waivers"]) == "notrun: \(Checks.cut)")
+                #expect(!fleet.asked.contains { $0[1] == "report" })
+                fleet.answers["traps"] = (124, "", "", true)
+                #expect(Repositories.said(try await fleet.check(places: true)["traps"]) == "notrun: \(Checks.outlasted)")
+                #expect(try await fleet.check(places: true, deadline: 0).values.allSatisfy { Repositories.said($0) == "notrun: \(Checks.late)" })
+                let sha = try #require(fleet.heads["core"]).sha
+                fleet.heads["core"] = .init(sha: sha, isUnreadable: true)
+                #expect(try await fleet.check(places: true).values.allSatisfy { Repositories.said($0) == "notrun: it takes a repository this runner cannot read" })
+                fleet.heads["core"] = .init(sha: sha, owner: Self.owner)
+                #expect(try await fleet.check(places: true).values.allSatisfy { Repositories.said($0) == "notrun: not fetched" })
+            }
+
+            @Test(.hang)
+            func `the places of a list are used again until a safe reason changes`() async throws {
+                var fleet = try await Repositories()
+                defer { fleet.remove() }
+                try fleet.list(["app", "core", "leaf"])
+                try fleet.write(Self.listed, at: "reasons.json")
+                _ = try await fleet.check(places: true, census: true)
+                #expect(!fleet.asked.contains { $0[1] == "report" })
+                for kind in ["traps", "waivers"] { try fleet.write(try fleet.text("keyed-\(kind)--places-2.jsonl"), at: "listed-\(kind).jsonl") }
+                #expect(Repositories.said(try await fleet.check(places: true)["traps"]).contains(" (reused from "))
+                #expect(fleet.asked.isEmpty)
+                try fleet.write(Self.safe(in: "leaf", "1"), at: "reasons.json")
+                _ = try await fleet.check(places: true)
+                #expect(fleet.asked.contains { $0[2] == "traps" })
+            }
+
+            @Test(.hang)
+            func `places are owed until the state holds their code, and again when a safe reason beneath changes`() async throws {
+                let fleet = try await Repositories()
+                defer { fleet.remove() }
+                try await fleet.prepare("places")
+                func owed(_ state: JSON, _ reasons: Swift.String, only: [Swift.String] = []) async throws -> [Swift.String] {
+                    try fleet.write(reasons, at: "reasons.json")
+                    try fleet.write(state.serialize(), at: "last.json")
+                    var choose = Fleet.Application.Sweep.Choose(work: fleet.work, only: only, unlinted: true, places: true)
+                    try await choose.run()
+                    return try JSON.parse(try fleet.text("places.json"))["shards"].array?.flatMap { $0.array?.map { Swift.String($0) } ?? [] }.sorted() ?? []
+                }
+                #expect(try await owed(.null, Self.listed) == ["app", "core", "leaf"])
+                let measuring = Fleet.Application.Sweep.Measuring(
+                    graph: Checks.nodes(of: try Fleet.Application.Sweep.graph("\(fleet.work)/graph.json")),
+                    version: "swift version 6.4.4",
+                    machine: "image"
+                )
+                var members: [(Swift.String, JSON)] = []
+                for method in Checks.placed {
+                    let held = ["app", "core", "leaf"].compactMap { name in
+                        measuring.measurement(of: name, for: method, check: "k", roots: [], checkouts: "").map { (name, JSON.string("\($0.content) \($0.beneath)")) }
+                    }
+                    members.append((method.rawValue, .object(held)))
+                }
+                let state = JSON.object(members)
+                #expect(try await owed(state, Self.listed).isEmpty)
+                #expect(try await owed(state, Self.safe(in: "core", "1")) == ["app", "core"])
+                #expect(try await owed(state, Self.listed, only: ["leaf"]) == ["leaf"])
             }
 
             @Test func `the first of two nodes of one name is the graph's`() {

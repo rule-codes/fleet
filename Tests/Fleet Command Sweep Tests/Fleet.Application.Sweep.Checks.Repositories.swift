@@ -47,6 +47,13 @@
                 ),
                 "hops": (0, #"{"package":"core","functions":4,"switches":2,"spawns":0,"unknown":0,"neither":2}"#, "", false),
                 "secrets": (0, #"{"package":"core","marked":2,"leaks":0,"unknown":1}"#, "", false),
+                "traps": (
+                    0,
+                    #"{"state":"place","check":"traps","place":"p","digest":"d","list":"finding","file":"Sources/A.swift","line":4,"code":"a!"}"#
+                        + "\n" + #"{"places":1,"places per list":{"finding":1},"reasons that count":0}"#,
+                    "", false
+                ),
+                "waivers": (0, #"{"places":0,"places per list":{},"reasons that count":0}"#, "", false),
             ]
         }
 
@@ -96,11 +103,12 @@
 
         mutating func check(
             hidden: Swift.Bool = false,
+            places: Swift.Bool = false,
             census: Swift.Bool = false,
             platforms: [Swift.String] = [],
             deadline: Swift.Int = 18000
         ) async throws -> [Swift.String: JSON] {
-            try await prepare(hidden ? "hidden" : "checks", platforms: platforms)
+            try await prepare(hidden ? "hidden" : places ? "places" : "checks", platforms: platforms)
             asked = []
             if census { try write("", at: "census") }
             let command = Fleet.Application.Sweep.Checks(
@@ -108,6 +116,7 @@
                 work: work,
                 rule: "rule",
                 hidden: hidden,
+                places: places,
                 census: census ? "\(work)/census" : "",
                 run: census ? "runs/1" : "",
                 deadline: deadline,
@@ -123,7 +132,7 @@
                 return answers[name] ?? (0, "", "", false)
             }
             var lines: [Swift.String: JSON] = [:]
-            for kind in hidden ? ["hidden", "hops", "secrets"] : ["allocations", "validate", "unused"] {
+            for kind in hidden ? ["hidden", "hops", "secrets"] : places ? ["traps", "waivers"] : ["allocations", "validate", "unused"] {
                 lines[kind] = try JSON.parse(try text("\(kind)-2.jsonl"))
             }
             return lines

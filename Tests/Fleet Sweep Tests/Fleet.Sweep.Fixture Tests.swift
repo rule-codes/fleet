@@ -19,6 +19,7 @@
             #expect(Fleet.Sweep.Fixture(check: "coverage") == .reports)
             #expect(Fleet.Sweep.Fixture(check: "hidden") == .hidden)
             #expect(Fleet.Sweep.Fixture(check: "hops") == .hidden)
+            for check in ["traps", "waivers"] { #expect(Fleet.Sweep.Fixture(check: check) == .places) }
             #expect(Fleet.Sweep.Fixture(check: "fetch") == .fetch)
         }
 
@@ -79,6 +80,14 @@
                 ),
                 ("interface", #"[{"name":"must-not-build","state":"notrun","detail":"the package that must fail"}]"#, "", #"[{"name":"must-not-build","state":"green"}]"#),
                 ("lint", #"[{"name":"must-fail","rules":[{"rule":"foundation import","findings":1}]}]"#, "", #"[{"name":"must-fail","rules":[]}]"#),
+                (
+                    "traps", #"[{"name":"must-fail","state":"red","detail":"1 of 1 places left: Sources/Must Fail/Must Fail.swift:4"}]"#, "",
+                    #"[{"name":"must-fail","state":"green","detail":"0 of 0 places left"}]"#
+                ),
+                (
+                    "waivers", #"[{"name":"must-fail","state":"red","detail":"1 of 1 places left: Sources/Must Fail/Must Fail.swift:1"}]"#, "",
+                    #"[{"name":"must-fail","state":"notrun","detail":"Sources/Must Fail/Must Fail.swift"}]"#
+                ),
                 ("hops", #"[{"name":"must-fail","state":"green","switches":1}]"#, "", #"[{"name":"must-fail","state":"green","switches":0}]"#),
                 ("hidden", #"[{"name":"must-fail","state":"green","hidden":1}]"#, "", #"[{"name":"must-fail","state":"notrun"}]"#),
             ]
@@ -104,7 +113,7 @@
             }
         }
 
-        static let all: [Fleet.Sweep.Fixture] = [.tests, .build, .allocations, .reports, .lint, .hidden]
+        static let all: [Fleet.Sweep.Fixture] = [.tests, .build, .allocations, .reports, .lint, .hidden, .places]
 
         static func text(_ path: Swift.String, of fixture: Fleet.Sweep.Fixture, broken: Swift.Bool) throws -> Swift.String {
             try #require(fixture.files(broken: broken).first { $0.path == path }?.text)
@@ -115,19 +124,19 @@
             let test = "Tests/Must Fail Tests/Must Fail Tests.swift"
             #expect(
                 Self.all.map { $0.files(broken: true).map(\.path) } == [
-                    own + [test], own, own + ["README.md"], own + [test, "Tests/Support/MustFail.Laws.swift", "README.md"], own, own,
+                    own + [test], own, own + ["README.md"], own + [test, "Tests/Support/MustFail.Laws.swift", "README.md"], own, own, own,
                 ]
             )
-            #expect(Self.all.map(\.packages) == [["must-fail"], ["must-fail"], ["must-fail"], ["must-fail", "must-not-build", "ietf-rfc-8174"], ["must-fail"], ["must-fail"]])
-            #expect(Self.all.map { $0.earlier.map(\.text) } == [[], [], [], [], ["# must-fail\n"], []])
+            #expect(Self.all.map(\.packages) == [["must-fail"], ["must-fail"], ["must-fail"], ["must-fail", "must-not-build", "ietf-rfc-8174"], ["must-fail"], ["must-fail"], ["must-fail"]])
+            #expect(Self.all.map { $0.earlier.map(\.text) } == [[], [], [], [], ["# must-fail\n"], [], []])
             #expect(Self.all.flatMap(\.earlier).allSatisfy { $0.path == "README.md" })
         }
 
         @Test func `only the package with laws has the target that holds them, and only a tested package has tests`() throws {
             let support = #".target(name: "Must Fail Test Support", dependencies: ["Must Fail"], path: "Tests/Support")"#
             let manifests = try Self.all.map { try Self.text("Package.swift", of: $0, broken: true) }
-            #expect(manifests.map { $0.contains(support) } == [false, false, false, true, false, false])
-            #expect(manifests.map { $0.contains(".testTarget(") } == [true, false, false, true, false, false])
+            #expect(manifests.map { $0.contains(support) } == [false, false, false, true, false, false, false])
+            #expect(manifests.map { $0.contains(".testTarget(") } == [true, false, false, true, false, false, false])
             #expect(manifests[0].contains(#"dependencies: ["Must Fail"]),"#))
             #expect(manifests[3].contains(#"dependencies: ["Must Fail", "Must Fail Test Support"]),"#))
             #expect(manifests.allSatisfy { $0.contains("name: \"must-fail\"") })
@@ -152,6 +161,8 @@
                 (.reports, "Sources/Must Fail/Must Fail.swift", "public struct MustFail {", "public struct MustFail: Swift.Sendable, Swift.Hashable {"),
                 (.reports, "Tests/Must Fail Tests/Must Fail Tests.swift", "kept(MustFail(value: 1)))\n}", "#expect(MustFail.never() == 1)\n    #expect(MustFail.Laws.idle(MustFail(value: 1)))"),
                 (.lint, "Sources/Must Fail/Must Fail.swift", "import Foundation\n", "public enum MustFail {}\n"),
+                (.places, "Sources/Must Fail/Must Fail.swift", "values.first!", "Swift.Int? { values.first }"),
+                (.places, "Sources/Must Fail/Must Fail.swift", "@unchecked Swift.Sendable", "public enum MustFail {"),
                 (.hidden, "Sources/Must Fail/Must Fail.swift", "nonisolated(unsafe) var total = 0", "read(_ total: Swift.Int) -> Swift.Int { total + 1 }"),
             ]
             for (fixture, path, broken, whole) in breaks {
@@ -176,7 +187,7 @@
         }
 
         @Test func `the results of a check that runs on one machine are in its own file`() {
-            for check in ["allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "standard", "lint", "hops", "hidden"] {
+            for check in ["allocations", "validate", "interface", "readme", "coverage", "conformances", "laws", "standard", "lint", "hops", "hidden", "traps", "waivers"] {
                 #expect(Fleet.Sweep.Fixture.results(of: check) == "\(check)-1.jsonl")
             }
             #expect(Fleet.Sweep.Fixture.results(of: "linux") == "results.jsonl")
@@ -196,6 +207,8 @@
                 ("interface", #"[{"name":"must-not-build"}]"#, "", "its interface was read:  "),
                 ("allocations", red, "", "it is red with no call over its limit: red d"),
                 ("validate", red, "", "it is red without README-161: red d"),
+                ("traps", red, "", "it is red without a place in Sources/Must Fail/Must Fail.swift: red d"),
+                ("waivers", red, "", "it is red without a place in Sources/Must Fail/Must Fail.swift: red d"),
                 ("readme", red, "", "it is red without ## By hand: red d"),
                 ("coverage", red, "MustFail.never()\nnever executed", "MustFail.never() is not named as never executed: red d"),
                 ("conformances", red, "\"MustFail\"\npossible and missing", "no conformance of MustFail is named as possible and missing: red d"),

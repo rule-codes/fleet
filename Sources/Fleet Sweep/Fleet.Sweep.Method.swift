@@ -100,8 +100,8 @@
             case .allocations, .hops: counting
             case .validate: ["lint", "package", "package-manager"]
             case .hidden, .secrets, .coverage: testing
-            case .traps: ["compiler", "compiler-syntax", "source", "source-trap", "swift-syntax"]
-            case .waivers: ["source", "swift-syntax"]
+            case .traps: ["compiler", "compiler-syntax", "package-manager", "source", "source-trap", "swift-syntax"]
+            case .waivers: ["package-manager", "source", "swift-syntax"]
             case .interface: reading
             case .readme: testing + reading + ["markdown"]
             case .conformances: counting

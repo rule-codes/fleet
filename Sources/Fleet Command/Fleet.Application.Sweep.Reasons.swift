@@ -2,6 +2,7 @@
     import File_System
     import Fleet
     import Fleet_Reason
+    internal import Source_Identity
     import Sweep
 
     extension Fleet.Application.Sweep {

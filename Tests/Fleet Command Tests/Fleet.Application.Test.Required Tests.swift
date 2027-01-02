@@ -206,7 +206,7 @@
                     public enum Plain { case one }
                     public struct Name: Hashable { let text: String }
                     extension Name {
-                        public func hash(into hasher: inout Hasher) { hasher.combine(text) }
+                        public func hash(into hasher: inout Hasher) { hasher.combine(text.count) }
                         public static func == (left: Name, right: String) -> Bool { left.text == right }
                     }
                     """,
@@ -272,6 +272,34 @@
                         "List.buildBlock(_:), example: met by builds",
                     ]
                 )
+            }
+
+            static func list(_ name: Swift.String, element: Swift.String) -> Swift.String {
+                """
+                public struct \(name) {
+                    var entries: [Int]
+                }
+                extension \(name): Collection {
+                    public var startIndex: Int { entries.startIndex }
+                    public var endIndex: Int { entries.endIndex }
+                    public var count: Int { entries.count }
+                    public subscript(position: Int) -> Int { \(element) }
+                    public func index(after i: Int) -> Int { entries.index(after: i) }
+                }
+                extension \(name): Hashable {
+                    public static func == (lhs: Self, rhs: Self) -> Bool { lhs.entries == rhs.entries }
+                    public func hash(into hasher: inout Hasher) { hasher.combine(entries) }
+                }
+                """
+            }
+
+            @Test(.hang) func `a conformance handed to the one stored property owes no law, one that offsets does`() async throws {
+                let report = try await Self.report(
+                    "handed",
+                    sources: ["List": Self.list("List", element: "entries[position]"), "Shifted": Self.list("Shifted", element: "entries[position] + 1")],
+                    tests: ["List Tests": "import Testing"]
+                )
+                #expect(Self.lines(report) == ["Shifted: Swift.Collection, law: unmet"])
             }
 
             @Test(.hang) func `a view owes a snapshot of its whole text, and in a product nothing, while package declarations count there`() async throws {

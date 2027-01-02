@@ -130,6 +130,14 @@
             #expect(judged.outcomes == [[.passed, .passed], [.broken, .passed]])
         }
 
+        @Test func `a group whose last sweep gave no result leaves each change unchecked`() throws {
+            let batch = try Batch([try Self.change("a", at: 0, breaking: ["app"])])
+            let after = try Self.commit(1)
+            let judged = try Self.judged(batch, from: try Self.before(["a"])) { _, commits in commits["a"] == after ? .notrun : .green }
+            #expect(judged.outcomes == [[.unchecked]])
+            #expect(judged.reasons == [["linux: not proven after the change (notrun): it is notrun"]])
+        }
+
         @Test func `a search whose sweep gave no result names the changes that are left`() throws {
             let batch = try Batch([try Self.change("a", at: 0), try Self.change("b", at: 1)])
             let moved = try Self.commit(1)

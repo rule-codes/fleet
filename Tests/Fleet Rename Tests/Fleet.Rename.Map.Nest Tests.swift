@@ -62,6 +62,14 @@
             #expect(map.source(other) == other)
         }
 
+        @Test func `of two arguments under one label the first is the one that moves`() throws {
+            let map = try Fleet.Rename.Map(parsing: Self.map)
+            #expect(
+                map.source("let odd = Old.Rule<Lint.Place>(\"a\", \"b\", statement: \"s\")")
+                    == "let odd = Lint.Definition(Rule(\"a\", statement: \"s\"), \"b\")"
+            )
+        }
+
         @Test func `a nest line that names no call is an error`() {
             #expect(throws: Fleet.Error.self) { try Fleet.Rename.Map(parsing: "nest: A => Rule\n") }
         }

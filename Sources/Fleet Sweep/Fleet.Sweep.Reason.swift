@@ -39,7 +39,17 @@
             let unmeasured = Fleet.Composition.Log.unmeasured(in: log)
             var started: [Swift.String] = []
             var trap: (index: Swift.Int, line: Swift.String, running: [Swift.String])?
+            var arguments: Swift.Int?
             for (index, line) in lines.enumerated() {
+                if let first = arguments, index - first >= Self.echo { arguments = nil }
+                if arguments != nil || Self.arguments(line) {
+                    if line.hasSuffix(" started.") {
+                        arguments = nil
+                    } else if arguments == nil {
+                        arguments = index
+                    }
+                    continue
+                }
                 if error == nil, Self.compiler(line) {
                     error = (index, Self.shortened(line))
                 }
@@ -172,6 +182,11 @@
             return place.suffix(2).allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }
         }
 
+        static func arguments(_ line: Swift.String) -> Swift.Bool {
+            guard let range = line.firstRange(of: "Test case passing ") else { return false }
+            return line[..<range.lowerBound].count <= 3
+        }
+
         static func trapped(_ line: Swift.String) -> Swift.Bool {
             let signs = [
                 "Fatal error", "Precondition failed", "Assertion failed", "exited with signal", "unexpected signal",
@@ -225,5 +240,6 @@
 
         package static let limit = 2000
         package static let most = 10
+        static let echo = 20
     }
 #endif

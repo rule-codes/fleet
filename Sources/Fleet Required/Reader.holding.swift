@@ -1,4 +1,5 @@
 #if Command
+    import Coder_Macro_Support
     import Fleet
     import SwiftSyntax
 
@@ -14,7 +15,7 @@
                 else { continue }
                 let isKept = isWritten(variable.attributes, among: keeping) && !variable.modifiers.contains { $0.name.text == "lazy" }
                 for binding in variable.bindings {
-                    if let block = binding.accessorBlock, !isObserving(block) { continue }
+                    if let block = binding.accessorBlock, !StructDeclSyntax.observes(block) { continue }
                     guard isKept, let name = binding.pattern.as(IdentifierPatternSyntax.self).map({ plain($0.identifier) }),
                         let type = binding.typeAnnotation?.type
                     else { return nil }
@@ -26,11 +27,6 @@
 
         static func isWritten(_ attributes: AttributeListSyntax, among known: Swift.Set<Swift.String>) -> Swift.Bool {
             attributes.allSatisfy { known.contains($0.as(AttributeSyntax.self)?.attributeName.trimmedDescription ?? "") }
-        }
-
-        static func isObserving(_ block: AccessorBlockSyntax) -> Swift.Bool {
-            guard case .accessors(let accessors) = block.accessors else { return false }
-            return accessors.allSatisfy { ["willSet", "didSet"].contains($0.accessorSpecifier.text) }
         }
     }
 #endif

@@ -91,6 +91,11 @@ let package = Package(
             ]
         ),
         .package(url: "https://github.com/rule-codes/compiler-syntax", branch: "main"),
+        .package(
+            url: "https://github.com/rule-codes/coder",
+            branch: "main",
+            traits: [.trait(name: "Syntax", condition: .when(traits: ["Command"]))]
+        ),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "604.0.0"..<"605.0.0"),
         .package(
             url: "https://github.com/rule-codes/standard-library-extensions",
@@ -781,6 +786,7 @@ let package = Package(
         .target(
             name: "Fleet Required",
             dependencies: [
+                .product(name: "Coder Macro Support", package: "coder", condition: .when(traits: ["Command"])),
                 .product(name: "Byte", package: "byte", condition: .when(traits: ["Command"])),
                 .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),

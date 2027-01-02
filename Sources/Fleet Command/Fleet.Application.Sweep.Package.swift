@@ -58,7 +58,10 @@
                     system, which gives it to the package's targets and not to macros. Every repository of the \
                     organization a package depends on comes from a checkout at the sweep's head: each root's mirrors \
                     point SwiftPM at those checkouts, and a resolved checkout at any other commit makes the package \
-                    notrun. It writes one line for each package to <work>/results.jsonl and a copy named for the \
+                    notrun. On windows a fork whose tests do not compile, in files that are byte for byte those of its original at the \
+                    baseline census states, is green as built and not tested, with that ground, where the original, built beside it, \
+                    does not build or gives the same errors; an error in the fork's sources or in a file the fork wrote stays \
+                    red. It writes one line for each package to <work>/results.jsonl and a copy named for the \
                     group, <work>/timing.json and its copy, and <work>/toolchain-<group>.json. States: green, red, \
                     notbuilt (the first error is in a package it depends on) and notrun (a fetch, a resolve that needs \
                     the network, a tool that crashed twice, a time limit, or the group's own deadline). No build or test \

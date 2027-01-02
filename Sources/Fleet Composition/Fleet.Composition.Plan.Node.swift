@@ -16,6 +16,7 @@
             package var nested: [Swift.String]
             package var outside: [Swift.String]
             package var differences: [Swift.String]
+            package var baseline: Git::Git.Object.ID?
 
             package init(
                 name: Swift.String,
@@ -28,7 +29,8 @@
                 content: Swift.String = "",
                 nested: [Swift.String] = [],
                 outside: [Swift.String] = [],
-                differences: [Swift.String] = []
+                differences: [Swift.String] = [],
+                baseline: Git::Git.Object.ID? = nil
             ) {
                 self.name = name
                 self.kind = kind
@@ -41,6 +43,7 @@
                 self.nested = nested
                 self.outside = outside
                 self.differences = differences
+                self.baseline = baseline
             }
         }
     }

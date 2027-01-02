@@ -184,7 +184,11 @@
                 }
                 unpassed += found
                 guard passed || !excused.isEmpty else {
-                    judge(name, step: "test", run: test, since: t0)
+                    switch try await original(of: name, root: root, after: test, in: directory, logs: logs) {
+                    case .alike(let ground): return ("", .builds(because: ground), nil)
+                    case .gap(let step, let run): judge(name, step: step, run: run, since: t0)
+                    case .lost(let detail, let kind): say(name, .notrun, detail, since: t0, kind: kind)
+                    }
                     return nil
                 }
                 var proof = Fleet::Fleet.Sweep.Proof(log: test.text)

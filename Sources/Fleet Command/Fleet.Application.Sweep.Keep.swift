@@ -5,6 +5,7 @@
     import Process_Current
     import Product_Macro
     package import Fleet
+    import Git
 
     extension Fleet.Application.Sweep {
         @Memberwise
@@ -14,7 +15,7 @@
             package var message: Swift.String = ""
             package var body: Swift.String = ""
             package var name: Swift.String = Fleet.Instance.current.author.name
-            package var email: Swift.String = Fleet.Instance.current.author.email
+            package var email: Swift.String = Fleet.Instance.current.author.address
         }
     }
 

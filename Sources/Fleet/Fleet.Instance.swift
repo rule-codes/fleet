@@ -1,3 +1,4 @@
+public import Git
 import Product_Macro
 
 extension Fleet {
@@ -16,8 +17,8 @@ extension Fleet {
         public let others: [Swift.String]
         @Default([])
         public let accounts: [Swift.String]
-        @Default(.init())
-        public let author: Author
+        @Default(Git.Commit.Author(name: "", address: ""))
+        public let author: Git.Commit.Author
         @Default([:])
         public let gitignores: [Fleet.Repository.Slug: Swift.String]
         @Default([])

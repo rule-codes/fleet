@@ -1062,6 +1062,7 @@ let package = Package(
         .target(
             name: "Fleet Policy Test Support",
             dependencies: [
+                .product(name: "Git", package: "git", condition: .when(traits: ["Command"])),
                 .target(name: "Fleet"),
                 .target(name: "Fleet Policy"),
                 .product(name: "Guidance", package: "guidance", condition: .when(traits: ["Command"])),
@@ -1077,7 +1078,8 @@ let package = Package(
         .target(
             name: "Fleet Test Support",
             dependencies: [
-                .target(name: "Fleet")
+                .product(name: "Git", package: "git"),
+                .target(name: "Fleet"),
             ]
         ),
         .target(

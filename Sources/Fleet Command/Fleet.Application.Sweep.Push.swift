@@ -22,7 +22,7 @@
             package var site: Swift.String = "https://github.com"
             package var message: Swift.String = ""
             package var name: Swift.String = Fleet.Instance.current.author.name
-            package var email: Swift.String = Fleet.Instance.current.author.email
+            package var email: Swift.String = Fleet.Instance.current.author.address
         }
     }
 

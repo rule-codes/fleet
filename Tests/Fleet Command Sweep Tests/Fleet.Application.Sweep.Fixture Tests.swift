@@ -29,7 +29,7 @@
                     .hang,
                     arguments: [
                         ("linux", "fleet", "", 1), ("ios", "fleet", "", 1), ("lint", "lintfleet", "", 2), ("hidden", "checkfleet", "pinned", 1),
-                        ("allocations", "checkfleet", "pinned", 1), ("reports", "reportfleet", "reportpinned", 2),
+                        ("allocations", "checkfleet", "pinned", 1), ("reports", "reportfleet", "reportpinned", 1),
                     ]
                 )
                 func `the package of a check is a checkout in the folder that check reads, and a copy where one is compared`(

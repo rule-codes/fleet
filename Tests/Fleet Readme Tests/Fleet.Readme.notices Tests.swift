@@ -8,7 +8,7 @@
 
     @Suite(.instance)
     struct `Fleet.Readme.notices Tests` {
-        static let old = "# clock\n\n## Left out\n\n- A part, by hand.\n\n## Notice\n\nBy hand.\n"
+        static let old = "# clock\n\n## Left out\n\n- A part, by hand.\n\nA paragraph, by hand.\n\n## Notice\n\nBy hand.\n"
 
         static let excludes: [Fleet.Inventory.Row.Exclusion] = [
             .init(what: ["leap seconds"], reason: "on purpose", detail: "a clock has none."),
@@ -28,7 +28,7 @@
             The notices of third-party material are in [NOTICE.md](NOTICE.md).
             """
 
-        static func rendered(standard: Fleet.Standard?, noticed: Bool, existing: String?, earlier: String? = nil) -> String {
+        static func rendered(standard: Fleet.Standard?, noticed: Bool, existing: String?) -> String {
             Fleet.Readme.render(
                 repository: .init(owner: "rule-codes", name: "clock"),
                 row: nil,
@@ -37,56 +37,45 @@
                 laws: .init(),
                 standard: standard,
                 existing: existing,
-                earlier: earlier,
                 noticed: noticed
             )
         }
 
         @Test
-        func `NOTICE_md is the source of the Notice section, over what README_md held`() {
+        func `NOTICE_md is the one source of the Notice section, and what README_md held goes`() {
             let readme = Self.rendered(standard: nil, noticed: true, existing: Self.old)
 
-            #expect(Fleet.Readme.Kept.notice.section(in: readme) == Self.pointer)
-            #expect(Fleet.Readme.Kept.leftOut.section(in: readme) == "## Left out\n\n- A part, by hand.")
+            #expect(readme.hasSuffix("\n\n" + Self.pointer + "\n"))
+            #expect(!readme.contains("by hand"))
             #expect(Self.rendered(standard: nil, noticed: true, existing: readme) == readme)
             #expect(Fleet.Readme.handwritten(in: readme).isEmpty)
         }
 
         @Test
-        func `what the inventory states is the source of the Left out section of a package`() {
+        func `what the inventory states is the one source of the Left out section of a package`() {
             let standard = Fleet.Readme.omitting(excludes: Self.excludes, of: .init(owner: "rule-codes", name: "clock"))
             let readme = Self.rendered(standard: standard, noticed: false, existing: Self.old)
 
-            #expect(Fleet.Readme.Kept.leftOut.section(in: readme) == Self.stated)
-            #expect(Fleet.Readme.Kept.notice.section(in: readme) == "## Notice\n\nBy hand.")
-        }
-
-        @Test
-        func `a package with neither source and no old section has neither section`() {
-            let standard = Fleet.Readme.omitting(excludes: [], of: .init(owner: "rule-codes", name: "clock"))
-            let readme = Self.rendered(standard: standard, noticed: false, existing: nil)
-
-            #expect(standard == nil)
-            #expect(!readme.contains("## Left out"))
+            #expect(readme.hasSuffix("\n\n" + Self.stated + "\n"))
+            #expect(!readme.contains("by hand"))
             #expect(!readme.contains("## Notice"))
         }
 
         @Test
-        func `a package with neither source keeps both old sections, and gets back one it lost`() {
-            let kept = Self.rendered(standard: nil, noticed: false, existing: Self.old)
-            let restored = Self.rendered(standard: nil, noticed: false, existing: "# clock\n", earlier: Self.old)
+        func `a package with neither source has neither section, whatever README_md holds, and the sweep may write it`() {
+            let standard = Fleet.Readme.omitting(excludes: [], of: .init(owner: "rule-codes", name: "clock"))
+            let readme = Self.rendered(standard: standard, noticed: false, existing: Self.old)
 
-            #expect(kept.hasSuffix("\n\n## Left out\n\n- A part, by hand.\n\n## Notice\n\nBy hand.\n"))
-            #expect(restored == kept)
+            #expect(standard == nil)
+            #expect(!readme.contains("## Left out"))
+            #expect(!readme.contains("## Notice"))
+            #expect(Fleet.Readme.handwritten(in: Self.old).isEmpty)
+            #expect(Fleet.Readme.findings(existing: Self.old, generated: readme) == [.differs])
         }
 
         @Test
-        func `an earlier commit is asked only for a section that has no source and that README_md lacks`() {
-            let standard = Fleet.Readme.omitting(excludes: Self.excludes, of: .init(owner: "rule-codes", name: "clock"))
-
-            #expect(Fleet.Readme.lacking(in: nil, standard: nil, noticed: false) == [.start, .leftOut, .notice])
-            #expect(Fleet.Readme.lacking(in: nil, standard: standard, noticed: true) == [.start])
-            #expect(Fleet.Readme.lacking(in: Self.old, standard: nil, noticed: false) == [.start])
+        func `an opening line above the old sections alone stays a person's text`() {
+            #expect(Fleet.Readme.handwritten(in: "# clock\n\nBy hand.\n\n## Notice\n\nText.\n") == ["By hand."])
         }
 
         @Test

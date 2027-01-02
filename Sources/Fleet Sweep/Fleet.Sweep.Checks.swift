@@ -163,7 +163,13 @@
             let checked: JSON
             do { checked = try JSON.parse(text) } catch { checked = .null }
             let found: Sweep::Sweep.Readme.Findings?
-            do { found = try .init(json: checked) } catch { found = nil }
+            do {
+                found = .init(
+                    generated: try Cardinal(json: checked["README-GENERATED"] as JSON),
+                    stale: try Cardinal(json: checked["README-INTERFACE-STALE"] as JSON),
+                    notice: .zero
+                )
+            } catch { found = nil }
             guard status <= 1, let findings = found, let said = Sweep::Sweep.State(rawValue: Swift.String(checked["state"])), [.green, .red, .empty].contains(said) else {
                 let why = first(error).isEmpty ? "rule codes readme --check ended with \(status)" : first(error)
                 return .init(check: .init(name: name, owner: owner, sha: sha, state: .notrun, detail: why))
@@ -174,8 +180,7 @@
             guard said != .empty else {
                 return .init(check: .init(name: name, owner: owner, sha: sha, state: .empty, detail: Swift.String(checked["ground"])), findings: findings)
             }
-            let counted = [("README-GENERATED", findings.generated), ("README-NOTICE", findings.notice)]
-            let parts = counted.filter { $0.1 != .zero }.map { "\($0.0) \($0.1)" }
+            let parts = findings.generated == .zero ? [] : ["README-GENERATED \(findings.generated)"]
             let handwritten = Swift.String(checked["handwritten"] as JSON?).map { "; the generator does not write \($0)" } ?? ""
             let detail = parts.isEmpty ? "the README is the generated one" : parts.joined(separator: ", ") + handwritten
             return .init(check: .init(name: name, owner: owner, sha: sha, state: said, detail: Swift.String(detail.prefix(300))), findings: findings)

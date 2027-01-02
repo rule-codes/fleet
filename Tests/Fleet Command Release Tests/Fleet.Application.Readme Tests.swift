@@ -92,7 +92,7 @@
                 }
 
                 @Test(.hang)
-                func `outside a repository there is no earlier section, and a missing README is not the generated one`() async throws {
+                func `outside a repository the generator runs, and a missing README is not the generated one`() async throws {
                     let stage = try await Self.stage()
                     try stage.write(#"{"modules": []}"#, to: "interface.json")
                     try stage.write(Self.manifest, to: "plain/Package.swift")
@@ -113,13 +113,6 @@
                     #expect(ended.out.contains("other/swift-either"))
                     #expect(ended.out.contains("## Left out\n\n- "))
                     #expect(ended.out.contains("it asks nothing"))
-                    let notice = "## Notice\n\nMIT, by another.\n"
-                    try stage.write(Self.generated + "\n" + notice, to: "pair/README.md")
-                    _ = try await Self.commit(stage)
-                    try stage.write(Self.generated, to: "pair/README.md")
-                    let kept = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
-                    #expect(kept.out.contains("it asks nothing"))
-                    #expect(kept.out.hasSuffix("\n" + notice))
                 }
 
                 static let manifest = """
@@ -227,7 +220,7 @@
                     let counted = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check", "--json"] + Self.files, exit: 1, in: "pair")
                     #expect(
                         counted.out
-                            == #"{"package":"rule-codes/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-START":0,"README-LEFT-OUT":0,"README-HANDWRITTEN":1,"README-INDEPENDENCE":0,"handwritten":"`By hand.`","law functions":0,"law bullets":0}"#
+                            == #"{"package":"rule-codes/pair","state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":1,"README-INDEPENDENCE":0,"handwritten":"`By hand.`","law functions":0,"law bullets":0}"#
                             + "\n"
                     )
                 }
@@ -268,20 +261,13 @@
                 }
 
                 @Test(.hang)
-                func `a section that an earlier commit held comes back, and its loss is a finding`() async throws {
+                func `a section that an earlier commit or README_md held and no source states does not come back`() async throws {
                     let stage = try await Self.stage()
-                    let notice = "## Notice\n\nMIT, by another.\n"
-                    try stage.write(Self.generated + "\n" + notice, to: "pair/README.md")
-                    _ = try await Self.commit(stage)
-                    try stage.write(Self.generated, to: "pair/README.md")
-                    let kept = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
-                    #expect(kept.out == Self.generated + "\n" + notice)
-                    try stage.write(Self.generated, to: "pair/README.md")
+                    let held = "## Left out\n\n- A part.\n\n## Notice\n\nMIT, by another.\n"
+                    try stage.write(Self.generated + "\n" + held, to: "pair/README.md")
                     _ = try await Self.commit(stage)
                     let printed = try await stage.run(["readme", "--repository", "rule-codes/pair"] + Self.files, in: "pair")
-                    #expect(printed.out == Self.generated + "\n" + notice)
-                    let checked = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check"] + Self.files, exit: 1, in: "pair")
-                    #expect(checked.out.contains("rule-codes/pair\tREADME-NOTICE\t"))
+                    #expect(printed.out == Self.generated)
                     try stage.write(printed.out, to: "pair/README.md")
                     let green = try await stage.run(["readme", "--repository", "rule-codes/pair", "--check", "--json"] + Self.files, in: "pair")
                     #expect(green.out.hasPrefix(#"{"package":"rule-codes/pair","state":"green","README-GENERATED":0,"#))

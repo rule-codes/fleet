@@ -64,7 +64,7 @@
             let cases: [(check: Swift.String, stated: Swift.String, logs: Swift.String, other: Swift.String)] = [
                 ("fetch", #"[{"name":"must-fail","state":"red","detail":"no versions of must-fail match 999.0.0"}]"#, "", #"[{"name":"must-fail","state":"red","detail":"no line"}]"#),
                 ("validate", #"[{"name":"must-fail","state":"red","detail":"README-161"}]"#, "", #"[{"name":"must-fail","state":"red","detail":"README-presence"}]"#),
-                ("readme", #"[{"name":"must-fail","state":"red","README-NOTICE":1}]"#, "", #"[{"name":"must-fail","state":"red","README-NOTICE":0}]"#),
+                ("readme", #"[{"name":"must-fail","state":"red","detail":"does not write `## By hand`"}]"#, "", #"[{"name":"must-fail","state":"red","detail":"README-GENERATED 1"}]"#),
                 ("coverage", #"[{"name":"must-fail","state":"red"}]"#, #"{"function":"static MustFail.never()","state":"never executed"}"#, #"[{"name":"must-fail","state":"green"}]"#),
                 ("conformances", #"[{"name":"must-fail","state":"red"}]"#, #"{"type":"MustFail","finding":"possible and missing"}"#, #"[{"name":"must-fail","state":"notrun"}]"#),
                 (
@@ -119,7 +119,7 @@
                 ]
             )
             #expect(Self.all.map(\.packages) == [["must-fail"], ["must-fail"], ["must-fail"], ["must-fail", "must-not-build", "ietf-rfc-8174"], ["must-fail"], ["must-fail"]])
-            #expect(Self.all.map { $0.earlier.map(\.text) } == [[], [], [], ["# must-fail\n\n## Notice\n\nA notice.\n"], ["# must-fail\n"], []])
+            #expect(Self.all.map { $0.earlier.map(\.text) } == [[], [], [], [], ["# must-fail\n"], []])
             #expect(Self.all.flatMap(\.earlier).allSatisfy { $0.path == "README.md" })
         }
 
@@ -159,8 +159,8 @@
                 #expect(try !Self.text(path, of: fixture, broken: false).contains(broken), "\(fixture) \(path)")
                 #expect(try Self.text(path, of: fixture, broken: false).contains(whole), "\(fixture) \(path)")
             }
-            #expect(try Self.text("README.md", of: .reports, broken: true) == "# must-fail\n")
-            #expect(try Self.text("README.md", of: .reports, broken: false) == "# must-fail\n\n## Notice\n\nA notice.\n")
+            #expect(try Self.text("README.md", of: .reports, broken: true) == "# must-fail\n\n## By hand\n\nA line.\n")
+            #expect(try Self.text("README.md", of: .reports, broken: false) == "# must-fail\n")
             #expect(try Self.text("Tests/Support/MustFail.Laws.swift", of: .reports, broken: true).contains("public static func kept("))
             #expect(try Self.text("Tests/Must Fail Tests/Must Fail Tests.swift", of: .tests, broken: true).contains("#expect(!MustFail.broken, \"the package that must fail\")"))
             #expect(try Self.text("Tests/Must Fail Tests/Must Fail Tests.swift", of: .reports, broken: true).contains("import Must_Fail_Test_Support"))
@@ -196,7 +196,7 @@
                 ("interface", #"[{"name":"must-not-build"}]"#, "", "its interface was read:  "),
                 ("allocations", red, "", "it is red with no call over its limit: red d"),
                 ("validate", red, "", "it is red without README-161: red d"),
-                ("readme", red, "", "it is red without README-NOTICE: red d"),
+                ("readme", red, "", "it is red without ## By hand: red d"),
                 ("coverage", red, "MustFail.never()\nnever executed", "MustFail.never() is not named as never executed: red d"),
                 ("conformances", red, "\"MustFail\"\npossible and missing", "no conformance of MustFail is named as possible and missing: red d"),
                 ("laws", red, #""law" MustFail.Laws.idle(_:) "executed""#, "MustFail.Laws.idle(_:) is not named as a law no test runs: red d"),

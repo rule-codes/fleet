@@ -13,9 +13,9 @@
                 if !fenced, line.hasPrefix("## ") {
                     let title = Swift.String(line.trimmingSuffix { $0 == " " })
                     heading = title
-                    if Section(rawValue: title) != nil {
-                        generated = true
-                    } else if Kept(rawValue: title) == nil {
+                    if let section = Section(rawValue: title) {
+                        if section != .leftOut, section != .notice { generated = true }
+                    } else if title != start {
                         found.append(title)
                     }
                     continue

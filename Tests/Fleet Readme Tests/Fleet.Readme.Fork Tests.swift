@@ -315,7 +315,7 @@
             #expect(
                 empty
                     == #"{"package":"rule-forks/x","state":"empty","ground":"rule.codes' inventory names no original of this repository, so there is no README of a fork to generate","#
-                    + #""README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-START":0,"README-LEFT-OUT":0,"README-HANDWRITTEN":0,"README-INDEPENDENCE":0}"#
+                    + #""README-GENERATED":0,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":0,"README-INDEPENDENCE":0}"#
             )
             #expect(Fork.Original.location(of: .init(owner: "a", name: "b")) == "repos/a/b")
         }

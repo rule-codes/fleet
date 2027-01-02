@@ -34,7 +34,7 @@
                     lintfleet/; a copy in pinned/ or reportpinned/ for the checks of checkfleet/ and reportfleet/, and inventory.json and reasons.json, which holds no reason, for allocations, validate and reports), so that the sweep's \
                     commands measure it as they measure a repository. It fails for one stated reason per check: a \
                     failing test or a build error (the platforms), a README that asks for a version that does not exist (fetch), a call over its limit (allocations), README-161 \
-                    (validate), README-NOTICE (readme), a function no test runs (coverage), a law function no test runs (laws), a conformance not declared \
+                    (validate), a README section that the generator does not write (readme), a function no test runs (coverage), a law function no test runs (laws), a conformance not declared \
                     (conformances), an import of Foundation (lint), and, in one package, a function that reads global \
                     storage (hidden) and one that can change executor (hops). The checks interface, readme, coverage, laws, conformances and standard (or \
                     reports) get a second package, must-not-build, whose manifest states an error, the reason for interface, and a third, \(Fleet::Fleet.Sweep.Fixture.standard), \

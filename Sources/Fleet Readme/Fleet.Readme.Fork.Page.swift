@@ -73,7 +73,7 @@
         }
 
         private mutating func keep(_ attribution: Swift.String) {
-            let title = Fleet.Readme.Kept.notice.rawValue
+            let title = Fleet.Readme.Section.notice.rawValue
             if let index = blocks.firstIndex(where: { $0 == title || $0.hasPrefix("\(title)\n") }) {
                 blocks[index] += "\n\n\(attribution)"
             } else {

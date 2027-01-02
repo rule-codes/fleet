@@ -174,7 +174,7 @@
                 shadowed: shadowed,
                 selected: types.selected(among: declarations),
                 limit: limit,
-                isImported: !library.isTest
+                importing: library.isTest ? .omitted : .written
             )
         }
 

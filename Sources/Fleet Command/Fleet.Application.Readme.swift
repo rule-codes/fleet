@@ -117,9 +117,8 @@
                     README-GENERATED when README.md is not the generated text, README-INDEPENDENCE when its first ten lines do not say what the \
                     generated affiliation line says, README-INTERFACE-STALE in its place when \
                     Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
-                    the command then stops and writes nothing), and README-START, README-LEFT-OUT or \
-                    README-NOTICE when README.md has no `## Start`, `## Left out` or `## Notice` section but an earlier \
-                    commit of it had one. The install line names the package's newest version, as census's public record of \
+                    the command then stops and writes nothing). Only the `## Start` section is taken from \
+                    README.md; nothing is read from an earlier commit. The install line names the package's newest version, as census's public record of \
                     releases holds it (--ready names a local copy; with --inventory and without it, and with --local, \
                     none is read), and main where the record holds none. In the commit a tag points at it names that \
                     tag's version, as --released writes and checks it. A repository the public inventory has no entry for, such as a private \
@@ -281,11 +280,6 @@
             }
             let standard = Fleet::Fleet.Readme.omitting(excludes: row?.excludes ?? [], of: slug)
             let noticed = File(try Fleet.Application.Compose.path(Fleet::Fleet.Readme.notices)).stat.isFile
-            var recovered: [Swift.String] = []
-            for kept in Fleet::Fleet.Readme.lacking(in: existing, standard: standard, noticed: noticed) {
-                if let section = try await Self.earlier(kept) { recovered.append(section) }
-            }
-            let earlier = recovered.isEmpty ? nil : recovered.joined(separator: "\n\n")
             let generated = Fleet::Fleet.Readme.render(
                 repository: slug,
                 row: row,
@@ -300,7 +294,6 @@
                 standard: standard,
                 suites: try Self.suites(),
                 existing: existing,
-                earlier: earlier,
                 noticed: noticed,
                 released: version
             )
@@ -316,7 +309,7 @@
                 print(generated, terminator: "")
                 return 0
             }
-            let findings = Fleet::Fleet.Readme.findings(existing: existing, generated: generated, earlier: earlier, stale: stale != nil)
+            let findings = Fleet::Fleet.Readme.findings(existing: existing, generated: generated, stale: stale != nil)
             return report(findings, laws: laws.names.count, bullets: Fleet::Fleet.Readme.bullets(in: existing ?? "").count)
         }
 
@@ -361,7 +354,7 @@
                 let handwritten = findings.compactMap { finding -> Swift.String? in
                     switch finding {
                     case .foreign(let lines), .handwritten(let lines): Fleet::Fleet.Readme.Finding.shown(lines)
-                    case .differs, .interfaceStale, .lost, .unstated: nil
+                    case .differs, .interfaceStale, .unstated: nil
                     }
                 }
                 print(
@@ -370,9 +363,6 @@
                         ("state", .string(findings.isEmpty ? "green" : "red")),
                         ("README-GENERATED", count("README-GENERATED")),
                         ("README-INTERFACE-STALE", count("README-INTERFACE-STALE")),
-                        ("README-NOTICE", count("README-NOTICE")),
-                        ("README-START", count("README-START")),
-                        ("README-LEFT-OUT", count("README-LEFT-OUT")),
                         ("README-HANDWRITTEN", count("README-HANDWRITTEN")),
                         ("README-INDEPENDENCE", count("README-INDEPENDENCE")),
                         ("handwritten", handwritten.first.map(JSON.string) ?? .null),
@@ -424,13 +414,6 @@
                 takes[repository] = (entry["takes"].array ?? []).compactMap { Swift.String($0 as JSON?) }
             }
             return takes
-        }
-
-        private static func earlier(_ kept: Fleet::Fleet.Readme.Kept) async throws(Fleet::Fleet.Error) -> Swift.String? {
-            let log = try await git(["log", "--format=%H", "-S", kept.rawValue, "--", "README.md"])
-            guard let commit = log?.split(separator: "\n").first else { return nil }
-            let text = try await git(["show", "\(commit):README.md"])
-            return if let section = kept.section(in: text) { section } else { kept.section(in: try await git(["show", "\(commit)^:README.md"])) }
         }
 
         static func stale(_ interface: Fleet::Fleet.Readme.Interface?, in folder: Swift.String = ".") async throws(Fleet::Fleet.Error) -> Swift.String? {

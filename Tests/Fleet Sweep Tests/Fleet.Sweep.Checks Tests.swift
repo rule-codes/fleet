@@ -72,16 +72,17 @@
         }
 
         @Test func `a README check without its counts or its state is notrun with how it ended`() {
-            let counts = #""README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":1"#
+            let counts = #""README-GENERATED":1,"README-INTERFACE-STALE":0"#
             #expect(readme("", status: 1).check.detail == "rule codes readme --check ended with 1")
             #expect(readme(#"{"state":"green"}"#).check.state == .notrun)
             #expect(readme("{\"state\":\"else\",\(counts)}").check.state == .notrun)
             #expect(readme("{\"state\":\"red\",\(counts)}", status: 2, error: "it stopped").check.detail == "it stopped")
             let red = readme("{cut\n{\"state\":\"red\",\"handwritten\":\"its history\",\(counts)}", status: 1)
             #expect(red.check.state == .red)
-            #expect(red.check.detail == "README-NOTICE 1; the generator does not write its history")
-            let both = #"{"state":"red","README-GENERATED":2,"README-INTERFACE-STALE":0,"README-NOTICE":1}"#
-            #expect(readme(both, status: 1).check.detail == "README-GENERATED 2, README-NOTICE 1")
+            #expect(red.check.detail == "README-GENERATED 1; the generator does not write its history")
+            let two = #"{"state":"red","README-GENERATED":2,"README-INTERFACE-STALE":0}"#
+            #expect(readme(two, status: 1).check.detail == "README-GENERATED 2")
+            #expect(readme(two, status: 1).findings?.notice == .zero)
         }
 
         @Test func `a repository that is not fetched is notrun in each of its checks`() {

@@ -33,7 +33,7 @@
             let lines = heads.sorted { $0.key < $1.key }.map { name, sha in
                 let count = name == "green" ? 0 : 1
                 return #"{"name":"\#(name)","owner":"rule-codes","sha":"\#(sha)","state":"\#(count == 0 ? "green" : "red")","detail":"README-GENERATED \#(count)","#
-                    + #""README-GENERATED":\#(count),"README-INTERFACE-STALE":0,"README-NOTICE":0}"#
+                    + #""README-GENERATED":\#(count),"README-INTERFACE-STALE":0}"#
             }
             try Fleet.Application.Compose.write(lines.joined(separator: "\n") + "\n", at: "\(work)/readme-1.jsonl")
 
@@ -70,7 +70,7 @@
                 try stage.write("# changed\n", to: "work/readmes/changed.md")
                 try stage.write("left by a run that was stopped\n", to: "work/readmecheckouts/changed/.git/HEAD")
                 try stage.write(
-                    #"{"name":"changed","owner":"rule-codes","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
+                    #"{"name":"changed","owner":"rule-codes","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0}"# + "\n",
                     to: "work/readme-1.jsonl"
                 )
                 let ended = try await stage.run("sweep", "readmes", "--site", "file://\(site)", "--run", "https://run")
@@ -95,7 +95,7 @@
                 _ = try await Fleet.Application.Sweep.Push.Test.git(["push", "-q", "\(site)/rule-codes/own", "main"], at: scratch)
                 try stage.write(readme("€2,000", "By hand."), to: "work/readmes/licence/own.md")
                 try stage.write(
-                    #"{"name":"own","owner":"rule-codes","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
+                    #"{"name":"own","owner":"rule-codes","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0}"# + "\n",
                     to: "work/readme-1.jsonl"
                 )
                 let ended = try await stage.run("sweep", "readmes", "--site", "file://\(site)", "--run", "https://run")
@@ -127,7 +127,7 @@
                 try stage.write("# pair\n", to: "work/readmes/pair.md")
                 let sha = Swift.String(repeating: "1", count: 40)
                 try stage.write(
-                    #"{"name":"pair","owner":"rule-forks","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
+                    #"{"name":"pair","owner":"rule-forks","sha":"\#(sha)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0}"# + "\n",
                     to: "work/readme-1.jsonl"
                 )
                 let ended = try await stage.run("sweep", "readmes", environment: ["PUSH_TOKEN_RULE_FORKS": "", "HOME": stage.root])
@@ -158,7 +158,7 @@
             let head = try await Fleet.Application.Sweep.Push.Test.remote("new", site: site, scratch: "\(root)/scratch")
             try Fleet.Application.Compose.write("# new\n", at: "\(work)/readmes/new.md")
             try Fleet.Application.Compose.write(
-                #"{"name":"new","owner":"rule-codes","sha":"\#(head)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"# + "\n",
+                #"{"name":"new","owner":"rule-codes","sha":"\#(head)","state":"red","detail":"README-GENERATED 1","README-GENERATED":1,"README-INTERFACE-STALE":0}"# + "\n",
                 at: "\(work)/readme-1.jsonl"
             )
             var command = Fleet.Application.Sweep.Readmes(work: work, site: "file://\(site)", run: "")

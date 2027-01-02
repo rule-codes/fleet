@@ -122,9 +122,8 @@
                     generated affiliation line says, README-INTERFACE-STALE in its place when \
                     Sources or Package.swift changed since the commit of rule.codes' interface record (without --check \
                     the command then stops and writes nothing). The text under `## Start` is \
-                    the package's \(Fleet::Fleet.Readme.starting), whose headings begin at `###`. Where a package has no such \
-                    file, the section of README.md stays; it is the one thing still taken from there, and nothing is read from \
-                    an earlier commit. The install line names the package's newest version, as census's public record of \
+                    the package's \(Fleet::Fleet.Readme.starting), whose headings begin at `###`. A package without that file \
+                    has no such section. Nothing is taken from README.md or from an earlier commit. The install line names the package's newest version, as census's public record of \
                     releases holds it (--ready names a local copy; with --inventory and without it, and with --local, \
                     none is read), and main where the record holds none. In the commit a tag points at it names that \
                     tag's version, as --released writes and checks it. A repository the public inventory has no entry for, such as a private \
@@ -302,7 +301,6 @@
                 standard: standard,
                 suites: try Self.suites(),
                 start: start,
-                existing: existing,
                 noticed: noticed,
                 released: version
             )

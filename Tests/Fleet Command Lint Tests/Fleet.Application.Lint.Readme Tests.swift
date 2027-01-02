@@ -88,13 +88,12 @@
                 #expect(try await Self.measure(fixture, in: .init(rows: [])).failing.isEmpty)
             }
 
-            @Test(.hang) func `a start section is a person's, and fix keeps it`() async throws {
-                let fixture = try Self.fixture(holding: Self.generated)
-                defer { try? fixture.root.delete.recursive() }
+            @Test(.hang) func `a hand-made change to the Start section is refused, and fix puts the file back`() async throws {
                 let started = Self.generated + "\n## Start\n\nRun it.\n"
-                try Fixture.write(started, to: "README.md", in: fixture.checkout)
-                #expect(try await Self.measure(fixture).failing.isEmpty)
-                try Fixture.write(started.replacing("# kit", with: "# other"), to: "README.md", in: fixture.checkout)
+                let fixture = try Self.fixture(holding: started)
+                defer { try? fixture.root.delete.recursive() }
+                try Fixture.write(started.replacing("Run it.", with: "Run mine."), to: "README.md", in: fixture.checkout)
+                #expect(try await Self.measure(fixture).failing.count == 1)
                 #expect(try await Self.measure(fixture, fix: true).failing.isEmpty)
                 #expect(try Self.readme(fixture) == started)
             }

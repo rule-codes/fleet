@@ -196,8 +196,7 @@
             do {
                 found = .init(
                     generated: try Cardinal(json: checked["README-GENERATED"] as JSON),
-                    stale: try Cardinal(json: checked["README-INTERFACE-STALE"] as JSON),
-                    notice: .zero
+                    stale: try Cardinal(json: checked["README-INTERFACE-STALE"] as JSON)
                 )
             } catch { found = nil }
             guard status <= 1, let findings = found, let said = Sweep::Sweep.State(rawValue: Swift.String(checked["state"])), [.green, .red, .empty].contains(said) else {

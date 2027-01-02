@@ -126,7 +126,7 @@
         }
 
         @Test func `a README is red only once the generator had its turn, or where it cannot write`() {
-            let output = #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":0,"handwritten":null}"#
+            let output = #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":0,"handwritten":null}"#
             let red = readme(output)
             #expect(Fleet.Sweep.Reports.writes(red, output: output))
             let pushed = Fleet.Sweep.Reports.readme(red, after: .pushed(sha))
@@ -145,7 +145,7 @@
         }
 
         @Test func `a README with a person's text is red with that text, and is not written`() {
-            let output = #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0,"README-HANDWRITTEN":1,"handwritten":"`## Limits`"}"#
+            let output = #"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-HANDWRITTEN":1,"handwritten":"`## Limits`"}"#
             let red = readme(output)
             #expect(red.check.state == .red)
             #expect(red.check.detail == "README-GENERATED 1; the generator does not write `## Limits`")
@@ -168,16 +168,16 @@
         }
 
         @Test func `a README without the interface of its head is not measured, and one without an original has nothing to judge`() {
-            let stale = readme(#"{"state":"red","README-GENERATED":0,"README-INTERFACE-STALE":1,"README-NOTICE":0}"#)
+            let stale = readme(#"{"state":"red","README-GENERATED":0,"README-INTERFACE-STALE":1}"#)
             #expect(stale.check.state == .notrun)
             #expect(stale.check.detail == Fleet.Sweep.Checks.unread)
-            let red = readme(#"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#)
+            let red = readme(#"{"state":"red","README-GENERATED":1,"README-INTERFACE-STALE":0}"#)
             #expect(Fleet.Sweep.Reports.readme(red, read: .notrun) == .init(check: stale.check))
             #expect(Fleet.Sweep.Reports.readme(red, read: .green) == red)
             var forked = red
             forked.check.owner = Fleet.forks
             #expect(Fleet.Sweep.Reports.readme(forked, read: .notrun) == forked)
-            let output = #"{"state":"empty","ground":"a fork","README-GENERATED":0,"README-INTERFACE-STALE":0,"README-NOTICE":0}"#
+            let output = #"{"state":"empty","ground":"a fork","README-GENERATED":0,"README-INTERFACE-STALE":0}"#
             let fork = readme(output, status: 0)
             #expect(fork.check.state == .empty)
             #expect(fork.check.detail == "a fork")
